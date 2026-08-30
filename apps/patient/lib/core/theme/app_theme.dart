@@ -1,0 +1,186 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import 'app_colors.dart';
+
+abstract final class AppTheme {
+  static ThemeData light() {
+    const scheme = ColorScheme.light(
+      primary: AppColors.forest,
+      onPrimary: Colors.white,
+      primaryContainer: AppColors.mint,
+      onPrimaryContainer: AppColors.ink,
+      secondary: AppColors.clay,
+      onSecondary: Colors.white,
+      secondaryContainer: AppColors.claySoft,
+      onSecondaryContainer: AppColors.ink,
+      surface: AppColors.cream,
+      onSurface: AppColors.ink,
+      onSurfaceVariant: AppColors.muted,
+      error: AppColors.danger,
+      onError: Colors.white,
+      outline: AppColors.line,
+    );
+
+    final manrope = GoogleFonts.manropeTextTheme();
+    final textTheme = manrope.copyWith(
+      headlineLarge: GoogleFonts.fraunces(
+        fontWeight: FontWeight.w600,
+        color: AppColors.ink,
+        fontSize: 32,
+        letterSpacing: -0.5,
+      ),
+      headlineMedium: GoogleFonts.fraunces(
+        fontWeight: FontWeight.w600,
+        color: AppColors.ink,
+        fontSize: 26,
+        letterSpacing: -0.4,
+      ),
+      titleLarge: GoogleFonts.fraunces(
+        fontWeight: FontWeight.w600,
+        color: AppColors.ink,
+        fontSize: 22,
+        letterSpacing: -0.3,
+      ),
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: scheme,
+      scaffoldBackgroundColor: AppColors.sand,
+      textTheme: textTheme,
+      fontFamily: GoogleFonts.manrope().fontFamily,
+      appBarTheme: AppBarTheme(
+        backgroundColor: Colors.transparent,
+        foregroundColor: AppColors.ink,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        titleTextStyle: GoogleFonts.fraunces(
+          fontWeight: FontWeight.w600,
+          fontSize: 20,
+          color: AppColors.ink,
+          letterSpacing: -0.2,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        color: AppColors.cream.withValues(alpha: 0.96),
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: AppColors.line.withValues(alpha: 0.85)),
+        ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: AppColors.mintSoft,
+        selectedColor: AppColors.mint,
+        labelStyle: GoogleFonts.manrope(
+          fontWeight: FontWeight.w600,
+          color: AppColors.forest,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(999),
+          side: BorderSide(color: AppColors.line.withValues(alpha: 0.6)),
+        ),
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: AppColors.cream,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: AppColors.line.withValues(alpha: 0.9)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: BorderSide(color: AppColors.line.withValues(alpha: 0.9)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: AppColors.forestLight, width: 1.8),
+        ),
+        labelStyle: GoogleFonts.manrope(
+          fontWeight: FontWeight.w600,
+          color: AppColors.muted,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.forest,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(54),
+          elevation: 0,
+          shadowColor: AppColors.forest.withValues(alpha: 0.3),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          textStyle: GoogleFonts.manrope(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.forest,
+          minimumSize: const Size.fromHeight(54),
+          side: const BorderSide(color: AppColors.forest, width: 1.4),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          textStyle: GoogleFonts.manrope(
+            fontWeight: FontWeight.w700,
+            fontSize: 16,
+          ),
+        ),
+      ),
+      floatingActionButtonTheme: FloatingActionButtonThemeData(
+        backgroundColor: AppColors.forest,
+        foregroundColor: Colors.white,
+        elevation: 4,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.ink,
+        contentTextStyle: GoogleFonts.manrope(
+          color: AppColors.cream,
+          fontWeight: FontWeight.w600,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+        ),
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.windows: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.macOS: FadeForwardsPageTransitionsBuilder(),
+          TargetPlatform.linux: FadeForwardsPageTransitionsBuilder(),
+        },
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        indicatorColor: AppColors.mint,
+        elevation: 0,
+        height: 70,
+        labelTextStyle: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return GoogleFonts.manrope(
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+            color: selected ? AppColors.forest : AppColors.muted,
+            letterSpacing: 0.2,
+          );
+        }),
+      ),
+    );
+  }
+}

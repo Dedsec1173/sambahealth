@@ -1,0 +1,677 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
+import '../../data/models/models.dart';
+import '../theme/app_colors.dart';
+import 'motion.dart';
+
+abstract final class AppImages {
+  static const logo = 'assets/brand/logo.png';
+  static const pattern = 'assets/images/pattern-forest.png';
+  static const avatar = 'assets/images/avatar-amina.png';
+  static const onboardingWallet = 'assets/images/onboarding-wallet.png';
+  static const onboardingConsent = 'assets/images/onboarding-consent.png';
+  static const onboardingCompanion = 'assets/images/onboarding-companion.png';
+}
+
+/// Soft cream canvas with slow drifting colour pools behind every screen.
+class SambaBackground extends StatelessWidget {
+  const SambaBackground({super.key, required this.child, this.hero = false});
+
+  final Widget child;
+  final bool hero;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hero) {
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const DecoratedBox(
+            decoration: BoxDecoration(gradient: AppColors.heroGradient),
+          ),
+          Opacity(
+            opacity: 0.5,
+            child: Image.asset(AppImages.pattern, fit: BoxFit.cover),
+          ),
+          child,
+        ],
+      );
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        const DecoratedBox(
+          decoration: BoxDecoration(gradient: AppColors.canvasGradient),
+        ),
+        Positioned(
+          top: -120,
+          left: -80,
+          child: Drift(
+            seconds: 9,
+            child: _Pool(
+              size: 300,
+              color: AppColors.infoSoft.withValues(alpha: 0.9),
+            ),
+          ),
+        ),
+        Positioned(
+          top: 140,
+          right: -110,
+          child: Drift(
+            seconds: 11,
+            distance: 16,
+            child: _Pool(
+              size: 280,
+              color: AppColors.mint.withValues(alpha: 0.75),
+            ),
+          ),
+        ),
+        const Positioned(
+          bottom: -90,
+          left: 20,
+          child: Drift(
+            seconds: 13,
+            distance: 10,
+            child: _Pool(size: 260, color: AppColors.mintSoft),
+          ),
+        ),
+        child,
+      ],
+    );
+  }
+}
+
+class _Pool extends StatelessWidget {
+  const _Pool({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(colors: [color, color.withValues(alpha: 0)]),
+      ),
+    );
+  }
+}
+
+/// Forest panel carrying the woven pattern. Used for every dark surface.
+class PatternPanel extends StatelessWidget {
+  const PatternPanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+    this.radius = 26,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: AppColors.heroGradient,
+          boxShadow: AppColors.forestShadow,
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Opacity(
+                opacity: 0.45,
+                child: Image.asset(AppImages.pattern, fit: BoxFit.cover),
+              ),
+            ),
+            Padding(padding: padding, child: child),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SambaMark extends StatelessWidget {
+  const SambaMark({
+    super.key,
+    this.size = 64,
+    this.glow = true,
+    this.ring = false,
+  });
+
+  final double size;
+  final bool glow;
+  final bool ring;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(size * 0.28);
+    return UnconstrainedBox(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: glow ? AppColors.forestShadow : null,
+          border: ring
+              ? Border.all(color: AppColors.gold.withValues(alpha: 0.75), width: 2)
+              : null,
+        ),
+        child: ClipRRect(
+          borderRadius: radius,
+          child: Image.asset(
+            AppImages.logo,
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            filterQuality: FilterQuality.high,
+            errorBuilder: (context, error, stackTrace) => DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: AppColors.heroGradient,
+                borderRadius: radius,
+              ),
+              child: Center(
+                child: Text(
+                  'S',
+                  style: GoogleFonts.fraunces(
+                    color: Colors.white,
+                    fontSize: size * 0.42,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SambaCard extends StatelessWidget {
+  const SambaCard({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(20),
+    this.onTap,
+    this.accent,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final VoidCallback? onTap;
+  final Color? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final surface = Container(
+      width: double.infinity,
+      padding: padding,
+      decoration: BoxDecoration(
+        color: AppColors.cream,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: AppColors.line.withValues(alpha: 0.8)),
+        boxShadow: AppColors.softShadow,
+      ),
+      child: child,
+    );
+
+    final body = accent == null
+        ? surface
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              children: [
+                surface,
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 5, color: accent),
+                ),
+              ],
+            ),
+          );
+
+    if (onTap == null) return body;
+    return Pressable(onTap: onTap, child: body);
+  }
+}
+
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.text, {super.key, this.light = false});
+
+  final String text;
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Container(
+          width: 18,
+          height: 3,
+          decoration: BoxDecoration(
+            gradient: AppColors.accentGlow,
+            borderRadius: BorderRadius.circular(3),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          text.toUpperCase(),
+          style: GoogleFonts.manrope(
+            fontSize: 11,
+            letterSpacing: 1.5,
+            fontWeight: FontWeight.w800,
+            color: light ? AppColors.mint : AppColors.muted,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class LiveDot extends StatefulWidget {
+  const LiveDot({super.key, required this.live, this.color = AppColors.leaf});
+
+  final bool live;
+  final Color color;
+
+  @override
+  State<LiveDot> createState() => _LiveDotState();
+}
+
+class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.live) _pulse.repeat();
+  }
+
+  @override
+  void didUpdateWidget(covariant LiveDot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.live && !_pulse.isAnimating) {
+      _pulse.repeat();
+    } else if (!widget.live && _pulse.isAnimating) {
+      _pulse.stop();
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.live) {
+      return Container(
+        width: 9,
+        height: 9,
+        decoration: BoxDecoration(
+          color: AppColors.muted.withValues(alpha: 0.45),
+          shape: BoxShape.circle,
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _pulse,
+      builder: (context, child) {
+        final wave = (math.sin(_pulse.value * math.pi * 2) + 1) / 2;
+        return SizedBox(
+          width: 18,
+          height: 18,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Container(
+                width: 9 + (wave * 9),
+                height: 9 + (wave * 9),
+                decoration: BoxDecoration(
+                  color: widget.color.withValues(alpha: 0.28 * (1 - wave)),
+                  shape: BoxShape.circle,
+                ),
+              ),
+              Container(
+                width: 9,
+                height: 9,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class OfflineBanner extends StatelessWidget {
+  const OfflineBanner({
+    super.key,
+    required this.offline,
+    this.pending = 0,
+    this.live = false,
+  });
+
+  final bool offline;
+  final int pending;
+  final bool live;
+
+  @override
+  Widget build(BuildContext context) {
+    final waiting = pending > 0;
+    final connected = !offline && live;
+    final text = offline
+        ? (waiting
+            ? 'Offline. $pending action(s) waiting to sync.'
+            : 'Offline. Records stay on this device.')
+        : live
+            ? (waiting
+                ? 'Live with Samba Health. Syncing $pending action(s).'
+                : 'Live with Samba Health. Pull down to refresh.')
+            : (waiting
+                ? 'API unreachable. $pending action(s) kept on this device.'
+                : 'API unreachable. Showing the cached record.');
+
+    final tone = offline
+        ? AppColors.clay
+        : live
+            ? AppColors.forest
+            : AppColors.danger;
+    final bg = offline
+        ? AppColors.claySoft
+        : live
+            ? AppColors.mintSoft
+            : AppColors.dangerSoft;
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 320),
+      curve: Curves.easeOut,
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: tone.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        children: [
+          LiveDot(live: connected),
+          const SizedBox(width: 10),
+          Icon(
+            offline
+                ? Icons.cloud_off_rounded
+                : live
+                    ? Icons.cloud_done_rounded
+                    : Icons.cloud_sync_rounded,
+            size: 18,
+            color: tone,
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: GoogleFonts.manrope(
+                fontSize: 13,
+                color: AppColors.ink,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class IntegrityChip extends StatelessWidget {
+  const IntegrityChip({super.key, required this.hash});
+
+  final String hash;
+
+  @override
+  Widget build(BuildContext context) {
+    if (hash.isEmpty) return const SizedBox.shrink();
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+      decoration: BoxDecoration(
+        color: AppColors.infoSoft,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: AppColors.info.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(Icons.shield_rounded, size: 15, color: AppColors.info),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(
+              'Integrity $hash',
+              overflow: TextOverflow.ellipsis,
+              style: GoogleFonts.manrope(
+                fontSize: 12,
+                color: AppColors.info,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PatientAvatar extends StatelessWidget {
+  const PatientAvatar({super.key, this.size = 52, this.ring = true});
+
+  final double size;
+  final bool ring;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(size * 0.34),
+        border: ring
+            ? Border.all(color: AppColors.gold.withValues(alpha: 0.7), width: 2)
+            : null,
+        boxShadow: AppColors.softShadow,
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.32),
+        child: Image.asset(
+          AppImages.avatar,
+          fit: BoxFit.cover,
+          filterQuality: FilterQuality.medium,
+        ),
+      ),
+    );
+  }
+}
+
+class IconTile extends StatelessWidget {
+  const IconTile({
+    super.key,
+    required this.icon,
+    required this.tint,
+    required this.color,
+    this.size = 44,
+  });
+
+  final IconData icon;
+  final Color tint;
+  final Color color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: tint,
+        borderRadius: BorderRadius.circular(size * 0.34),
+      ),
+      child: Icon(icon, color: color, size: size * 0.46),
+    );
+  }
+}
+
+/// Colour and icon language shared by records, badges and filters.
+abstract final class RecordStyle {
+  static IconData icon(RecordKind kind) => switch (kind) {
+        RecordKind.visit => Icons.medical_services_rounded,
+        RecordKind.prescription => Icons.medication_rounded,
+        RecordKind.lab => Icons.biotech_rounded,
+        RecordKind.vaccine => Icons.vaccines_rounded,
+      };
+
+  static Color color(RecordKind kind) => switch (kind) {
+        RecordKind.visit => AppColors.forest,
+        RecordKind.prescription => AppColors.info,
+        RecordKind.lab => AppColors.clay,
+        RecordKind.vaccine => AppColors.leaf,
+      };
+
+  static Color tint(RecordKind kind) => switch (kind) {
+        RecordKind.visit => AppColors.mintSoft,
+        RecordKind.prescription => AppColors.infoSoft,
+        RecordKind.lab => AppColors.claySoft,
+        RecordKind.vaccine => AppColors.mintSoft,
+      };
+
+  static String label(RecordKind kind) => switch (kind) {
+        RecordKind.visit => 'Visit',
+        RecordKind.prescription => 'Medicine',
+        RecordKind.lab => 'Lab',
+        RecordKind.vaccine => 'Vaccine',
+      };
+}
+
+class KindBadge extends StatelessWidget {
+  const KindBadge({super.key, required this.kind});
+
+  final RecordKind kind;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = RecordStyle.color(kind);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: RecordStyle.tint(kind),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(RecordStyle.icon(kind), size: 14, color: color),
+          const SizedBox(width: 5),
+          Text(
+            RecordStyle.label(kind),
+            style: GoogleFonts.manrope(
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class SambaQuote extends StatelessWidget {
+  const SambaQuote({super.key, this.light = true});
+
+  final bool light;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(
+          Icons.health_and_safety_rounded,
+          size: 14,
+          color: light ? AppColors.gold : AppColors.clay,
+        ),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(
+            'I am because we are',
+            style: GoogleFonts.fraunces(
+              fontStyle: FontStyle.italic,
+              fontSize: 15,
+              color: light ? AppColors.mint : AppColors.forest,
+              height: 1.3,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class ScreenTitle extends StatelessWidget {
+  const ScreenTitle({super.key, required this.title, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: GoogleFonts.fraunces(
+            fontSize: 30,
+            height: 1.1,
+            fontWeight: FontWeight.w600,
+            color: AppColors.ink,
+            letterSpacing: -0.6,
+          ),
+        ),
+        if (subtitle != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            subtitle!,
+            style: GoogleFonts.manrope(
+              color: AppColors.muted,
+              height: 1.5,
+              fontSize: 15,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

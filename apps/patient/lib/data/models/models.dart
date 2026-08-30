@@ -1,0 +1,212 @@
+enum RecordKind { visit, prescription, lab, vaccine }
+
+enum ConsentStatus { active, expired, revoked }
+
+class PatientProfile {
+  const PatientProfile({
+    required this.sambaId,
+    required this.fullName,
+    required this.phone,
+    required this.birthDate,
+    required this.city,
+    required this.bloodType,
+    required this.allergies,
+    required this.conditions,
+  });
+
+  final String sambaId;
+  final String fullName;
+  final String phone;
+  final DateTime birthDate;
+  final String city;
+  final String bloodType;
+  final List<String> allergies;
+  final List<String> conditions;
+}
+
+class HealthEvent {
+  const HealthEvent({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.subtitle,
+    required this.facility,
+    required this.actor,
+    required this.date,
+    required this.summary,
+    this.hash = '',
+    this.details = const <String, String>{},
+  });
+
+  final String id;
+  final RecordKind kind;
+  final String title;
+  final String subtitle;
+  final String facility;
+  final String actor;
+  final DateTime date;
+  final String summary;
+  final String hash;
+  final Map<String, String> details;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'kind': kind.name,
+        'title': title,
+        'subtitle': subtitle,
+        'facility': facility,
+        'actor': actor,
+        'date': date.toIso8601String(),
+        'summary': summary,
+        'hash': hash,
+        'details': details,
+      };
+}
+
+class AccessGrant {
+  const AccessGrant({
+    required this.id,
+    required this.providerName,
+    required this.role,
+    required this.status,
+    required this.scope,
+    required this.grantedAt,
+    required this.expiresAt,
+    this.shareCode = '',
+  });
+
+  final String id;
+  final String providerName;
+  final String role;
+  final ConsentStatus status;
+  final String scope;
+  final DateTime grantedAt;
+  final DateTime expiresAt;
+  final String shareCode;
+
+  AccessGrant copyWith({
+    ConsentStatus? status,
+    DateTime? grantedAt,
+    DateTime? expiresAt,
+    String? shareCode,
+  }) {
+    return AccessGrant(
+      id: id,
+      providerName: providerName,
+      role: role,
+      status: status ?? this.status,
+      scope: scope,
+      grantedAt: grantedAt ?? this.grantedAt,
+      expiresAt: expiresAt ?? this.expiresAt,
+      shareCode: shareCode ?? this.shareCode,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'providerName': providerName,
+        'role': role,
+        'status': status.name,
+        'scope': scope,
+        'grantedAt': grantedAt.toIso8601String(),
+        'expiresAt': expiresAt.toIso8601String(),
+        'shareCode': shareCode,
+      };
+}
+
+class AccessLog {
+  const AccessLog({
+    required this.id,
+    required this.actor,
+    required this.action,
+    required this.at,
+    this.pending = false,
+  });
+
+  final String id;
+  final String actor;
+  final String action;
+  final DateTime at;
+  final bool pending;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'actor': actor,
+        'action': action,
+        'at': at.toIso8601String(),
+        'pending': pending,
+      };
+}
+
+class SyncItem {
+  const SyncItem({
+    required this.id,
+    required this.label,
+    required this.queuedAt,
+    this.kind = '',
+    this.payload = const <String, dynamic>{},
+  });
+
+  final String id;
+  final String label;
+  final DateTime queuedAt;
+  final String kind;
+  final Map<String, dynamic> payload;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'label': label,
+        'queuedAt': queuedAt.toIso8601String(),
+        'kind': kind,
+        'payload': payload,
+      };
+
+  factory SyncItem.fromJson(Map<String, dynamic> json) {
+    final raw = json['payload'];
+    return SyncItem(
+      id: json['id'] as String,
+      label: json['label'] as String,
+      queuedAt: DateTime.parse(json['queuedAt'] as String),
+      kind: json['kind'] as String? ?? '',
+      payload: raw is Map<String, dynamic> ? raw : const <String, dynamic>{},
+    );
+  }
+}
+
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.fromPatient,
+    required this.text,
+    required this.sentAt,
+  });
+
+  final String id;
+  final bool fromPatient;
+  final String text;
+  final DateTime sentAt;
+}
+
+class AppointmentSlot {
+  const AppointmentSlot({
+    required this.id,
+    required this.facility,
+    required this.clinician,
+    required this.when,
+    required this.reason,
+  });
+
+  final String id;
+  final String facility;
+  final String clinician;
+  final DateTime when;
+  final String reason;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'facility': facility,
+        'clinician': clinician,
+        'when': when.toIso8601String(),
+        'reason': reason,
+      };
+}

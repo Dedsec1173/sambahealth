@@ -1,0 +1,47 @@
+# Dependencies
+**/node_modules/
+**/.dart_tool/
+**/.pub-cache/
+**/.pub/
+**/pubspec.lock
+
+# Build outputs
+**/build/
+**/.gradle/
+**/android/.gradle/
+**/android/captures/
+**/ios/Pods/
+**/ios/.symlinks/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+*.apk
+*.aab
+*.ipa
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.DS_Store
+Thumbs.db
+*.swp
+*.log
+
+# Secrets and local config
+.env
+.env.*
+**/.env
+**/.env.*
+**/local.properties
+**/key.properties
+**/*.keystore
+**/*.jks
+**/credentials.json
+**/serviceAccount*.json
+
+# Coverage / caches
+coverage/
+**/.cxx/

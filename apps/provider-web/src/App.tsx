@@ -1,0 +1,38 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { useAuth } from "./auth";
+import { LoginPage } from "./pages/LoginPage";
+import { Shell } from "./pages/Shell";
+import { DoctorHome } from "./pages/DoctorHome";
+import { PharmacyHome } from "./pages/PharmacyHome";
+import { LabHome } from "./pages/LabHome";
+import { AdminHome } from "./pages/AdminHome";
+
+export function App() {
+  const { user } = useAuth();
+
+  return (
+    <Routes>
+      <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
+      <Route
+        path="/*"
+        element={
+          user ? (
+            <Shell>
+              <HomeByRole />
+            </Shell>
+          ) : (
+            <Navigate to="/login" replace />
+          )
+        }
+      />
+    </Routes>
+  );
+}
+
+function HomeByRole() {
+  const { user } = useAuth();
+  if (user?.role === "pharmacist") return <PharmacyHome />;
+  if (user?.role === "lab") return <LabHome />;
+  if (user?.role === "admin") return <AdminHome />;
+  return <DoctorHome />;
+}

@@ -1,0 +1,26 @@
+import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:samba_health/app.dart';
+import 'package:samba_health/core/state/session.dart';
+import 'package:samba_health/data/local/local_store.dart';
+
+void main() {
+  testWidgets('shows Samba Health on launch', (tester) async {
+    GoogleFonts.config.allowRuntimeFetching = false;
+    SharedPreferences.setMockInitialValues({});
+    await initializeDateFormatting('en');
+    final store = await LocalStore.open();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localStoreProvider.overrideWithValue(store)],
+        child: const SambaApp(),
+      ),
+    );
+    expect(find.text('Samba Health'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+  });
+}

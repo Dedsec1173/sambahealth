@@ -1,0 +1,208 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/state/session.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/motion.dart';
+import '../../core/widgets/widgets.dart';
+
+class RecordDetailScreen extends ConsumerWidget {
+  const RecordDetailScreen({super.key, required this.eventId});
+
+  final String eventId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final event =
+        ref.watch(eventsProvider).where((item) => item.id == eventId).firstOrNull;
+
+    if (event == null) {
+      return Scaffold(
+        body: SambaBackground(
+          child: Center(
+            child: Text(
+              'This entry is no longer in the wallet.',
+              style: GoogleFonts.manrope(color: AppColors.muted),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final date = DateFormat("d MMMM yyyy 'at' HH:mm").format(event.date);
+    final color = RecordStyle.color(event.kind);
+
+    return Scaffold(
+      body: SambaBackground(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 6, 20, 32),
+            children: [
+              Row(
+                children: [
+                  Pressable(
+                    onTap: () => context.pop(),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: AppColors.cream,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: AppColors.line),
+                      ),
+                      child: const Icon(Icons.arrow_back_rounded, size: 20),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  KindBadge(kind: event.kind),
+                ],
+              ),
+              const SizedBox(height: 18),
+              FadeSlideIn(
+                child: PatternPanel(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        event.title,
+                        style: GoogleFonts.fraunces(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w600,
+                          height: 1.15,
+                          letterSpacing: -0.4,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        event.subtitle,
+                        style: GoogleFonts.manrope(
+                          color: AppColors.mint,
+                          fontSize: 14.5,
+                          height: 1.4,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.event_rounded,
+                            size: 15,
+                            color: AppColors.gold,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              date,
+                              style: GoogleFonts.manrope(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              FadeSlideIn(order: 1, child: IntegrityChip(hash: event.hash)),
+              const SizedBox(height: 14),
+              FadeSlideIn(
+                order: 2,
+                child: SambaCard(
+                  accent: color,
+                  padding: const EdgeInsets.fromLTRB(24, 18, 18, 18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.person_rounded,
+                            size: 16,
+                            color: AppColors.muted,
+                          ),
+                          const SizedBox(width: 7),
+                          Expanded(
+                            child: Text(
+                              '${event.actor}  •  ${event.facility}',
+                              style: GoogleFonts.manrope(
+                                fontWeight: FontWeight.w700,
+                                fontSize: 13.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        event.summary,
+                        style: GoogleFonts.manrope(height: 1.6, fontSize: 15.5),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (event.details.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const FadeSlideIn(order: 3, child: SectionLabel('Details')),
+                const SizedBox(height: 10),
+                FadeSlideIn(
+                  order: 4,
+                  child: SambaCard(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        for (final entry in event.details.entries)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 11),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    entry.key,
+                                    style: GoogleFonts.manrope(
+                                      color: AppColors.muted,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  entry.value,
+                                  style: GoogleFonts.manrope(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+              FadeSlideIn(
+                order: 5,
+                child: FilledButton.icon(
+                  onPressed: () => context.go('/companion'),
+                  icon: const Icon(Icons.auto_awesome_rounded, size: 20),
+                  label: const Text('Ask the companion to explain'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
