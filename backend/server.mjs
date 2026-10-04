@@ -10,6 +10,9 @@ const STORE_PATH = process.env.STORE_PATH || join(__dirname, "store.json");
 const WEB_ROOT = process.env.SAMBA_WEB_ROOT
   ? process.env.SAMBA_WEB_ROOT
   : join(__dirname, "..", "apps", "patient", "build", "web");
+const PROVIDER_WEB_ROOT = process.env.SAMBA_PROVIDER_WEB_ROOT
+  ? process.env.SAMBA_PROVIDER_WEB_ROOT
+  : join(__dirname, "..", "apps", "provider-web", "dist");
 const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
 
@@ -364,21 +367,21 @@ function send(res, status, body) {
   res.end(data);
 }
 
-function safeWebPath(urlPath) {
+function safeStaticPath(root, urlPath) {
   const cleaned = decodeURIComponent(urlPath.split("?")[0] || "/");
   const relative = cleaned === "/" ? "index.html" : cleaned.replace(/^\/+/, "");
-  const full = normalize(join(WEB_ROOT, relative));
-  if (!full.startsWith(normalize(WEB_ROOT))) return null;
+  const full = normalize(join(root, relative));
+  if (!full.startsWith(normalize(root))) return null;
   return full;
 }
 
-function serveWeb(req, res, urlPath) {
-  if (!existsSync(WEB_ROOT)) return false;
-  let filePath = safeWebPath(urlPath);
+function serveStatic(req, res, root, urlPath) {
+  if (!existsSync(root)) return false;
+  let filePath = safeStaticPath(root, urlPath);
   if (!filePath) return false;
 
   if (!existsSync(filePath) || (existsSync(filePath) && statSync(filePath).isDirectory())) {
-    filePath = join(WEB_ROOT, "index.html");
+    filePath = join(root, "index.html");
   }
   if (!existsSync(filePath) || !statSync(filePath).isFile()) return false;
 
@@ -392,6 +395,15 @@ function serveWeb(req, res, urlPath) {
   });
   createReadStream(filePath).pipe(res);
   return true;
+}
+
+function serveWeb(req, res, urlPath) {
+  return serveStatic(req, res, WEB_ROOT, urlPath);
+}
+
+function serveProvider(req, res, urlPath) {
+  const relative = urlPath.replace(/^\/provider\/?/, "/") || "/";
+  return serveStatic(req, res, PROVIDER_WEB_ROOT, relative);
 }
 
 function readBody(req) {
@@ -527,6 +539,21 @@ const server = createServer(async (req, res) => {
         return;
       }
       send(res, 200, { name: found.name, role: found.role, facility: found.facility });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/patient") {
+      const phone = normalizePhone(url.searchParams.get("phone"));
+      if (!phone) {
+        send(res, 400, { error: "Phone is required." });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      send(res, 200, walletPayload(wallet));
       return;
     }
 
@@ -796,6 +823,10 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "GET" && (path === "/provider" || path.startsWith("/provider/"))) {
+      if (serveProvider(req, res, path)) return;
+    }
+
     if (method === "GET" && serveWeb(req, res, path)) {
       return;
     }
@@ -808,6 +839,7 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   const webReady = existsSync(WEB_ROOT);
+  const providerReady = existsSync(PROVIDER_WEB_ROOT);
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
   process.stdout.write(`Store: ${STORE_PATH}\n`);
   process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
@@ -816,5 +848,10 @@ server.listen(PORT, "0.0.0.0", () => {
     webReady
       ? `Patient web app served from ${WEB_ROOT}\n`
       : `Patient web build missing. Build Flutter web or deploy with the Dockerfile.\n`,
+  );
+  process.stdout.write(
+    providerReady
+      ? `Provider portal served from ${PROVIDER_WEB_ROOT} at /provider\n`
+      : `Provider portal build missing. Build apps/provider-web or deploy with the Dockerfile.\n`,
   );
 });

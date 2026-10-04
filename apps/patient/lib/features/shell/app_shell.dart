@@ -12,81 +12,91 @@ class AppShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final index = navigationShell.currentIndex;
+
     return Scaffold(
       extendBody: true,
       body: navigationShell,
-      bottomNavigationBar: ClipRRect(
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: AppColors.cream.withValues(alpha: 0.92),
-              border: Border(
-                top: BorderSide(color: AppColors.line.withValues(alpha: 0.8)),
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: AppColors.ink.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, -6),
+      bottomNavigationBar: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(28),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.cream.withValues(alpha: 0.78),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.55),
                 ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: NavigationBar(
-                height: 72,
-                labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
-                selectedIndex: navigationShell.currentIndex,
-                onDestinationSelected: (index) {
-                  navigationShell.goBranch(
-                    index,
-                    initialLocation: index == navigationShell.currentIndex,
-                  );
-                },
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.account_balance_wallet_outlined),
-                    selectedIcon: Icon(
-                      Icons.account_balance_wallet_rounded,
-                      color: AppColors.forest,
-                    ),
-                    label: 'Wallet',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.folder_open_rounded),
-                    selectedIcon: Icon(
-                      Icons.folder_rounded,
-                      color: AppColors.forest,
-                    ),
-                    label: 'Records',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.auto_awesome_outlined),
-                    selectedIcon: Icon(
-                      Icons.auto_awesome_rounded,
-                      color: AppColors.forest,
-                    ),
-                    label: 'Companion',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.verified_user_outlined),
-                    selectedIcon: Icon(
-                      Icons.verified_user_rounded,
-                      color: AppColors.forest,
-                    ),
-                    label: 'Access',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.person_outline_rounded),
-                    selectedIcon: Icon(
-                      Icons.person_rounded,
-                      color: AppColors.forest,
-                    ),
-                    label: 'Profile',
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.ink.withValues(alpha: 0.1),
+                    blurRadius: 28,
+                    offset: const Offset(0, 10),
                   ),
                 ],
+              ),
+              child: SafeArea(
+                top: false,
+                child: NavigationBar(
+                  height: 70,
+                  backgroundColor: Colors.transparent,
+                  elevation: 0,
+                  indicatorColor: AppColors.mint.withValues(alpha: 0.55),
+                  labelBehavior:
+                      NavigationDestinationLabelBehavior.onlyShowSelected,
+                  selectedIndex: index,
+                  onDestinationSelected: (next) {
+                    navigationShell.goBranch(
+                      next,
+                      initialLocation: next == index,
+                    );
+                  },
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: Icon(
+                        Icons.account_balance_wallet_rounded,
+                        color: AppColors.forest,
+                      ),
+                      label: 'Wallet',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.folder_open_rounded),
+                      selectedIcon: Icon(
+                        Icons.folder_rounded,
+                        color: AppColors.forest,
+                      ),
+                      label: 'Records',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.auto_awesome_outlined),
+                      selectedIcon: Icon(
+                        Icons.auto_awesome_rounded,
+                        color: AppColors.forest,
+                      ),
+                      label: 'Companion',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.verified_user_outlined),
+                      selectedIcon: Icon(
+                        Icons.verified_user_rounded,
+                        color: AppColors.forest,
+                      ),
+                      label: 'Access',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.person_outline_rounded),
+                      selectedIcon: Icon(
+                        Icons.person_rounded,
+                        color: AppColors.forest,
+                      ),
+                      label: 'Profile',
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

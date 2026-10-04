@@ -1,5 +1,5 @@
-# Samba Health on Railway: API + patient web
-# Build Flutter web, then serve it from the Node API.
+# Samba Health on Railway: API + patient web + provider portal
+# Build Flutter web + Vite provider, then serve both from the Node API.
 
 FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
@@ -11,17 +11,27 @@ RUN flutter config --no-analytics \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers || true
 
+FROM node:22-bookworm-slim AS provider
+WORKDIR /src
+COPY apps/provider-web/package.json apps/provider-web/package-lock.json ./
+RUN npm ci
+COPY apps/provider-web ./
+ENV VITE_BASE=/provider/
+RUN npm run build
+
 FROM node:22-bookworm-slim
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
 ENV SAMBA_WEB_ROOT=/app/apps/patient/build/web
+ENV SAMBA_PROVIDER_WEB_ROOT=/app/apps/provider-web/dist
 ENV STORE_PATH=/data/store.json
 ENV SEED_DEMO=false
 
 COPY backend/package.json ./backend/package.json
 COPY backend/server.mjs ./backend/server.mjs
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
+COPY --from=provider /src/dist ./apps/provider-web/dist
 
 RUN mkdir -p /data
 

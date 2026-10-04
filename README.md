@@ -7,9 +7,9 @@ Patient wallet (Flutter mobile + web) and provider portal, sharing one Railway b
 | Surface | How it runs |
 | --- | --- |
 | Patient mobile | Flutter APK / iOS, talks to Railway API |
-| Patient web | Same Flutter app, served by Railway |
+| Patient web | Same Flutter app, served by Railway at `/` |
+| Doctor / clinic portal | React app at `/provider` on the same Railway service |
 | Shared API | Node `backend/server.mjs` on Railway |
-| Provider web | Optional Vite app against the same API |
 
 Real registration + PIN sign-in. No demo login button.
 
@@ -27,8 +27,9 @@ Real registration + PIN sign-in. No demo login button.
 | `PIN_PEPPER` | a long random secret |
 | `PORT` | `8080` (Railway usually injects this) |
 
-6. After deploy, open the Railway public URL.
-7. Create a wallet (register), then sign in on phone + web with the same phone/PIN.
+6. After deploy, open the Railway public URL (patient wallet).
+7. Doctors open `https://YOUR-APP.up.railway.app/provider` (login `nkomo` / PIN `123456`).
+8. Create a wallet on patient web or phone, then open that patient in the doctor portal.
 
 ### Point the mobile app at Railway
 
@@ -60,10 +61,14 @@ flutter run -d chrome --web-port 5174 --dart-define=SAMBA_API=http://localhost:8
 
 ## Provider portal
 
+Live on Railway at `/provider`.
+
+Local:
+
 ```bash
 cd apps/provider-web
 npm install
 npm run dev
 ```
 
-Provider demo accounts remain for clinic tooling (`nkomo` / `deido` / `bonanjo` / `admin`, PIN `123456`) until provider auth is hardened separately.
+Clinic demo logins: `nkomo` / `deido` / `bonanjo` / `admin`, PIN `123456`.
