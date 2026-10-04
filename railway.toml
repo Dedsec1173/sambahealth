@@ -1,0 +1,11 @@
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "Dockerfile"
+
+[deploy]
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+
+[service]
+# Mount a Railway volume at /data so patient accounts survive restarts.
+# Set SEED_DEMO=false (default in Dockerfile) for a real empty wallet.

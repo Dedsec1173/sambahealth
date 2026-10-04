@@ -16,9 +16,10 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _phone = TextEditingController(text: '677124408');
+  final _phone = TextEditingController();
   final _pin = TextEditingController();
   var _seededPhone = false;
+  var _busy = false;
   String? _error;
 
   @override
@@ -28,14 +29,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  void _enter({required bool demo}) {
-    if (!demo && _pin.text.trim() != '123456') {
-      setState(() => _error = 'Use PIN 123456 for the Amina Fouda demo.');
+  Future<void> _enter() async {
+    final phone = _phone.text.trim();
+    final pin = _pin.text.trim();
+    if (phone.length < 8) {
+      setState(() => _error = 'Enter your phone number.');
       return;
     }
-    setState(() => _error = null);
-    ref.read(sessionProvider.notifier).signIn();
-    context.go('/wallet');
+    if (pin.length != 6) {
+      setState(() => _error = 'Enter your 6-digit PIN.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).signIn(phone: phone, pin: pin);
+      if (!mounted) return;
+      context.go('/wallet');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$error'.replaceFirst('Exception: ', '');
+        _busy = false;
+      });
+    }
   }
 
   @override
@@ -152,7 +171,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Sign in with your phone and PIN to open your health wallet.',
+                          'Sign in with your phone and PIN. Mobile and web share the same wallet.',
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.5,
@@ -209,20 +228,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 20),
                         FilledButton.icon(
-                          onPressed: () => _enter(demo: false),
-                          icon: const Icon(Icons.login_rounded, size: 20),
-                          label: const Text('Sign in'),
-                        ),
-                        const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: () => _enter(demo: true),
-                          icon: const Icon(Icons.science_rounded, size: 19),
-                          label: const Text('Continue in demo mode'),
+                          onPressed: _busy ? null : _enter,
+                          icon: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.login_rounded, size: 20),
+                          label: Text(_busy ? 'Signing in…' : 'Sign in'),
                         ),
                         const SizedBox(height: 6),
                         Center(
                           child: TextButton(
-                            onPressed: () => context.go('/register'),
+                            onPressed: _busy ? null : () => context.go('/register'),
                             child: Text(
                               'Create a new wallet',
                               style: GoogleFonts.manrope(

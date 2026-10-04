@@ -17,11 +17,12 @@ class RegisterScreen extends ConsumerStatefulWidget {
 }
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
-  final _name = TextEditingController(text: 'Amina Fouda');
-  final _phone = TextEditingController(text: '677124408');
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _pin = TextEditingController();
   final _confirm = TextEditingController();
   var _accepted = false;
+  var _busy = false;
   String? _error;
 
   @override
@@ -40,7 +41,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
-  void _register() {
+  Future<void> _register() async {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
     final pin = _pin.text.trim();
@@ -67,12 +68,25 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       return;
     }
 
-    setState(() => _error = null);
-    ref.read(sessionProvider.notifier).completeRegistration(
-          fullName: name,
-          phone: phone,
-        );
-    context.go('/login');
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).register(
+            fullName: name,
+            phone: phone,
+            pin: pin,
+          );
+      if (!mounted) return;
+      context.go('/wallet');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$error'.replaceFirst('Exception: ', '');
+        _busy = false;
+      });
+    }
   }
 
   @override
@@ -261,9 +275,15 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 20),
                       FilledButton.icon(
-                        onPressed: _register,
-                        icon: const Icon(Icons.health_and_safety_rounded, size: 20),
-                        label: const Text('Create wallet'),
+                        onPressed: _busy ? null : _register,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.health_and_safety_rounded, size: 20),
+                        label: Text(_busy ? 'Creating wallet…' : 'Create wallet'),
                       ),
                       const SizedBox(height: 10),
                       Center(

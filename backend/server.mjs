@@ -1,15 +1,17 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
-const STORE_PATH = join(__dirname, "store.json");
+const STORE_PATH = process.env.STORE_PATH || join(__dirname, "store.json");
 const WEB_ROOT = process.env.SAMBA_WEB_ROOT
   ? process.env.SAMBA_WEB_ROOT
   : join(__dirname, "..", "apps", "patient", "build", "web");
+const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
+const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -33,7 +35,16 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-const seed = {
+const emptySeed = {
+  patient: null,
+  auth: null,
+  appointment: null,
+  records: [],
+  consents: [],
+  logs: [],
+};
+
+const demoSeed = {
   patient: {
     sambaId: "SH-CM-2026-004821",
     fullName: "Amina Fouda",
@@ -44,6 +55,11 @@ const seed = {
     allergies: ["Penicillin"],
     conditions: ["Hypertension"],
   },
+  auth: {
+    phone: "677124408",
+    pinHash: null,
+    token: null,
+  },
   appointment: {
     id: "rdv-1",
     facility: "Deido Health Centre",
@@ -51,110 +67,9 @@ const seed = {
     when: "2026-08-26T09:30:00",
     reason: "Blood pressure follow-up",
   },
-  records: [
-    {
-      id: "v-1",
-      kind: "visit",
-      title: "Follow-up consultation",
-      subtitle: "Hypertension",
-      facility: "Deido Health Centre",
-      actor: "Dr. Samuel Nkomo",
-      date: "2026-08-12T10:15:00",
-      summary:
-        "Blood pressure 148/92. Continue amlodipine. Reduce salt and return in 14 days.",
-      hash: "0x8f3a…c21b",
-      details: {
-        Reason: "HTN follow-up",
-        "Blood pressure": "148/92 mmHg",
-        Weight: "71 kg",
-        Plan: "Continue amlodipine 5 mg",
-      },
-    },
-    {
-      id: "p-1",
-      kind: "prescription",
-      title: "Amlodipine 5 mg",
-      subtitle: "1 tablet in the morning, 30 days",
-      facility: "Deido Health Centre",
-      actor: "Dr. Samuel Nkomo",
-      date: "2026-08-12T10:40:00",
-      summary: "Antihypertensive. Take every morning, with or without food.",
-      hash: "0x91c2…aa04",
-      details: { Dose: "5 mg once daily", Duration: "30 days", Status: "To dispense" },
-    },
-    {
-      id: "l-1",
-      kind: "lab",
-      title: "Renal panel and electrolytes",
-      subtitle: "Creatinine within range",
-      facility: "Bonanjo Laboratory",
-      actor: "Bonanjo Lab",
-      date: "2026-08-13T08:20:00",
-      summary: "Creatinine and potassium are within expected values.",
-      hash: "0xb77e…19d0",
-      details: { Creatinine: "78 umol/L", Potassium: "4.1 mmol/L", Sodium: "139 mmol/L" },
-    },
-    {
-      id: "vx-1",
-      kind: "vaccine",
-      title: "Tetanus toxoid booster",
-      subtitle: "Booster dose",
-      facility: "Deido Health Centre",
-      actor: "Nurse Grace Ewane",
-      date: "2026-05-09T14:00:00",
-      summary: "Booster given with no incident. Next dose per national schedule.",
-      hash: "0x22d1…f80a",
-      details: { Antigen: "Tetanus toxoid", Site: "Left arm" },
-    },
-  ],
-  consents: [
-    {
-      id: "c-1",
-      providerName: "Dr. Samuel Nkomo",
-      role: "Doctor",
-      status: "active",
-      scope: "Record, prescriptions, labs",
-      grantedAt: "2026-08-12T09:50:00",
-      expiresAt: "2026-11-12T00:00:00",
-      shareCode: "SH-GRANT-NKOM",
-    },
-    {
-      id: "c-2",
-      providerName: "Deido Pharmacy",
-      role: "Pharmacist",
-      status: "active",
-      scope: "Current prescriptions",
-      grantedAt: "2026-08-12T16:05:00",
-      expiresAt: "2026-09-12T00:00:00",
-      shareCode: "SH-GRANT-DEID",
-    },
-    {
-      id: "c-3",
-      providerName: "Bonanjo Laboratory",
-      role: "Laboratory",
-      status: "expired",
-      scope: "Lab requests",
-      grantedAt: "2026-07-02T00:00:00",
-      expiresAt: "2026-08-02T00:00:00",
-      shareCode: "SH-GRANT-BONA",
-    },
-  ],
-  logs: [
-    {
-      id: "l-1",
-      actor: "Dr. Samuel Nkomo",
-      action: "Read visit summary",
-      at: "2026-08-12T10:16:00",
-      pending: false,
-    },
-    {
-      id: "l-2",
-      actor: "Deido Pharmacy",
-      action: "Read Amlodipine prescription",
-      at: "2026-08-12T16:12:00",
-      pending: false,
-    },
-  ],
+  records: [],
+  consents: [],
+  logs: [],
 };
 
 const store = loadStore();
@@ -166,23 +81,59 @@ const providers = {
   admin: { name: "Awa Mengue", role: "admin", facility: "Samba Health", pin: "123456" },
 };
 
+function normalizePhone(value) {
+  return String(value || "").replace(/\D/g, "");
+}
+
+function hashPin(pin) {
+  return createHash("sha256").update(`${PIN_PEPPER}:${String(pin)}`).digest("hex");
+}
+
+function newSambaId() {
+  const stamp = Date.now().toString().slice(-6);
+  return `SH-CM-${new Date().getFullYear()}-${stamp}`;
+}
+
+function emptyAppointment() {
+  return {
+    id: "none",
+    facility: "Not scheduled",
+    clinician: "Your clinician",
+    when: new Date(Date.now() + 30 * 86400000).toISOString(),
+    reason: "No appointment scheduled",
+  };
+}
+
 function loadStore() {
+  const base = SEED_DEMO ? structuredClone(demoSeed) : structuredClone(emptySeed);
   if (!existsSync(STORE_PATH)) {
-    return structuredClone(seed);
+    return base;
   }
   try {
-    return { ...structuredClone(seed), ...JSON.parse(readFileSync(STORE_PATH, "utf8")) };
+    const raw = JSON.parse(readFileSync(STORE_PATH, "utf8"));
+    return {
+      ...base,
+      ...raw,
+      patient: raw.patient ?? base.patient,
+      auth: raw.auth ?? base.auth,
+      appointment: raw.appointment ?? base.appointment,
+      records: Array.isArray(raw.records) ? raw.records : base.records,
+      consents: Array.isArray(raw.consents) ? raw.consents : base.consents,
+      logs: Array.isArray(raw.logs) ? raw.logs : base.logs,
+    };
   } catch {
-    return structuredClone(seed);
+    return base;
   }
 }
 
 function persist() {
+  mkdirSync(dirname(STORE_PATH), { recursive: true });
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
       {
         patient: store.patient,
+        auth: store.auth,
         appointment: store.appointment,
         records: store.records,
         consents: store.consents,
@@ -192,6 +143,21 @@ function persist() {
       2,
     ),
   );
+}
+
+function bearerToken(req) {
+  const header = String(req.headers.authorization || "");
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1].trim() : "";
+}
+
+function requirePatientAuth(req, res) {
+  const token = bearerToken(req);
+  if (!store.auth?.token || !token || store.auth.token !== token) {
+    send(res, 401, { error: "Sign in required." });
+    return false;
+  }
+  return true;
 }
 
 function integrityHash(payload) {
@@ -236,18 +202,18 @@ function explain(prompt, contextText) {
 function wallet() {
   return {
     patient: store.patient,
-    appointment: store.appointment,
-    records: store.records,
-    consents: store.consents,
-    logs: store.logs,
+    appointment: store.appointment || emptyAppointment(),
+    records: store.records || [],
+    consents: store.consents || [],
+    logs: store.logs || [],
   };
 }
 
 function ledger() {
   return {
-    network: "permissioned-demo",
+    network: "samba-health",
     note: "Clinical data stays off-chain. Only integrity hashes are recorded.",
-    entries: store.records.map((item) => ({
+    entries: (store.records || []).map((item) => ({
       id: item.id,
       kind: item.kind,
       date: item.date,
@@ -259,6 +225,9 @@ function ledger() {
 
 function fhirPatient() {
   const p = store.patient;
+  if (!p) {
+    return { resourceType: "Patient", id: "none" };
+  }
   return {
     resourceType: "Patient",
     id: p.sambaId,
@@ -422,6 +391,11 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "GET" && path === "/v1/wallet") {
+      if (!requirePatientAuth(req, res)) return;
+      if (!store.patient) {
+        send(res, 404, { error: "No patient wallet yet. Register first." });
+        return;
+      }
       send(res, 200, wallet());
       return;
     }
@@ -489,12 +463,72 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "POST" && path === "/v1/auth/register") {
+      const body = await readBody(req);
+      const fullName = String(body.fullName || "").trim();
+      const phone = normalizePhone(body.phone);
+      const pin = String(body.pin || "").trim();
+      const city = String(body.city || "Douala").trim() || "Douala";
+      if (fullName.length < 3 || phone.length < 8 || !/^\d{6}$/.test(pin)) {
+        send(res, 400, { error: "Full name, phone and a 6-digit PIN are required." });
+        return;
+      }
+      if (store.auth?.phone && store.auth.phone !== phone) {
+        send(res, 409, {
+          error: "A wallet already exists on this server. Sign in with that phone number.",
+        });
+        return;
+      }
+      const token = randomUUID();
+      store.patient = {
+        sambaId: store.patient?.sambaId || newSambaId(),
+        fullName,
+        phone: `+237 ${phone}`,
+        birthDate: body.birthDate || "1990-01-01",
+        city,
+        bloodType: body.bloodType || "O+",
+        allergies: Array.isArray(body.allergies) ? body.allergies : [],
+        conditions: Array.isArray(body.conditions) ? body.conditions : [],
+      };
+      store.auth = {
+        phone,
+        pinHash: hashPin(pin),
+        token,
+      };
+      if (!store.appointment) store.appointment = emptyAppointment();
+      if (!Array.isArray(store.records)) store.records = [];
+      if (!Array.isArray(store.consents)) store.consents = [];
+      if (!Array.isArray(store.logs)) store.logs = [];
+      addLog(fullName, "Patient wallet created");
+      persist();
+      send(res, 201, { token, patient: store.patient, ...wallet() });
+      return;
+    }
+
     if (method === "POST" && path === "/v1/auth/patient") {
-      send(res, 200, { patient: store.patient, token: "demo-patient" });
+      const body = await readBody(req);
+      const phone = normalizePhone(body.phone);
+      const pin = String(body.pin || "").trim();
+      if (!store.auth?.pinHash || !store.patient) {
+        send(res, 404, { error: "No wallet found. Create one first." });
+        return;
+      }
+      if (store.auth.phone !== phone || store.auth.pinHash !== hashPin(pin)) {
+        send(res, 401, { error: "Incorrect phone or PIN." });
+        return;
+      }
+      store.auth.token = randomUUID();
+      persist();
+      send(res, 200, {
+        token: store.auth.token,
+        patient: store.patient,
+        ...wallet(),
+      });
       return;
     }
 
     if (method === "POST" && path === "/v1/consents") {
+      if (!requirePatientAuth(req, res)) return;
       const body = await readBody(req);
       const now = new Date();
       const days = Number(body.days || 7);
@@ -519,6 +553,7 @@ const server = createServer(async (req, res) => {
 
     const revoke = path.match(/^\/v1\/consents\/([^/]+)\/revoke$/);
     if (method === "POST" && revoke) {
+      if (!requirePatientAuth(req, res)) return;
       const grant = store.consents.find((item) => item.id === revoke[1]);
       if (!grant) {
         send(res, 404, { error: "Consent not found." });
@@ -533,6 +568,7 @@ const server = createServer(async (req, res) => {
 
     const renew = path.match(/^\/v1\/consents\/([^/]+)\/renew$/);
     if (method === "POST" && renew) {
+      if (!requirePatientAuth(req, res)) return;
       const grant = store.consents.find((item) => item.id === renew[1]);
       if (!grant) {
         send(res, 404, { error: "Consent not found." });
@@ -664,6 +700,7 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "POST" && path === "/v1/companion") {
+      if (!requirePatientAuth(req, res)) return;
       const body = await readBody(req);
       send(res, 200, { reply: explain(body.prompt, body.context) });
       return;
@@ -682,9 +719,11 @@ const server = createServer(async (req, res) => {
 server.listen(PORT, "0.0.0.0", () => {
   const webReady = existsSync(WEB_ROOT);
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
+  process.stdout.write(`Store: ${STORE_PATH}\n`);
+  process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
   process.stdout.write(
     webReady
       ? `Patient web app served from ${WEB_ROOT}\n`
-      : `Patient web build missing. Run: cd apps/patient && flutter build web\n`,
+      : `Patient web build missing. Build Flutter web or deploy with the Dockerfile.\n`,
   );
 });

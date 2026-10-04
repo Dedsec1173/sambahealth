@@ -8,6 +8,7 @@ class LocalStore {
   static const sessionKey = 'samba.session';
   static const walletKey = 'samba.wallet';
   static const apiKey = 'samba.api';
+  static const tokenKey = 'samba.token';
 
   static Future<LocalStore> open() async {
     return LocalStore(await SharedPreferences.getInstance());

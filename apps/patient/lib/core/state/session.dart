@@ -16,6 +16,7 @@ class SessionState {
     required this.offline,
     this.fullName = '',
     this.phone = '',
+    this.token = '',
   });
 
   final bool onboarded;
@@ -24,6 +25,7 @@ class SessionState {
   final bool offline;
   final String fullName;
   final String phone;
+  final String token;
 
   SessionState copyWith({
     bool? onboarded,
@@ -32,6 +34,7 @@ class SessionState {
     bool? offline,
     String? fullName,
     String? phone,
+    String? token,
   }) {
     return SessionState(
       onboarded: onboarded ?? this.onboarded,
@@ -40,6 +43,7 @@ class SessionState {
       offline: offline ?? this.offline,
       fullName: fullName ?? this.fullName,
       phone: phone ?? this.phone,
+      token: token ?? this.token,
     );
   }
 }
@@ -71,7 +75,11 @@ class SessionNotifier extends StateNotifier<SessionState> {
       offline: json['offline'] as bool? ?? true,
       fullName: json['fullName'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
+      token: json['token'] as String? ?? '',
     );
+    if (state.token.isNotEmpty) {
+      _wallet.setAuthToken(state.token);
+    }
     if (state.signedIn && !state.offline) {
       _wallet.replayAndRefresh();
     }
@@ -87,6 +95,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
         'offline': state.offline,
         'fullName': state.fullName,
         'phone': state.phone,
+        'token': state.token,
       }),
     );
   }
@@ -96,23 +105,47 @@ class SessionNotifier extends StateNotifier<SessionState> {
     _persist();
   }
 
-  void completeRegistration({required String fullName, required String phone}) {
-    state = state.copyWith(
-      registered: true,
+  Future<void> register({
+    required String fullName,
+    required String phone,
+    required String pin,
+    String city = 'Douala',
+  }) async {
+    final result = await _wallet.registerOnApi(
       fullName: fullName,
       phone: phone,
+      pin: pin,
+      city: city,
     );
-    _persist();
+    state = state.copyWith(
+      onboarded: true,
+      registered: true,
+      signedIn: true,
+      offline: false,
+      fullName: result.patient.fullName,
+      phone: phone,
+      token: result.token,
+    );
+    await _persist();
   }
 
-  void signIn() {
-    state = state.copyWith(signedIn: true, onboarded: true, offline: false);
-    _persist();
-    _wallet.replayAndRefresh();
+  Future<void> signIn({required String phone, required String pin}) async {
+    final result = await _wallet.loginOnApi(phone: phone, pin: pin);
+    state = state.copyWith(
+      signedIn: true,
+      onboarded: true,
+      registered: true,
+      offline: false,
+      fullName: result.patient.fullName,
+      phone: phone,
+      token: result.token,
+    );
+    await _persist();
   }
 
   void signOut() {
-    state = state.copyWith(signedIn: false);
+    _wallet.clearAuthToken();
+    state = state.copyWith(signedIn: false, token: '');
     _persist();
   }
 
@@ -146,7 +179,21 @@ final sessionProvider =
   );
 });
 
-final patientProvider = Provider<PatientProfile>((ref) => DemoData.patient);
+final patientProvider = Provider<PatientProfile>((ref) {
+  final wallet = ref.watch(walletProvider);
+  final session = ref.watch(sessionProvider);
+  if (wallet.patient != null) return wallet.patient!;
+  return PatientProfile(
+    sambaId: 'SH-NEW',
+    fullName: session.fullName.isEmpty ? 'Patient' : session.fullName,
+    phone: session.phone,
+    birthDate: DateTime(1990, 1, 1),
+    city: '',
+    bloodType: 'O+',
+    allergies: const [],
+    conditions: const [],
+  );
+});
 
 final eventsProvider = Provider<List<HealthEvent>>((ref) {
   return ref.watch(walletProvider).records;
@@ -160,6 +207,7 @@ class WalletSnapshot {
     required this.queue,
     required this.appointment,
     required this.apiBaseUrl,
+    this.patient,
     this.apiReachable = false,
   });
 
@@ -169,6 +217,7 @@ class WalletSnapshot {
   final List<SyncItem> queue;
   final AppointmentSlot appointment;
   final String apiBaseUrl;
+  final PatientProfile? patient;
   final bool apiReachable;
 
   WalletSnapshot copyWith({
@@ -178,7 +227,9 @@ class WalletSnapshot {
     List<SyncItem>? queue,
     AppointmentSlot? appointment,
     String? apiBaseUrl,
+    PatientProfile? patient,
     bool? apiReachable,
+    bool clearPatient = false,
   }) {
     return WalletSnapshot(
       records: records ?? this.records,
@@ -187,6 +238,7 @@ class WalletSnapshot {
       queue: queue ?? this.queue,
       appointment: appointment ?? this.appointment,
       apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
+      patient: clearPatient ? null : (patient ?? this.patient),
       apiReachable: apiReachable ?? this.apiReachable,
     );
   }
@@ -197,6 +249,10 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       : _store = store,
         _api = api ?? SambaApi(baseUrl: store.get(LocalStore.apiKey)),
         super(_readCached(store)) {
+    final token = store.get(LocalStore.tokenKey);
+    if (token != null && token.isNotEmpty) {
+      _api.updateToken(token);
+    }
     state = state.copyWith(apiBaseUrl: _api.baseUrl);
   }
 
@@ -206,6 +262,16 @@ class WalletController extends StateNotifier<WalletSnapshot> {
 
   String get apiBaseUrl => _api.baseUrl;
 
+  void setAuthToken(String token) {
+    _api.updateToken(token);
+    _store.set(LocalStore.tokenKey, token);
+  }
+
+  void clearAuthToken() {
+    _api.updateToken('');
+    _store.remove(LocalStore.tokenKey);
+  }
+
   Future<void> setApiBaseUrl(String value) async {
     final next = resolveApiBaseUrl(value);
     _api.updateBaseUrl(next);
@@ -214,32 +280,85 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     await refreshFromApi();
   }
 
+  Future<AuthResult> registerOnApi({
+    required String fullName,
+    required String phone,
+    required String pin,
+    String city = 'Douala',
+  }) async {
+    final result = await _api.register(
+      fullName: fullName,
+      phone: phone,
+      pin: pin,
+      city: city,
+    );
+    setAuthToken(result.token);
+    _applyAuthWallet(result);
+    return result;
+  }
+
+  Future<AuthResult> loginOnApi({
+    required String phone,
+    required String pin,
+  }) async {
+    final result = await _api.login(phone: phone, pin: pin);
+    setAuthToken(result.token);
+    _applyAuthWallet(result);
+    return result;
+  }
+
+  void _applyAuthWallet(AuthResult result) {
+    _commit(
+      state.copyWith(
+        patient: result.patient,
+        records: result.wallet.records,
+        grants: result.wallet.grants,
+        logs: result.wallet.logs,
+        appointment: result.wallet.appointment,
+        queue: const [],
+        apiReachable: true,
+      ),
+    );
+  }
+
+  static AppointmentSlot get _emptyAppointment => AppointmentSlot(
+        id: 'none',
+        facility: 'Not scheduled',
+        clinician: 'Your clinician',
+        when: DateTime.now().add(const Duration(days: 30)),
+        reason: 'No appointment scheduled',
+      );
+
   static WalletSnapshot _readCached(LocalStore store) {
     final apiBaseUrl = resolveApiBaseUrl(store.get(LocalStore.apiKey));
     final raw = store.get(LocalStore.walletKey);
     if (raw == null) {
       return WalletSnapshot(
-        records: List<HealthEvent>.from(DemoData.events),
-        grants: List<AccessGrant>.from(DemoData.consents),
-        logs: List<AccessLog>.from(DemoData.logs),
+        records: const [],
+        grants: const [],
+        logs: const [],
         queue: const [],
-        appointment: DemoData.appointment,
+        appointment: _emptyAppointment,
         apiBaseUrl: apiBaseUrl,
       );
     }
     try {
       final json = jsonDecode(raw) as Map<String, dynamic>;
+      final rawPatient = json['patient'];
       return WalletSnapshot(
+        patient: rawPatient is Map<String, dynamic>
+            ? patientFromJson(rawPatient)
+            : null,
         records: [
-          for (final item in json['records'] as List<dynamic>)
+          for (final item in json['records'] as List<dynamic>? ?? const [])
             healthEventFromJson(item as Map<String, dynamic>),
         ],
         grants: [
-          for (final item in json['grants'] as List<dynamic>)
+          for (final item in json['grants'] as List<dynamic>? ?? const [])
             accessGrantFromJson(item as Map<String, dynamic>),
         ],
         logs: [
-          for (final item in json['logs'] as List<dynamic>)
+          for (final item in json['logs'] as List<dynamic>? ?? const [])
             accessLogFromJson(item as Map<String, dynamic>),
         ],
         queue: [
@@ -248,17 +367,17 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         ],
         appointment: json['appointment'] is Map<String, dynamic>
             ? appointmentFromJson(json['appointment'] as Map<String, dynamic>)
-            : DemoData.appointment,
+            : _emptyAppointment,
         apiBaseUrl: apiBaseUrl,
         apiReachable: json['apiReachable'] as bool? ?? false,
       );
     } catch (_) {
       return WalletSnapshot(
-        records: List<HealthEvent>.from(DemoData.events),
-        grants: List<AccessGrant>.from(DemoData.consents),
-        logs: List<AccessLog>.from(DemoData.logs),
+        records: const [],
+        grants: const [],
+        logs: const [],
         queue: const [],
-        appointment: DemoData.appointment,
+        appointment: _emptyAppointment,
         apiBaseUrl: apiBaseUrl,
       );
     }
@@ -271,6 +390,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     _store.set(
       LocalStore.walletKey,
       jsonEncode({
+        'patient': next.patient?.toJson(),
         'records': [for (final item in next.records) item.toJson()],
         'grants': [for (final item in next.grants) item.toJson()],
         'logs': [for (final item in next.logs) item.toJson()],
@@ -437,6 +557,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       final payload = await _api.fetchWallet();
       _commit(
         state.copyWith(
+          patient: payload.patient,
           records: payload.records,
           grants: payload.grants,
           logs: payload.logs,

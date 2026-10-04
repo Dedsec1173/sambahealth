@@ -22,6 +22,17 @@ class PatientProfile {
   final String bloodType;
   final List<String> allergies;
   final List<String> conditions;
+
+  Map<String, dynamic> toJson() => {
+        'sambaId': sambaId,
+        'fullName': fullName,
+        'phone': phone,
+        'birthDate': birthDate.toIso8601String(),
+        'city': city,
+        'bloodType': bloodType,
+        'allergies': allergies,
+        'conditions': conditions,
+      };
 }
 
 class HealthEvent {

@@ -156,7 +156,7 @@ class ProfileScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Demo build v0.1.0. Mobile and web share the same wallet through this API.',
+                          'Build v0.2.0. Mobile and web share one Railway backend.',
                           style: GoogleFonts.manrope(
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink,

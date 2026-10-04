@@ -31,9 +31,9 @@ const termsSections = <({String title, String body})>[
         'You are responsible for keeping your PIN confidential. Do not share your wallet credentials. If you suspect unauthorised access, revoke active consents and contact support immediately.',
   ),
   (
-    title: '6. Demo build',
+    title: '6. Service maturity',
     body:
-        'This version is a demonstration build (v0.1.0). It is not intended for clinical production use without validation by the project team and relevant health authorities.',
+        'Samba Health is an evolving health wallet. Validate clinical workflows with your care team before relying on it for production care decisions.',
   ),
 ];
 

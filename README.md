@@ -1,66 +1,64 @@
 # Samba Health
 
-Patient wallet (Flutter mobile + web) and provider portal, sharing one API.
+Patient wallet (Flutter mobile + web) and provider portal, sharing one Railway backend.
 
-## Apps
+## Architecture
 
-| Surface | Path | How it runs |
-| --- | --- | --- |
-| Patient mobile | `apps/patient` | Flutter Android / iOS |
-| Patient web | `apps/patient` same codebase | Flutter web |
-| Provider web | `apps/provider-web` | Vite React |
-| Shared API | `backend` | Node on port `8080` |
+| Surface | How it runs |
+| --- | --- |
+| Patient mobile | Flutter APK / iOS, talks to Railway API |
+| Patient web | Same Flutter app, served by Railway |
+| Shared API | Node `backend/server.mjs` on Railway |
+| Provider web | Optional Vite app against the same API |
 
-Mobile and web use the **same** wallet through `backend/store.json`.
-Change the API URL in **Profile → Shared API** on either client so both point to the same machine.
+Real registration + PIN sign-in. No demo login button.
 
-## Quick start
+## Deploy on Railway (recommended)
 
-### 1. Start the API
+1. Push this repo to GitHub.
+2. Railway → **New Project → Deploy from GitHub**.
+3. Root Dockerfile builds Flutter web and starts the API.
+4. Add a **volume** mounted at `/data` (store path is `/data/store.json`).
+5. Set variables:
+
+| Variable | Value |
+| --- | --- |
+| `SEED_DEMO` | `false` |
+| `PIN_PEPPER` | a long random secret |
+| `PORT` | `8080` (Railway usually injects this) |
+
+6. After deploy, open the Railway public URL.
+7. Create a wallet (register), then sign in on phone + web with the same phone/PIN.
+
+### Point the mobile app at Railway
 
 ```bash
+cd apps/patient
+flutter build apk --release --dart-define=SAMBA_API=https://YOUR-APP.up.railway.app
+```
+
+Or after install, open **Profile → Shared API** and paste the Railway URL.
+
+## Local development
+
+```bash
+# API
 cd backend
-node server.mjs
-```
+SEED_DEMO=false STORE_PATH=./store.json node server.mjs
 
-API: `http://localhost:8080`
-
-### 2. Patient web (exact same app)
-
-Dev mode (Chrome):
-
-```bash
+# Patient web (same codebase)
 cd apps/patient
-flutter run -d chrome --web-port 5174 --no-web-resources-cdn
+flutter run -d chrome --web-port 5174 --dart-define=SAMBA_API=http://localhost:8080
 ```
 
-Or build once and let the API serve the web app:
+## Auth flow
 
-```bash
-cd apps/patient
-flutter build web --release --no-web-resources-cdn
-cd ../../backend
-node server.mjs
-```
+1. Register: full name + phone + PIN → server stores hashed PIN + wallet
+2. Sign in: phone + PIN → bearer token
+3. Wallet / consent / companion require that token
+4. Mobile and web stay in sync through the same Railway store
 
-Then open `http://localhost:8080`
-
-### 3. Patient mobile
-
-```bash
-cd apps/patient
-flutter run
-# or
-flutter build apk --release
-```
-
-On a physical phone, set **Profile → Shared API** to your PC LAN IP, for example:
-
-`http://192.168.1.20:8080`
-
-Emulator default is `http://10.0.2.2:8080`.
-
-### 4. Provider portal
+## Provider portal
 
 ```bash
 cd apps/provider-web
@@ -68,31 +66,4 @@ npm install
 npm run dev
 ```
 
-## Connecting mobile and web
-
-1. Keep `backend/server.mjs` running on one machine.
-2. Open patient web in Chrome.
-3. Install / run the APK on the phone.
-4. On both clients, open **Profile → Shared API** and set the same URL.
-5. Pull to refresh the wallet: consents, records and logs stay in sync.
-
-## Deploy patient web on Netlify
-
-1. Push this repo to GitHub.
-2. In Netlify: **Add new site → Import from Git** → pick `ehealth`.
-3. Build settings are already in `netlify.toml`:
-   - Build command: `bash scripts/netlify-build.sh`
-   - Publish directory: `apps/patient/build/web`
-4. In Netlify → **Site settings → Environment variables**, add:
-
-| Key | Value |
-| --- | --- |
-| `SAMBA_API` | Your public API base URL, e.g. `https://your-api.onrender.com` |
-
-5. Deploy. Open the Netlify URL and sign in with PIN `123456`.
-6. If the API URL was not set at build time, open **Profile → Shared API** and paste it.
-
-The Node API is **not** hosted by Netlify static hosting. Run `backend/server.mjs` on a free host (Render, Railway, Fly.io, etc.) and point `SAMBA_API` at it. CORS is already open (`*`).
-
-SPA routing uses `apps/patient/web/_redirects` (`/* → /index.html 200`).
-
+Provider demo accounts remain for clinic tooling (`nkomo` / `deido` / `bonanjo` / `admin`, PIN `123456`) until provider auth is hardened separately.

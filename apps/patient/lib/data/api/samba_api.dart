@@ -11,8 +11,6 @@ String defaultApiBaseUrl() {
   if (kIsWeb) {
     final base = Uri.base;
     if (base.host.isEmpty) return 'http://localhost:8080';
-
-    // Local / LAN API served with the web build
     if (base.host == 'localhost' ||
         base.host == '127.0.0.1' ||
         base.host.endsWith('.local')) {
@@ -21,9 +19,6 @@ String defaultApiBaseUrl() {
       }
       return '${base.scheme}://${base.host}:8080';
     }
-
-    // Production static hosts (Netlify, etc.) need SAMBA_API at build time
-    // or a URL saved in Profile. Keep a same-origin guess as last resort.
     if (base.hasPort && base.port != 80 && base.port != 443) {
       return '${base.scheme}://${base.host}:${base.port}';
     }
@@ -41,37 +36,108 @@ String resolveApiBaseUrl(String? saved) {
   return value.endsWith('/') ? value.substring(0, value.length - 1) : value;
 }
 
+class AuthResult {
+  const AuthResult({
+    required this.token,
+    required this.patient,
+    required this.wallet,
+  });
+
+  final String token;
+  final PatientProfile patient;
+  final WalletPayload wallet;
+}
+
 class SambaApi {
-  SambaApi({String? baseUrl}) : baseUrl = resolveApiBaseUrl(baseUrl);
+  SambaApi({String? baseUrl, String? token})
+      : baseUrl = resolveApiBaseUrl(baseUrl),
+        token = token ?? '';
 
   String baseUrl;
+  String token;
 
   void updateBaseUrl(String? next) {
     baseUrl = resolveApiBaseUrl(next);
   }
 
-  Future<Map<String, dynamic>> _get(String path) async {
-    final response = await http
-        .get(Uri.parse('$baseUrl$path'))
-        .timeout(const Duration(seconds: 4));
-    if (response.statusCode >= 400) {
-      throw Exception('API ${response.statusCode}');
-    }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+  void updateToken(String? next) {
+    token = next?.trim() ?? '';
   }
 
-  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+      };
+
+  Future<Map<String, dynamic>> _get(String path) async {
+    final response = await http
+        .get(Uri.parse('$baseUrl$path'), headers: _headers)
+        .timeout(const Duration(seconds: 8));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> _post(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
     final response = await http
         .post(
           Uri.parse('$baseUrl$path'),
-          headers: {'Content-Type': 'application/json'},
+          headers: _headers,
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 4));
+        .timeout(const Duration(seconds: 8));
+    return _decode(response);
+  }
+
+  Map<String, dynamic> _decode(http.Response response) {
+    final body = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
     if (response.statusCode >= 400) {
-      throw Exception('API ${response.statusCode}');
+      final message = body is Map && body['error'] != null
+          ? '${body['error']}'
+          : 'API ${response.statusCode}';
+      throw Exception(message);
     }
-    return jsonDecode(response.body) as Map<String, dynamic>;
+    return body as Map<String, dynamic>;
+  }
+
+  Future<AuthResult> register({
+    required String fullName,
+    required String phone,
+    required String pin,
+    String city = 'Douala',
+  }) async {
+    final json = await _post('/v1/auth/register', {
+      'fullName': fullName,
+      'phone': phone,
+      'pin': pin,
+      'city': city,
+    });
+    return _authResult(json);
+  }
+
+  Future<AuthResult> login({
+    required String phone,
+    required String pin,
+  }) async {
+    final json = await _post('/v1/auth/patient', {
+      'phone': phone,
+      'pin': pin,
+    });
+    return _authResult(json);
+  }
+
+  AuthResult _authResult(Map<String, dynamic> json) {
+    final token = '${json['token'] ?? ''}';
+    if (token.isEmpty) {
+      throw Exception('Missing auth token.');
+    }
+    updateToken(token);
+    return AuthResult(
+      token: token,
+      patient: patientFromJson(json['patient'] as Map<String, dynamic>),
+      wallet: WalletPayload.fromJson(json),
+    );
   }
 
   Future<WalletPayload> fetchWallet() async {
@@ -117,36 +183,42 @@ class WalletPayload {
     required this.grants,
     required this.logs,
     required this.appointment,
+    this.patient,
   });
 
   final List<HealthEvent> records;
   final List<AccessGrant> grants;
   final List<AccessLog> logs;
   final AppointmentSlot appointment;
+  final PatientProfile? patient;
 
   factory WalletPayload.fromJson(Map<String, dynamic> json) {
     final rawAppointment = json['appointment'];
+    final rawPatient = json['patient'];
     return WalletPayload(
+      patient: rawPatient is Map<String, dynamic>
+          ? patientFromJson(rawPatient)
+          : null,
       records: [
-        for (final item in json['records'] as List<dynamic>)
+        for (final item in json['records'] as List<dynamic>? ?? const [])
           healthEventFromJson(item as Map<String, dynamic>),
       ],
       grants: [
-        for (final item in json['consents'] as List<dynamic>)
+        for (final item in json['consents'] as List<dynamic>? ?? const [])
           accessGrantFromJson(item as Map<String, dynamic>),
       ],
       logs: [
-        for (final item in json['logs'] as List<dynamic>)
+        for (final item in json['logs'] as List<dynamic>? ?? const [])
           accessLogFromJson(item as Map<String, dynamic>),
       ],
       appointment: rawAppointment is Map<String, dynamic>
           ? appointmentFromJson(rawAppointment)
           : AppointmentSlot(
-              id: 'rdv-1',
-              facility: 'Deido Health Centre',
-              clinician: 'Dr. Samuel Nkomo',
-              when: DateTime(2026, 8, 26, 9, 30),
-              reason: 'Blood pressure follow-up',
+              id: 'none',
+              facility: 'Not scheduled',
+              clinician: 'Your clinician',
+              when: DateTime.now().add(const Duration(days: 30)),
+              reason: 'No appointment scheduled',
             ),
     );
   }
@@ -154,9 +226,30 @@ class WalletPayload {
 
 DateTime _date(dynamic value) => DateTime.parse(value as String);
 
+PatientProfile patientFromJson(Map<String, dynamic> json) {
+  final allergies = json['allergies'];
+  final conditions = json['conditions'];
+  return PatientProfile(
+    sambaId: json['sambaId'] as String? ?? 'SH-NEW',
+    fullName: json['fullName'] as String? ?? '',
+    phone: json['phone'] as String? ?? '',
+    birthDate: json['birthDate'] != null
+        ? DateTime.tryParse('${json['birthDate']}') ?? DateTime(1990, 1, 1)
+        : DateTime(1990, 1, 1),
+    city: json['city'] as String? ?? '',
+    bloodType: json['bloodType'] as String? ?? 'O+',
+    allergies: allergies is List
+        ? [for (final item in allergies) '$item']
+        : const <String>[],
+    conditions: conditions is List
+        ? [for (final item in conditions) '$item']
+        : const <String>[],
+  );
+}
+
 AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
   return AppointmentSlot(
-    id: json['id'] as String? ?? 'rdv-1',
+    id: json['id'] as String? ?? 'none',
     facility: json['facility'] as String? ?? '',
     clinician: json['clinician'] as String? ?? '',
     when: _date(json['when']),
