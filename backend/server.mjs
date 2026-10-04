@@ -848,7 +848,13 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (method === "GET" && (path === "/provider" || path.startsWith("/provider/"))) {
+    if (method === "GET" && path === "/provider") {
+      res.writeHead(302, { Location: "/provider/" });
+      res.end();
+      return;
+    }
+
+    if (method === "GET" && path.startsWith("/provider/")) {
       if (serveProvider(req, res, path)) return;
     }
 

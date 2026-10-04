@@ -1,8 +1,11 @@
 export function Logo({ size = 44, className = "" }: { size?: number; className?: string }) {
+  const base = (import.meta.env.BASE_URL || "/").endsWith("/")
+    ? import.meta.env.BASE_URL || "/"
+    : `${import.meta.env.BASE_URL || "/"}/`;
   return (
     <img
       className={`logoMark ${className}`.trim()}
-      src="/logo.png"
+      src={`${base}logo.png`}
       alt="Samba Health"
       width={size}
       height={size}
