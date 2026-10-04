@@ -85,7 +85,7 @@ class AppShell extends StatelessWidget {
                         Icons.verified_user_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Access',
+                      label: 'Consent',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.person_outline_rounded),

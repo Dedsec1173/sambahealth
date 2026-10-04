@@ -18,7 +18,7 @@ const termsSections = <({String title, String body})>[
   (
     title: '3. Consent and sharing',
     body:
-        'When you grant access to a doctor, pharmacist or laboratory, you choose the scope and duration. Every access is logged. You may revoke a consent at any time from the Access screen.',
+        'When you grant access to a doctor, pharmacist or laboratory, you choose the scope and duration. Every access is logged. You may revoke a consent at any time from the Consent screen.',
   ),
   (
     title: '4. AI companion',
