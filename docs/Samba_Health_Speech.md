@@ -107,7 +107,7 @@ So the clinic, the counter and the lab finally share one patient-controlled stor
 
 ---
 
-## Slide 9 — Live today
+## Slide 9 — Live today, and the stack
 
 This is not only a slide deck. The product is live.
 
@@ -117,7 +117,21 @@ Doctors portal: the same address, then /provider
 One Railway service runs the patient web, the clinician portal and the shared API.
 Registration is real. Sign-in uses a PIN. Patient and doctor stay in sync through the same backend.
 
-The stack is Flutter for the patient app, React for the provider portal, and Node for the API.
+Now, the stack.
+
+For the patient side, we use Flutter. One codebase gives us Android, and also the web wallet you see in the browser. State is handled with Riverpod. Navigation uses GoRouter. The phone can keep working offline and sync when the network returns.
+
+For clinicians, we use a React web portal, built with Vite and TypeScript. Doctors register a full profile, link a patient with a share code, and write visit notes from the browser. The portal is served at /provider on the same host.
+
+For the backend, we use a Node.js API. Plain HTTP, JSON, bearer tokens after PIN login. PINs are hashed. Every clinical write gets a SHA-256 integrity hash. We also expose a FHIR-lite gateway for Patient, Encounter, MedicationRequest and Observation, so other systems can read a standard shape later.
+
+For storage in this MVP, we do not use a heavy database yet. Persistence is a JSON store on a Railway volume at /data/store.json. That keeps deploy simple for the prototype, while the API shape stays ready for PostgreSQL in a later phase.
+
+For hosting, everything ships in one Docker image on Railway: Flutter web build, React provider build, and the Node server. Mobile apps point at the same Railway API URL.
+
+So in one sentence: Flutter for patients, React for clinicians, Node for the API, JSON store on Railway for the MVP, with FHIR-lite and integrity hashes for trust and interoperability.
+
+Later phases from the brief can add PostgreSQL, a fuller FHIR server, and a permissioned ledger if the tender requires it. Phase 1 is intentionally lean so we can demo real care flows today.
 
 ---
 
