@@ -196,7 +196,6 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                     final mine = message.fromPatient;
                     return FadeSlideIn(
                       offset: 10,
-                      duration: const Duration(milliseconds: 380),
                       child: Align(
                         alignment:
                             mine ? Alignment.centerRight : Alignment.centerLeft,
