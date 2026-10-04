@@ -137,7 +137,15 @@ const store = loadStore();
 ensureSeedClinicians();
 
 function normalizePhone(value) {
-  return String(value || "").replace(/\D/g, "");
+  let digits = String(value || "").replace(/\D/g, "");
+  // Drop Cameroon country code when the user typed +237 into the phone field.
+  if (digits.startsWith("237") && digits.length >= 11) {
+    digits = digits.slice(3);
+  }
+  if (digits.startsWith("0") && digits.length === 10) {
+    digits = digits.slice(1);
+  }
+  return digits;
 }
 
 function hashPin(pin) {
@@ -539,23 +547,48 @@ function safeStaticPath(root, urlPath) {
   return full;
 }
 
+function wantsSpaFallback(urlPath) {
+  const cleaned = decodeURIComponent((urlPath || "/").split("?")[0] || "/");
+  const base = cleaned.split("/").pop() || "";
+  // Only HTML navigations fall back to index.html. Missing JS/CSS/assets must 404
+  // so Flutter service workers and browsers do not cache the wrong content-type.
+  if (!base || base === "/" || cleaned.endsWith("/")) return true;
+  return !base.includes(".");
+}
+
 function serveStatic(req, res, root, urlPath) {
   if (!existsSync(root)) return false;
   let filePath = safeStaticPath(root, urlPath);
   if (!filePath) return false;
 
-  if (!existsSync(filePath) || (existsSync(filePath) && statSync(filePath).isDirectory())) {
+  const missing =
+    !existsSync(filePath) || (existsSync(filePath) && statSync(filePath).isDirectory());
+  if (missing) {
+    if (!wantsSpaFallback(urlPath)) {
+      res.writeHead(404, {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "no-cache",
+      });
+      res.end("Not found");
+      return true;
+    }
     filePath = join(root, "index.html");
   }
   if (!existsSync(filePath) || !statSync(filePath).isFile()) return false;
 
   const type = MIME[extname(filePath).toLowerCase()] || "application/octet-stream";
+  const isHtml = filePath.endsWith("index.html");
+  const isEntrypoint =
+    filePath.endsWith("main.dart.js") ||
+    filePath.endsWith("flutter_bootstrap.js") ||
+    filePath.endsWith("flutter.js") ||
+    filePath.endsWith("flutter_service_worker.js") ||
+    filePath.endsWith("version.json");
   res.writeHead(200, {
     "Content-Type": type,
     "Access-Control-Allow-Origin": "*",
-    "Cache-Control": filePath.endsWith("index.html")
-      ? "no-cache"
-      : "public, max-age=3600",
+    "Cache-Control": isHtml || isEntrypoint ? "no-cache" : "public, max-age=3600",
   });
   createReadStream(filePath).pipe(res);
   return true;
@@ -601,10 +634,13 @@ const server = createServer(async (req, res) => {
 
   try {
     if (method === "GET" && path === "/health") {
+      const webMain = join(WEB_ROOT, "main.dart.js");
       send(res, 200, {
         ok: true,
         service: "samba-health-api",
         wallets: Object.keys(store.wallets || {}).length,
+        webRoot: WEB_ROOT,
+        webBundle: existsSync(webMain),
       });
       return;
     }
@@ -1300,15 +1336,16 @@ const server = createServer(async (req, res) => {
 
 server.listen(PORT, "0.0.0.0", () => {
   const webReady = existsSync(WEB_ROOT);
+  const webMain = existsSync(join(WEB_ROOT, "main.dart.js"));
   const providerReady = existsSync(PROVIDER_WEB_ROOT);
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
   process.stdout.write(`Store: ${STORE_PATH}\n`);
   process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
   process.stdout.write(`Wallets: ${Object.keys(store.wallets || {}).length}\n`);
   process.stdout.write(
-    webReady
-      ? `Patient web app served from ${WEB_ROOT}\n`
-      : `Patient web build missing. Build Flutter web or deploy with the Dockerfile.\n`,
+    webReady && webMain
+      ? `Patient web app served from ${WEB_ROOT} (main.dart.js present)\n`
+      : `Patient web build incomplete at ${WEB_ROOT}. main.dart.js missing. Redeploy the Dockerfile build.\n`,
   );
   process.stdout.write(
     providerReady

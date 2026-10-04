@@ -9,7 +9,12 @@ RUN flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn \
   && cp web/_redirects build/web/_redirects \
-  && cp web/_headers build/web/_headers || true
+  && cp web/_headers build/web/_headers \
+  && test -f build/web/main.dart.js \
+  && test -f build/web/flutter_bootstrap.js \
+  && test -f build/web/index.html \
+  && test -d build/web/assets \
+  && echo "Flutter web bundle OK: $(du -sh build/web | cut -f1)"
 
 FROM node:22-bookworm-slim AS provider
 WORKDIR /src
@@ -33,7 +38,10 @@ COPY backend/server.mjs ./backend/server.mjs
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
-RUN mkdir -p /data
-
+RUN mkdir -p /data \
+  && test -f apps/patient/build/web/main.dart.js \
+  && test -f apps/patient/build/web/index.html \
+  && test -d apps/provider-web/dist \
+  && echo "Runtime web bundle OK"
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]

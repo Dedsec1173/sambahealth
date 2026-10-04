@@ -282,6 +282,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
                           labelText: 'Phone',
+                          hintText: '6XX XXX XXX',
                           prefixText: '+237  ',
                           prefixIcon: Icon(Icons.smartphone_rounded),
                         ),
