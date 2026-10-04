@@ -25,10 +25,26 @@ class ConsentScreen extends ConsumerWidget {
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: Padding(
         padding: const EdgeInsets.only(bottom: 88),
-        child: FloatingActionButton.extended(
-          onPressed: () => _shareWithDoctor(context, ref),
-          icon: const Icon(Icons.qr_code_2_rounded),
-          label: const Text('Share with doctor'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            FloatingActionButton.extended(
+              heroTag: 'grant-access',
+              onPressed: () => _openGrantSheet(context, ref),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Grant access'),
+            ),
+            const SizedBox(height: 10),
+            FloatingActionButton.extended(
+              heroTag: 'share-doctor',
+              backgroundColor: AppColors.mint,
+              foregroundColor: AppColors.forest,
+              onPressed: () => _shareWithDoctor(context, ref),
+              icon: const Icon(Icons.qr_code_2_rounded),
+              label: const Text('Share with doctor'),
+            ),
+          ],
         ),
       ),
       body: SambaBackground(
@@ -40,13 +56,13 @@ class ConsentScreen extends ConsumerWidget {
             onRefresh: () => ref.read(walletProvider.notifier).refreshFromApi(),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 140),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 190),
               children: [
                 const FadeSlideIn(
                   child: ScreenTitle(
-                    title: 'Access',
+                    title: 'Consent',
                     subtitle:
-                        'Generate a share code for your doctor, then show or copy it in the clinic.',
+                        'You control who reads your record, for what purpose, and until when.',
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -58,7 +74,7 @@ class ConsentScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Share with my doctor',
+                          'Consent & share codes',
                           style: GoogleFonts.fraunces(
                             fontSize: 22,
                             fontWeight: FontWeight.w600,
@@ -67,7 +83,7 @@ class ConsentScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Creates a Doctor access code your clinician pastes in the provider portal to open a care relationship.',
+                          'Grant access to a doctor, pharmacist or laboratory. Every consent creates a share code you can show or copy.',
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.45,
@@ -84,9 +100,15 @@ class ConsentScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 16),
                         FilledButton.icon(
+                          onPressed: () => _openGrantSheet(context, ref),
+                          icon: const Icon(Icons.key_rounded, size: 20),
+                          label: const Text('Grant access'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
                           onPressed: () => _shareWithDoctor(context, ref),
                           icon: const Icon(Icons.medical_services_rounded, size: 20),
-                          label: const Text('Generate doctor share code'),
+                          label: const Text('Quick share with doctor'),
                         ),
                       ],
                     ),
@@ -98,7 +120,7 @@ class ConsentScreen extends ConsumerWidget {
                     order: 2,
                     child: SambaCard(
                       child: Text(
-                        'No active share codes yet. Tap Generate doctor share code, then give the code to your clinician.',
+                        'No active consents yet. Tap Grant access to choose a provider role, or Quick share with doctor for a clinic code.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.5,
@@ -108,7 +130,7 @@ class ConsentScreen extends ConsumerWidget {
                     ),
                   )
                 else
-                  const SectionLabel('Active share codes'),
+                  const SectionLabel('Active consents'),
                 const SizedBox(height: 10),
                 for (var i = 0; i < wallet.grants.length; i++)
                   Padding(
@@ -422,6 +444,169 @@ Future<void> _shareWithDoctor(BuildContext context, WidgetRef ref) async {
     Navigator.of(context).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('$error'.replaceFirst('Exception: ', ''))),
+    );
+  }
+}
+
+Future<void> _openGrantSheet(BuildContext context, WidgetRef ref) async {
+  final grant = await showModalBottomSheet<AccessGrant>(
+    context: context,
+    isScrollControlled: true,
+    showDragHandle: true,
+    backgroundColor: AppColors.cream,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
+    ),
+    builder: (context) => _GrantSheet(ref: ref),
+  );
+  if (grant == null || !context.mounted) return;
+  await showShareCodeSheet(context, grant);
+}
+
+class _GrantSheet extends StatefulWidget {
+  const _GrantSheet({required this.ref});
+
+  final WidgetRef ref;
+
+  @override
+  State<_GrantSheet> createState() => _GrantSheetState();
+}
+
+class _GrantSheetState extends State<_GrantSheet> {
+  final _name = TextEditingController(text: 'Dr. Samuel Nkomo');
+  final _scope = TextEditingController(text: 'Record, prescriptions, labs');
+  var _role = 'Doctor';
+  var _days = 30;
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _scope.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final offline = widget.ref.read(sessionProvider).offline;
+      final grant = await widget.ref.read(walletProvider.notifier).grant(
+            providerName: _name.text.trim().isEmpty ? 'Provider' : _name.text.trim(),
+            role: _role,
+            scope: _scope.text.trim().isEmpty ? 'Record' : _scope.text.trim(),
+            days: _days,
+            offline: offline,
+          );
+      if (!mounted) return;
+      Navigator.of(context).pop(grant);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error'.replaceFirst('Exception: ', ''))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const IconTile(
+                icon: Icons.key_rounded,
+                tint: AppColors.claySoft,
+                color: AppColors.clay,
+                size: 42,
+              ),
+              const SizedBox(width: 12),
+              Text(
+                'Grant access',
+                style: GoogleFonts.fraunces(
+                  fontSize: 23,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Choose who can open your wallet, for how long, and for what scope.',
+            style: GoogleFonts.manrope(
+              color: AppColors.muted,
+              height: 1.45,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 18),
+          TextField(
+            controller: _name,
+            decoration: const InputDecoration(
+              labelText: 'Provider name',
+              prefixIcon: Icon(Icons.storefront_rounded),
+            ),
+          ),
+          const SizedBox(height: 14),
+          const SectionLabel('Role'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final item in const ['Doctor', 'Pharmacist', 'Laboratory'])
+                ChoiceChip(
+                  label: Text(item),
+                  selected: _role == item,
+                  onSelected: (_) => setState(() => _role = item),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          const SectionLabel('Duration'),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              for (final item in const [7, 30, 90])
+                ChoiceChip(
+                  label: Text('$item days'),
+                  selected: _days == item,
+                  onSelected: (_) => setState(() => _days = item),
+                ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _scope,
+            decoration: const InputDecoration(
+              labelText: 'Scope',
+              prefixIcon: Icon(Icons.visibility_rounded),
+            ),
+          ),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed: _busy ? null : _submit,
+            icon: _busy
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.qr_code_2_rounded, size: 20),
+            label: Text(_busy ? 'Creating consent…' : 'Generate access code'),
+          ),
+        ],
+      ),
     );
   }
 }
