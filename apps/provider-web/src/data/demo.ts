@@ -2,7 +2,7 @@ export type Role = "doctor" | "pharmacist" | "lab" | "admin";
 
 export type ConsentStatus = "active" | "expired" | "revoked";
 
-export type RecordKind = "visit" | "prescription" | "lab" | "vaccine";
+export type RecordKind = "visit" | "prescription" | "lab" | "radiology" | "vaccine";
 
 export interface SessionUser {
   name: string;
@@ -112,6 +112,22 @@ export const events: HealthEvent[] = [
     details: {
       Creatinine: "78 umol/L",
       Potassium: "4.1 mmol/L",
+    },
+  },
+  {
+    id: "rad-1",
+    kind: "radiology",
+    title: "Chest X-ray",
+    subtitle: "No acute cardiopulmonary process",
+    facility: "Deido Imaging Centre",
+    actor: "Dr. Paul Essomba",
+    date: "2026-08-14T11:10:00",
+    summary: "PA chest radiograph shows clear lungs and a normal cardiac silhouette.",
+    hash: "0xc91a…44e2",
+    details: {
+      Modality: "XR",
+      Region: "Chest",
+      Impression: "Normal study",
     },
   },
 ];

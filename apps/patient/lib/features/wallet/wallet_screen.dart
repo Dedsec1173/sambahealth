@@ -331,9 +331,11 @@ class _PulseCard extends StatelessWidget {
     final visits = records.where((item) => item.kind == RecordKind.visit).length;
     final meds = records.where((item) => item.kind == RecordKind.prescription).length;
     final labs = records.where((item) => item.kind == RecordKind.lab).length;
+    final radiology =
+        records.where((item) => item.kind == RecordKind.radiology).length;
 
     return SambaCard(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 18),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 18),
       child: Row(
         children: [
           _PulseStat(
@@ -346,7 +348,7 @@ class _PulseCard extends StatelessWidget {
           const _Divider(),
           _PulseStat(
             value: meds,
-            label: 'Medicines',
+            label: 'Medication',
             icon: Icons.medication_rounded,
             tint: AppColors.infoSoft,
             color: AppColors.info,
@@ -358,6 +360,14 @@ class _PulseCard extends StatelessWidget {
             icon: Icons.biotech_rounded,
             tint: AppColors.claySoft,
             color: AppColors.clay,
+          ),
+          const _Divider(),
+          _PulseStat(
+            value: radiology,
+            label: 'Radiology',
+            icon: Icons.radar_rounded,
+            tint: const Color(0xFFECEFF1),
+            color: AppColors.ward,
           ),
         ],
       ),
@@ -408,10 +418,13 @@ class _PulseStat extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             label,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
             style: GoogleFonts.manrope(
               color: AppColors.muted,
               fontWeight: FontWeight.w700,
-              fontSize: 12,
+              fontSize: 11,
             ),
           ),
         ],

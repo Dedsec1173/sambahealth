@@ -1,4 +1,4 @@
-enum RecordKind { visit, prescription, lab, vaccine }
+enum RecordKind { visit, prescription, lab, radiology, vaccine }
 
 enum ConsentStatus { active, expired, revoked }
 

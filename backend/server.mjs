@@ -638,6 +638,19 @@ function fhirFromRecord(wallet, item) {
       identifier: [integrity],
     };
   }
+  if (item.kind === "radiology") {
+    return {
+      resourceType: "DiagnosticReport",
+      id: item.id,
+      status: "final",
+      code: { text: item.title },
+      category: [{ coding: [{ code: "RAD", display: "Radiology" }] }],
+      subject: { reference: `Patient/${patientId}` },
+      effectiveDateTime: item.date,
+      conclusion: item.summary,
+      identifier: [integrity],
+    };
+  }
   return {
     resourceType: "Immunization",
     id: item.id,

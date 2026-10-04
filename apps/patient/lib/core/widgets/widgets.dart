@@ -549,6 +549,7 @@ abstract final class RecordStyle {
         RecordKind.visit => Icons.medical_services_rounded,
         RecordKind.prescription => Icons.medication_rounded,
         RecordKind.lab => Icons.biotech_rounded,
+        RecordKind.radiology => Icons.radar_rounded,
         RecordKind.vaccine => Icons.vaccines_rounded,
       };
 
@@ -556,6 +557,7 @@ abstract final class RecordStyle {
         RecordKind.visit => AppColors.forest,
         RecordKind.prescription => AppColors.info,
         RecordKind.lab => AppColors.clay,
+        RecordKind.radiology => AppColors.ward,
         RecordKind.vaccine => AppColors.leaf,
       };
 
@@ -563,13 +565,15 @@ abstract final class RecordStyle {
         RecordKind.visit => AppColors.mintSoft,
         RecordKind.prescription => AppColors.infoSoft,
         RecordKind.lab => AppColors.claySoft,
+        RecordKind.radiology => const Color(0xFFECEFF1),
         RecordKind.vaccine => AppColors.mintSoft,
       };
 
   static String label(RecordKind kind) => switch (kind) {
         RecordKind.visit => 'Visit',
-        RecordKind.prescription => 'Medicine',
+        RecordKind.prescription => 'Medication',
         RecordKind.lab => 'Lab',
+        RecordKind.radiology => 'Radiology',
         RecordKind.vaccine => 'Vaccine',
       };
 }

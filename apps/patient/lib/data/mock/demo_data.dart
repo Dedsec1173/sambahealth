@@ -74,6 +74,23 @@ abstract final class DemoData {
       },
     ),
     HealthEvent(
+      id: 'rad-1',
+      kind: RecordKind.radiology,
+      title: 'Chest X-ray',
+      subtitle: 'No acute cardiopulmonary process',
+      facility: 'Deido Imaging Centre',
+      actor: 'Dr. Paul Essomba',
+      date: DateTime(2026, 8, 14, 11, 10),
+      summary:
+          'PA chest radiograph shows clear lungs and a normal cardiac silhouette. No fracture or pleural effusion.',
+      hash: '0xc91a…44e2',
+      details: const {
+        'Modality': 'XR',
+        'Region': 'Chest',
+        'Impression': 'Normal study',
+      },
+    ),
+    HealthEvent(
       id: 'vx-1',
       kind: RecordKind.vaccine,
       title: 'Tetanus toxoid booster',
