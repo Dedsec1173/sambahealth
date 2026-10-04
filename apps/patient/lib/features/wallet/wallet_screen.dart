@@ -62,7 +62,13 @@ class WalletScreen extends ConsumerWidget {
                 const SizedBox(height: 14),
                 FadeSlideIn(order: 3, child: _SummaryCard(patient: patient)),
                 const SizedBox(height: 14),
-                FadeSlideIn(order: 4, child: _AppointmentCard(slot: slot)),
+                FadeSlideIn(
+                  order: 4,
+                  child: _AppointmentCard(
+                    slot: slot,
+                    onBook: () => context.push('/wallet/book'),
+                  ),
+                ),
                 const SizedBox(height: 22),
                 const FadeSlideIn(order: 5, child: SectionLabel('Latest visit')),
                 const SizedBox(height: 10),
@@ -415,9 +421,10 @@ class _PulseStat extends StatelessWidget {
 }
 
 class _AppointmentCard extends StatelessWidget {
-  const _AppointmentCard({required this.slot});
+  const _AppointmentCard({required this.slot, required this.onBook});
 
   final AppointmentSlot slot;
+  final VoidCallback onBook;
 
   @override
   Widget build(BuildContext context) {
@@ -509,6 +516,24 @@ class _AppointmentCard extends StatelessWidget {
               ),
             ],
           ),
+          if (!unscheduled && slot.specialty.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                const Icon(Icons.local_hospital_rounded, size: 15, color: AppColors.mint),
+                const SizedBox(width: 7),
+                Expanded(
+                  child: Text(
+                    slot.specialty,
+                    style: GoogleFonts.manrope(
+                      color: AppColors.mint.withValues(alpha: 0.9),
+                      fontSize: 13.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 14),
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -523,6 +548,24 @@ class _AppointmentCard extends StatelessWidget {
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: onBook,
+              style: FilledButton.styleFrom(
+                backgroundColor: Colors.white.withValues(alpha: 0.16),
+                foregroundColor: Colors.white,
+              ),
+              icon: Icon(
+                unscheduled
+                    ? Icons.event_available_rounded
+                    : Icons.edit_calendar_rounded,
+                size: 18,
+              ),
+              label: Text(unscheduled ? 'Book appointment' : 'Change appointment'),
             ),
           ),
         ],

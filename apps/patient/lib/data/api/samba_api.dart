@@ -225,6 +225,38 @@ class SambaApi {
     });
     return json['reply'] as String;
   }
+
+  Future<List<ClinicianProfile>> listClinicians({
+    String query = '',
+    String role = 'doctor',
+  }) async {
+    final params = <String, String>{
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (role.isNotEmpty) 'role': role,
+    };
+    final uri = Uri.parse('$baseUrl/v1/clinicians').replace(queryParameters: params);
+    final response = await http
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    final json = _decode(response);
+    return [
+      for (final item in json['clinicians'] as List<dynamic>? ?? const [])
+        clinicianFromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<AppointmentSlot> bookAppointment({
+    required String clinicianId,
+    required DateTime when,
+    required String reason,
+  }) async {
+    final json = await _post('/v1/appointments', {
+      'clinicianId': clinicianId,
+      'when': when.toIso8601String(),
+      'reason': reason,
+    });
+    return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
+  }
 }
 
 class WalletPayload {
@@ -307,6 +339,28 @@ AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
     clinician: json['clinician'] as String? ?? '',
     when: _date(json['when']),
     reason: json['reason'] as String? ?? '',
+    clinicianId: json['clinicianId'] as String? ?? '',
+    specialty: json['specialty'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+  );
+}
+
+ClinicianProfile clinicianFromJson(Map<String, dynamic> json) {
+  final languages = json['languages'];
+  return ClinicianProfile(
+    id: json['id'] as String? ?? '',
+    username: json['username'] as String? ?? '',
+    fullName: json['fullName'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    role: json['role'] as String? ?? 'doctor',
+    specialty: json['specialty'] as String? ?? '',
+    facility: json['facility'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+    yearsExperience: (json['yearsExperience'] as num?)?.toInt() ?? 0,
+    languages: languages is List
+        ? [for (final item in languages) '$item']
+        : const <String>[],
+    bio: json['bio'] as String? ?? '',
   );
 }
 

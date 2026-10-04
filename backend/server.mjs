@@ -244,6 +244,34 @@ function clinicianPublic(clinician) {
   };
 }
 
+function listPublicClinicians(query = "", role = "doctor") {
+  const needle = String(query || "").trim().toLowerCase();
+  return Object.values(store.clinicians || {})
+    .filter((item) => {
+      if (role && item.role !== role) return false;
+      if (!needle) return true;
+      const haystack = [
+        item.fullName,
+        item.title,
+        item.specialty,
+        item.facility,
+        item.city,
+        item.username,
+        item.bio,
+        ...(Array.isArray(item.languages) ? item.languages : []),
+      ]
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(needle);
+    })
+    .map(clinicianPublic)
+    .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName)));
+}
+
+function findClinicianById(id) {
+  return Object.values(store.clinicians || {}).find((item) => item.id === id) || null;
+}
+
 function ensureSeedClinicians() {
   if (!store.clinicians || typeof store.clinicians !== "object") store.clinicians = {};
   if (!Array.isArray(store.careLinks)) store.careLinks = [];
@@ -660,6 +688,78 @@ const server = createServer(async (req, res) => {
         return;
       }
       send(res, 200, walletPayload(wallet));
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/clinicians") {
+      // Public doctor directory for patients booking appointments.
+      const q = url.searchParams.get("q") || "";
+      const role = url.searchParams.get("role") || "doctor";
+      send(res, 200, { clinicians: listPublicClinicians(q, role) });
+      return;
+    }
+
+    if (method === "GET" && path.startsWith("/v1/clinicians/")) {
+      const id = decodeURIComponent(path.slice("/v1/clinicians/".length));
+      const clinician = findClinicianById(id);
+      if (!clinician) {
+        send(res, 404, { error: "Clinician profile not found." });
+        return;
+      }
+      send(res, 200, { clinician: clinicianPublic(clinician) });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/appointments") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet. Register first." });
+        return;
+      }
+      const body = await readBody(req);
+      const clinicianId = String(body.clinicianId || "").trim();
+      const reason = String(body.reason || "Consultation").trim() || "Consultation";
+      const whenRaw = String(body.when || "").trim();
+      const whenDate = whenRaw ? new Date(whenRaw) : null;
+      if (!clinicianId) {
+        send(res, 400, { error: "Select a doctor to book." });
+        return;
+      }
+      if (!whenDate || Number.isNaN(whenDate.getTime())) {
+        send(res, 400, { error: "Choose a valid appointment date and time." });
+        return;
+      }
+      if (whenDate.getTime() < Date.now() - 5 * 60 * 1000) {
+        send(res, 400, { error: "Pick a time in the future." });
+        return;
+      }
+      const clinician = findClinicianById(clinicianId);
+      if (!clinician || clinician.role !== "doctor") {
+        send(res, 404, { error: "That doctor profile was not found." });
+        return;
+      }
+      const rawName = String(clinician.fullName || "").trim();
+      const title = String(clinician.title || "").trim();
+      const displayName =
+        title && !rawName.toLowerCase().startsWith(title.toLowerCase())
+          ? `${title} ${rawName}`.trim()
+          : rawName || title || "Doctor";
+      const appointment = {
+        id: randomUUID(),
+        clinicianId: clinician.id,
+        clinician: displayName,
+        facility: clinician.facility || "Clinic",
+        specialty: clinician.specialty || "",
+        city: clinician.city || "",
+        when: whenDate.toISOString(),
+        reason,
+        bookedAt: new Date().toISOString(),
+      };
+      wallet.appointment = appointment;
+      addLog(wallet, wallet.patient.fullName, `Booked visit with ${displayName}`);
+      persist();
+      send(res, 201, { appointment, wallet: walletPayload(wallet) });
       return;
     }
 

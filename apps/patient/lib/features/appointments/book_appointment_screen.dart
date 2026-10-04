@@ -1,0 +1,443 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
+
+import '../../core/state/session.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/widgets/motion.dart';
+import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
+
+class BookAppointmentScreen extends ConsumerStatefulWidget {
+  const BookAppointmentScreen({super.key});
+
+  @override
+  ConsumerState<BookAppointmentScreen> createState() =>
+      _BookAppointmentScreenState();
+}
+
+class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
+  final _search = TextEditingController();
+  final _reason = TextEditingController(text: 'General consultation');
+  List<ClinicianProfile> _doctors = const [];
+  ClinicianProfile? _selected;
+  DateTime _day = DateTime.now().add(const Duration(days: 1));
+  TimeOfDay _time = const TimeOfDay(hour: 9, minute: 30);
+  var _loading = true;
+  var _busy = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDoctors();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    _reason.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadDoctors([String query = '']) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final doctors =
+          await ref.read(walletProvider.notifier).searchDoctors(query: query);
+      if (!mounted) return;
+      setState(() {
+        _doctors = doctors;
+        _loading = false;
+        if (_selected != null &&
+            doctors.every((item) => item.id != _selected!.id)) {
+          _selected = null;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  Future<void> _pickDay() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day.isBefore(now) ? now.add(const Duration(days: 1)) : _day,
+      firstDate: DateTime(now.year, now.month, now.day),
+      lastDate: now.add(const Duration(days: 180)),
+      helpText: 'Appointment day',
+    );
+    if (picked != null && mounted) {
+      setState(() => _day = picked);
+    }
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time,
+      helpText: 'Appointment time',
+    );
+    if (picked != null && mounted) {
+      setState(() => _time = picked);
+    }
+  }
+
+  DateTime get _when => DateTime(
+        _day.year,
+        _day.month,
+        _day.day,
+        _time.hour,
+        _time.minute,
+      );
+
+  Future<void> _book() async {
+    final doctor = _selected;
+    if (doctor == null) {
+      setState(() => _error = 'Search and select a doctor first.');
+      return;
+    }
+    if (_when.isBefore(DateTime.now())) {
+      setState(() => _error = 'Pick a time in the future.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(walletProvider.notifier).bookAppointment(
+            clinicianId: doctor.id,
+            when: _when,
+            reason: _reason.text.trim().isEmpty
+                ? 'Consultation'
+                : _reason.text.trim(),
+          );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Visit booked with ${doctor.displayName}')),
+      );
+      context.go('/wallet');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SambaBackground(
+        child: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
+            children: [
+              FadeSlideIn(
+                child: Row(
+                  children: [
+                    Pressable(
+                      onTap: () => context.go('/wallet'),
+                      child: Container(
+                        width: 42,
+                        height: 42,
+                        decoration: BoxDecoration(
+                          color: AppColors.cream,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: AppColors.line),
+                        ),
+                        child: const Icon(Icons.arrow_back_rounded, size: 20),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Book a visit',
+                            style: GoogleFonts.fraunces(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w600,
+                              color: AppColors.ink,
+                            ),
+                          ),
+                          Text(
+                            'Search the public doctor directory',
+                            style: GoogleFonts.manrope(
+                              color: AppColors.muted,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 18),
+              FadeSlideIn(
+                order: 1,
+                child: SambaCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Find a doctor',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Profiles registered on Samba Health are public to patients.',
+                        style: GoogleFonts.manrope(
+                          color: AppColors.muted,
+                          height: 1.45,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      TextField(
+                        controller: _search,
+                        textInputAction: TextInputAction.search,
+                        onSubmitted: _loadDoctors,
+                        decoration: InputDecoration(
+                          labelText: 'Search name, specialty or facility',
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: IconButton(
+                            onPressed: () => _loadDoctors(_search.text),
+                            icon: const Icon(Icons.arrow_forward_rounded),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else if (_doctors.isEmpty)
+                SambaCard(
+                  child: Text(
+                    'No doctors match that search yet. Ask a clinician to register on the doctors portal.',
+                    style: GoogleFonts.manrope(
+                      color: AppColors.muted,
+                      height: 1.45,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                )
+              else
+                for (var i = 0; i < _doctors.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: FadeSlideIn(
+                      order: 2 + i,
+                      child: _DoctorTile(
+                        doctor: _doctors[i],
+                        selected: _selected?.id == _doctors[i].id,
+                        onTap: () => setState(() => _selected = _doctors[i]),
+                      ),
+                    ),
+                  ),
+              const SizedBox(height: 8),
+              FadeSlideIn(
+                order: 20,
+                child: SambaCard(
+                  padding: const EdgeInsets.all(18),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'When and why',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _pickDay,
+                              icon: const Icon(Icons.calendar_today_rounded),
+                              label: Text(DateFormat('d MMM yyyy').format(_day)),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: _pickTime,
+                              icon: const Icon(Icons.schedule_rounded),
+                              label: Text(_time.format(context)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _reason,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Reason for visit',
+                          prefixIcon: Icon(Icons.notes_rounded),
+                        ),
+                      ),
+                      if (_selected != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          'Booking with ${_selected!.displayName} at ${_selected!.facility}',
+                          style: GoogleFonts.manrope(
+                            color: AppColors.forest,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                      if (_error != null) ...[
+                        const SizedBox(height: 12),
+                        Text(
+                          _error!,
+                          style: GoogleFonts.manrope(
+                            color: AppColors.danger,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        onPressed: _busy ? null : _book,
+                        icon: _busy
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.event_available_rounded),
+                        label: Text(_busy ? 'Booking…' : 'Confirm appointment'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DoctorTile extends StatelessWidget {
+  const _DoctorTile({
+    required this.doctor,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final ClinicianProfile doctor;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SambaCard(
+      onTap: onTap,
+      accent: selected ? AppColors.forest : null,
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          IconTile(
+            icon: Icons.medical_services_rounded,
+            tint: selected ? AppColors.mintSoft : AppColors.infoSoft,
+            color: selected ? AppColors.forest : AppColors.info,
+            size: 46,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  doctor.displayName,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  doctor.specialty,
+                  style: GoogleFonts.manrope(
+                    color: AppColors.forest,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${doctor.facility} · ${doctor.city}',
+                  style: GoogleFonts.manrope(
+                    color: AppColors.muted,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 13,
+                  ),
+                ),
+                if (doctor.bio.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    doctor.bio,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.manrope(
+                      color: AppColors.muted,
+                      height: 1.4,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ],
+                if (doctor.yearsExperience > 0) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    '${doctor.yearsExperience} years experience',
+                    style: GoogleFonts.manrope(
+                      color: AppColors.ink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Icon(
+            selected ? Icons.check_circle_rounded : Icons.circle_outlined,
+            color: selected ? AppColors.forest : AppColors.muted,
+          ),
+        ],
+      ),
+    );
+  }
+}

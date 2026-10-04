@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/appointments/book_appointment_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/companion/companion_screen.dart';
@@ -71,6 +72,13 @@ final routerProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/wallet',
                 builder: (context, state) => const WalletScreen(),
+                routes: [
+                  GoRoute(
+                    parentNavigatorKey: _rootKey,
+                    path: 'book',
+                    builder: (context, state) => const BookAppointmentScreen(),
+                  ),
+                ],
               ),
             ],
           ),

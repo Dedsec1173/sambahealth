@@ -214,6 +214,9 @@ class AppointmentSlot {
     required this.clinician,
     required this.when,
     required this.reason,
+    this.clinicianId = '',
+    this.specialty = '',
+    this.city = '',
   });
 
   final String id;
@@ -221,6 +224,9 @@ class AppointmentSlot {
   final String clinician;
   final DateTime when;
   final String reason;
+  final String clinicianId;
+  final String specialty;
+  final String city;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -228,5 +234,44 @@ class AppointmentSlot {
         'clinician': clinician,
         'when': when.toIso8601String(),
         'reason': reason,
+        'clinicianId': clinicianId,
+        'specialty': specialty,
+        'city': city,
       };
+}
+
+class ClinicianProfile {
+  const ClinicianProfile({
+    required this.id,
+    required this.username,
+    required this.fullName,
+    required this.title,
+    required this.role,
+    required this.specialty,
+    required this.facility,
+    required this.city,
+    required this.yearsExperience,
+    required this.languages,
+    required this.bio,
+  });
+
+  final String id;
+  final String username;
+  final String fullName;
+  final String title;
+  final String role;
+  final String specialty;
+  final String facility;
+  final String city;
+  final int yearsExperience;
+  final List<String> languages;
+  final String bio;
+
+  String get displayName {
+    final named = fullName.trim();
+    final prefix = title.trim();
+    if (prefix.isEmpty) return named;
+    if (named.toLowerCase().startsWith(prefix.toLowerCase())) return named;
+    return '$prefix $named'.trim();
+  }
 }
