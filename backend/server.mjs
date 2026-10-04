@@ -410,7 +410,11 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (method === "GET" && (path === "/fhir/Patient" || path === `/fhir/Patient/${store.patient.sambaId}`)) {
+    if (
+      method === "GET" &&
+      (path === "/fhir/Patient" ||
+        (store.patient && path === `/fhir/Patient/${store.patient.sambaId}`))
+    ) {
       send(res, 200, fhirPatient());
       return;
     }
