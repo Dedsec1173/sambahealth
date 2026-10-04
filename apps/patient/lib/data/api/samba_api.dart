@@ -345,6 +345,29 @@ DateTime _date(dynamic value) => DateTime.parse(value as String);
 PatientProfile patientFromJson(Map<String, dynamic> json) {
   final allergies = json['allergies'];
   final conditions = json['conditions'];
+  final rawCerts = json['certifications'];
+  final certifications = <String, FieldCertification>{};
+  if (rawCerts is Map) {
+    for (final entry in rawCerts.entries) {
+      final value = entry.value;
+      if (value is! Map) continue;
+      final map = Map<String, dynamic>.from(value);
+      final at = DateTime.tryParse('${map['certifiedAt'] ?? ''}');
+      if (at == null) continue;
+      certifications['${entry.key}'] = FieldCertification(
+        clinicianId: '${map['clinicianId'] ?? ''}',
+        clinicianName: '${map['clinicianName'] ?? ''}',
+        facility: '${map['facility'] ?? ''}',
+        certifiedAt: at,
+        value: '${map['value'] ?? ''}',
+      );
+    }
+  }
+  double? asDouble(dynamic value) {
+    if (value == null || '$value'.trim().isEmpty) return null;
+    return double.tryParse('$value');
+  }
+
   return PatientProfile(
     sambaId: json['sambaId'] as String? ?? 'SH-NEW',
     fullName: json['fullName'] as String? ?? '',
@@ -354,6 +377,8 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
         : DateTime(1990, 1, 1),
     city: json['city'] as String? ?? '',
     bloodType: json['bloodType'] as String? ?? 'O+',
+    heightCm: asDouble(json['heightCm']),
+    weightKg: asDouble(json['weightKg']),
     allergies: allergies is List
         ? [for (final item in allergies) '$item']
         : const <String>[],
@@ -363,6 +388,7 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
     sex: json['sex'] as String? ?? 'unspecified',
     emergencyContactName: json['emergencyContactName'] as String? ?? '',
     emergencyContactPhone: json['emergencyContactPhone'] as String? ?? '',
+    certifications: certifications,
   );
 }
 

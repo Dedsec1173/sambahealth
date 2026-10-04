@@ -2,6 +2,30 @@ enum RecordKind { visit, prescription, lab, vaccine }
 
 enum ConsentStatus { active, expired, revoked }
 
+class FieldCertification {
+  const FieldCertification({
+    required this.clinicianId,
+    required this.clinicianName,
+    required this.facility,
+    required this.certifiedAt,
+    required this.value,
+  });
+
+  final String clinicianId;
+  final String clinicianName;
+  final String facility;
+  final DateTime certifiedAt;
+  final String value;
+
+  Map<String, dynamic> toJson() => {
+        'clinicianId': clinicianId,
+        'clinicianName': clinicianName,
+        'facility': facility,
+        'certifiedAt': certifiedAt.toIso8601String(),
+        'value': value,
+      };
+}
+
 class PatientProfile {
   const PatientProfile({
     required this.sambaId,
@@ -12,9 +36,12 @@ class PatientProfile {
     required this.bloodType,
     required this.allergies,
     required this.conditions,
+    this.heightCm,
+    this.weightKg,
     this.sex = 'unspecified',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
+    this.certifications = const {},
   });
 
   final String sambaId;
@@ -23,11 +50,33 @@ class PatientProfile {
   final DateTime birthDate;
   final String city;
   final String bloodType;
+  final double? heightCm;
+  final double? weightKg;
   final List<String> allergies;
   final List<String> conditions;
   final String sex;
   final String emergencyContactName;
   final String emergencyContactPhone;
+  final Map<String, FieldCertification> certifications;
+
+  FieldCertification? certificationFor(String field) => certifications[field];
+
+  bool isCertified(String field) {
+    final stamp = certifications[field];
+    if (stamp == null) return false;
+    final current = switch (field) {
+      'bloodType' => bloodType,
+      'heightCm' => heightCm == null ? '' : _trimNum(heightCm!),
+      'weightKg' => weightKg == null ? '' : _trimNum(weightKg!),
+      _ => '',
+    };
+    return current.isNotEmpty && stamp.value == current;
+  }
+
+  static String _trimNum(double value) {
+    if (value == value.roundToDouble()) return '${value.round()}';
+    return value.toString();
+  }
 
   Map<String, dynamic> toJson() => {
         'sambaId': sambaId,
@@ -36,11 +85,16 @@ class PatientProfile {
         'birthDate': birthDate.toIso8601String(),
         'city': city,
         'bloodType': bloodType,
+        'heightCm': heightCm,
+        'weightKg': weightKg,
         'allergies': allergies,
         'conditions': conditions,
         'sex': sex,
         'emergencyContactName': emergencyContactName,
         'emergencyContactPhone': emergencyContactPhone,
+        'certifications': {
+          for (final entry in certifications.entries) entry.key: entry.value.toJson(),
+        },
       };
 }
 

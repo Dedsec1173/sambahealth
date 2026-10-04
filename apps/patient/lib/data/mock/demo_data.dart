@@ -8,8 +8,33 @@ abstract final class DemoData {
     birthDate: DateTime(1992, 3, 18),
     city: 'Douala',
     bloodType: 'O+',
+    heightCm: 165,
+    weightKg: 71,
     allergies: const ['Penicillin'],
     conditions: const ['Hypertension'],
+    certifications: {
+      'bloodType': FieldCertification(
+        clinicianId: 'clin-nkomo',
+        clinicianName: 'Dr. Samuel Nkomo',
+        facility: 'Deido Health Centre',
+        certifiedAt: DateTime(2026, 8, 12, 10, 20),
+        value: 'O+',
+      ),
+      'heightCm': FieldCertification(
+        clinicianId: 'clin-nkomo',
+        clinicianName: 'Dr. Samuel Nkomo',
+        facility: 'Deido Health Centre',
+        certifiedAt: DateTime(2026, 8, 12, 10, 20),
+        value: '165',
+      ),
+      'weightKg': FieldCertification(
+        clinicianId: 'clin-nkomo',
+        clinicianName: 'Dr. Samuel Nkomo',
+        facility: 'Deido Health Centre',
+        certifiedAt: DateTime(2026, 8, 12, 10, 20),
+        value: '71',
+      ),
+    },
   );
 
   static final appointment = AppointmentSlot(

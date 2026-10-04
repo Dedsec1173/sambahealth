@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/samba_api.dart';
+import '../../data/models/models.dart';
 
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
@@ -83,7 +84,34 @@ class ProfileScreen extends ConsumerWidget {
                         },
                       ),
                       _Line(label: 'City', value: patient.city),
-                      _Line(label: 'Blood group', value: patient.bloodType),
+                      _Line(
+                        label: 'Blood group',
+                        value: patient.bloodType,
+                        certification: patient.isCertified('bloodType')
+                            ? patient.certificationFor('bloodType')
+                            : null,
+                        needsCertification: true,
+                      ),
+                      _Line(
+                        label: 'Height',
+                        value: patient.heightCm == null
+                            ? 'Not set'
+                            : '${patient.heightCm == patient.heightCm!.roundToDouble() ? patient.heightCm!.round() : patient.heightCm} cm',
+                        certification: patient.isCertified('heightCm')
+                            ? patient.certificationFor('heightCm')
+                            : null,
+                        needsCertification: true,
+                      ),
+                      _Line(
+                        label: 'Weight',
+                        value: patient.weightKg == null
+                            ? 'Not set'
+                            : '${patient.weightKg == patient.weightKg!.roundToDouble() ? patient.weightKg!.round() : patient.weightKg} kg',
+                        certification: patient.isCertified('weightKg')
+                            ? patient.certificationFor('weightKg')
+                            : null,
+                        needsCertification: true,
+                      ),
                       _Line(
                         label: 'Allergies',
                         value: patient.allergies.isEmpty
@@ -320,17 +348,27 @@ class ProfileScreen extends ConsumerWidget {
 }
 
 class _Line extends StatelessWidget {
-  const _Line({required this.label, required this.value, this.last = false});
+  const _Line({
+    required this.label,
+    required this.value,
+    this.last = false,
+    this.certification,
+    this.needsCertification = false,
+  });
 
   final String label;
   final String value;
   final bool last;
+  final FieldCertification? certification;
+  final bool needsCertification;
 
   @override
   Widget build(BuildContext context) {
+    final certified = certification != null;
     return Padding(
       padding: EdgeInsets.only(bottom: last ? 0 : 12),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
             width: 118,
@@ -344,13 +382,46 @@ class _Line extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Text(
-              value,
-              style: GoogleFonts.manrope(
-                fontWeight: FontWeight.w800,
-                fontSize: 14.5,
-                color: AppColors.ink,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        value,
+                        style: GoogleFonts.manrope(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14.5,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    if (needsCertification)
+                      Icon(
+                        certified
+                            ? Icons.verified_rounded
+                            : Icons.hourglass_top_rounded,
+                        size: 18,
+                        color: certified ? AppColors.forest : AppColors.clay,
+                      ),
+                  ],
+                ),
+                if (needsCertification)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      certified
+                          ? 'Certified by ${certification!.clinicianName}'
+                          : 'Awaiting doctor certification',
+                      style: GoogleFonts.manrope(
+                        color: certified ? AppColors.forest : AppColors.muted,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
