@@ -9,18 +9,25 @@ String defaultApiBaseUrl() {
   const fromEnv = String.fromEnvironment('SAMBA_API', defaultValue: '');
   if (fromEnv.isNotEmpty) return fromEnv;
   if (kIsWeb) {
-    // Prefer same origin when the API also serves the web build.
     final base = Uri.base;
-    if (base.host.isNotEmpty) {
-      if (base.hasPort && base.port != 80 && base.port != 443) {
-        // Dev: flutter on :xxxx, API usually on :8080
-        if (base.port == 8080) {
-          return '${base.scheme}://${base.host}:${base.port}';
-        }
-        return '${base.scheme}://${base.host}:8080';
+    if (base.host.isEmpty) return 'http://localhost:8080';
+
+    // Local / LAN API served with the web build
+    if (base.host == 'localhost' ||
+        base.host == '127.0.0.1' ||
+        base.host.endsWith('.local')) {
+      if (base.port == 8080) {
+        return '${base.scheme}://${base.host}:${base.port}';
       }
-      return '${base.scheme}://${base.host}';
+      return '${base.scheme}://${base.host}:8080';
     }
+
+    // Production static hosts (Netlify, etc.) need SAMBA_API at build time
+    // or a URL saved in Profile. Keep a same-origin guess as last resort.
+    if (base.hasPort && base.port != 80 && base.port != 443) {
+      return '${base.scheme}://${base.host}:${base.port}';
+    }
+    return '${base.scheme}://${base.host}';
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
     return 'http://10.0.2.2:8080';

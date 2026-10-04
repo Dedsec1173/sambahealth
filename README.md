@@ -76,4 +76,23 @@ npm run dev
 4. On both clients, open **Profile → Shared API** and set the same URL.
 5. Pull to refresh the wallet: consents, records and logs stay in sync.
 
-Demo PIN: `123456`
+## Deploy patient web on Netlify
+
+1. Push this repo to GitHub.
+2. In Netlify: **Add new site → Import from Git** → pick `ehealth`.
+3. Build settings are already in `netlify.toml`:
+   - Build command: `bash scripts/netlify-build.sh`
+   - Publish directory: `apps/patient/build/web`
+4. In Netlify → **Site settings → Environment variables**, add:
+
+| Key | Value |
+| --- | --- |
+| `SAMBA_API` | Your public API base URL, e.g. `https://your-api.onrender.com` |
+
+5. Deploy. Open the Netlify URL and sign in with PIN `123456`.
+6. If the API URL was not set at build time, open **Profile → Shared API** and paste it.
+
+The Node API is **not** hosted by Netlify static hosting. Run `backend/server.mjs` on a free host (Render, Railway, Fly.io, etc.) and point `SAMBA_API` at it. CORS is already open (`*`).
+
+SPA routing uses `apps/patient/web/_redirects` (`/* → /index.html 200`).
+
