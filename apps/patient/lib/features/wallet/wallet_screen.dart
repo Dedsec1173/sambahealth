@@ -168,6 +168,15 @@ class _Header extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 2),
+                    Text(
+                      DateFormat('EEEE d MMMM yyyy').format(DateTime.now()),
+                      style: GoogleFonts.manrope(
+                        color: Colors.white.withValues(alpha: 0.85),
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
                     Row(
                       children: [
                         LiveDot(live: !offline && live),
@@ -412,8 +421,14 @@ class _AppointmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('d MMMM yyyy').format(slot.when);
-    final hour = DateFormat('HH:mm').format(slot.when);
+    final unscheduled = slot.id == 'none' ||
+        slot.reason.toLowerCase().contains('no appointment');
+    final when = unscheduled ? DateTime.now() : slot.when;
+    final date = unscheduled
+        ? 'Today · ${DateFormat('d MMMM yyyy').format(when)}'
+        : DateFormat('d MMMM yyyy').format(when);
+    final hour = DateFormat('HH:mm').format(when);
+    final label = unscheduled ? 'TODAY' : 'Next appointment';
 
     return PatternPanel(
       child: Column(
@@ -421,7 +436,7 @@ class _AppointmentCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              const SectionLabel('Next appointment', light: true),
+              SectionLabel(label, light: true),
               const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -468,7 +483,7 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  slot.clinician,
+                  unscheduled ? 'No clinician booked yet' : slot.clinician,
                   style: GoogleFonts.manrope(
                     color: AppColors.mint,
                     fontWeight: FontWeight.w700,
@@ -485,7 +500,7 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  slot.facility,
+                  unscheduled ? 'Book a visit with your doctor' : slot.facility,
                   style: GoogleFonts.manrope(
                     color: AppColors.mint.withValues(alpha: 0.9),
                     fontSize: 13.5,

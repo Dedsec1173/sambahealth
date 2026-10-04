@@ -43,7 +43,7 @@ function emptyAppointment() {
     id: "none",
     facility: "Not scheduled",
     clinician: "Your clinician",
-    when: new Date(Date.now() + 30 * 86400000).toISOString(),
+    when: new Date().toISOString(),
     reason: "No appointment scheduled",
   };
 }
@@ -380,9 +380,16 @@ function explain(wallet, prompt, contextText) {
 }
 
 function walletPayload(wallet) {
+  const appointment = wallet.appointment || emptyAppointment();
+  const unscheduled =
+    !appointment ||
+    appointment.id === "none" ||
+    String(appointment.reason || "").toLowerCase().includes("no appointment");
   return {
     patient: wallet.patient,
-    appointment: wallet.appointment || emptyAppointment(),
+    appointment: unscheduled
+      ? { ...emptyAppointment(), ...appointment, when: new Date().toISOString(), id: "none" }
+      : appointment,
     records: wallet.records || [],
     consents: wallet.consents || [],
     logs: wallet.logs || [],

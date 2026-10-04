@@ -267,7 +267,7 @@ class WalletPayload {
               id: 'none',
               facility: 'Not scheduled',
               clinician: 'Your clinician',
-              when: DateTime.now().add(const Duration(days: 30)),
+              when: DateTime.now(),
               reason: 'No appointment scheduled',
             ),
     );
