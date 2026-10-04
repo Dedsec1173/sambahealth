@@ -8,6 +8,7 @@ export interface SessionUser {
   name: string;
   role: Role;
   facility: string;
+  username?: string;
 }
 
 export interface Patient {

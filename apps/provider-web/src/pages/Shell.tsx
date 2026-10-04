@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
 import { BrandLockup } from "../brand/Logo";
 import { useAuth } from "../auth";
 
@@ -10,7 +11,8 @@ const labels: Record<string, string> = {
 };
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, profile, logout } = useAuth();
+  const location = useLocation();
   const role = user ? labels[user.role] : "";
 
   return (
@@ -18,21 +20,26 @@ export function Shell({ children }: { children: ReactNode }) {
       <header className="topbar">
         <BrandLockup inverted subtitle={role} />
         <div className="topbarMeta">
-          <span className="topbarName">{user?.name}</span>
-          <span className="topbarPlace">{user?.facility}</span>
+          <span className="topbarName">{profile?.fullName || user?.name}</span>
+          <span className="topbarPlace">{profile?.specialty || user?.facility}</span>
         </div>
       </header>
       <aside className="sidebar">
         <BrandLockup inverted subtitle="Providers" />
         <div className="userCard">
           <div className="userRole">{role}</div>
-          <div>{user?.name}</div>
-          <div className="brandSub brandSubOnForest">{user?.facility}</div>
+          <div>{profile?.fullName || user?.name}</div>
+          <div className="brandSub brandSubOnForest">
+            {profile?.specialty || user?.facility}
+          </div>
+          {profile?.licenseNumber ? (
+            <div className="brandSub brandSubOnForest">{profile.licenseNumber}</div>
+          ) : null}
         </div>
         <nav className="nav">
-          <a className="active" href="/">
-            Dashboard
-          </a>
+          <Link className={location.pathname === "/" ? "active" : ""} to="/">
+            Care panel
+          </Link>
           <button type="button" onClick={logout}>
             Sign out
           </button>
@@ -41,7 +48,7 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
       <main className="main">{children}</main>
       <nav className="dock" aria-label="Provider">
-        <span className="dockItem isActive">
+        <Link className={`dockItem${location.pathname === "/" ? " isActive" : ""}`} to="/">
           <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
             <path
               fill="currentColor"
@@ -49,7 +56,7 @@ export function Shell({ children }: { children: ReactNode }) {
             />
           </svg>
           Home
-        </span>
+        </Link>
         <button type="button" className="dockItem" onClick={logout}>
           <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
             <path

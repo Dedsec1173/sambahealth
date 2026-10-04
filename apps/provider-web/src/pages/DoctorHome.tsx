@@ -1,29 +1,33 @@
-import { useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { events as demoEvents, patient as demoPatient } from "../data/demo";
-import { api } from "../api";
+import { api, type CarePatient } from "../api";
 import { useAuth } from "../auth";
 
 type RecordItem = (typeof demoEvents)[number];
-type ListedPatient = {
-  sambaId: string;
-  fullName: string;
-  phone: string;
-};
 
 export function DoctorHome() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const [note, setNote] = useState("");
   const [savedHash, setSavedHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<RecordItem[]>([]);
   const [patient, setPatient] = useState(demoPatient);
-  const [patients, setPatients] = useState<ListedPatient[]>([]);
+  const [roster, setRoster] = useState<CarePatient[]>([]);
   const [selectedPhone, setSelectedPhone] = useState("");
+  const [selectedLink, setSelectedLink] = useState<CarePatient | null>(null);
   const [appointment, setAppointment] = useState({
     when: "Not scheduled",
     reason: "No appointment",
     facility: "",
   });
+  const [linkForm, setLinkForm] = useState({
+    patientPhone: "",
+    shareCode: "",
+    relationship: "attending",
+    notes: "",
+  });
+  const [linkBusy, setLinkBusy] = useState(false);
+  const [linkMessage, setLinkMessage] = useState<string | null>(null);
 
   const initials = useMemo(() => {
     return patient.fullName
@@ -34,12 +38,38 @@ export function DoctorHome() {
       .join("");
   }, [patient.fullName]);
 
-  async function loadPatient(phone: string) {
+  const doctorInitials = useMemo(() => {
+    const source = profile?.fullName || user?.name || "DR";
+    return source
+      .split(" ")
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((part) => part[0]?.toUpperCase() || "")
+      .join("");
+  }, [profile?.fullName, user?.name]);
+
+  async function refreshRoster(preferredPhone?: string) {
+    const data = await api.myPatients();
+    const list = (data.patients || []) as CarePatient[];
+    setRoster(list);
+    const nextPhone = preferredPhone || selectedPhone || list[0]?.patientPhone || "";
+    if (nextPhone) {
+      await loadPatient(nextPhone, list);
+    } else {
+      setSelectedPhone("");
+      setSelectedLink(null);
+      setHistory([]);
+      setPatient(demoPatient);
+    }
+  }
+
+  async function loadPatient(phone: string, list = roster) {
     if (!phone) return;
     const data = await api.patientByPhone(phone);
     setPatient(data.patient);
     setHistory(data.records || []);
     setSelectedPhone(phone);
+    setSelectedLink(list.find((item) => item.patientPhone === phone) || null);
     if (data.appointment?.when) {
       const stamp = new Date(data.appointment.when);
       const when = stamp.toLocaleString("en-GB", {
@@ -58,34 +88,55 @@ export function DoctorHome() {
   }
 
   useEffect(() => {
-    api
-      .ops()
-      .then(async (data) => {
-        const list = (data.patients || []) as ListedPatient[];
-        setPatients(list);
-        if (list[0]?.phone) {
-          await loadPatient(list[0].phone);
-        } else {
-          setHistory([]);
-          setPatient(demoPatient);
-        }
-      })
-      .catch(() => {
-        setHistory(demoEvents);
-      });
+    refreshRoster().catch((err) => {
+      setError(err instanceof Error ? err.message : "Could not load care roster.");
+    });
   }, []);
+
+  async function onLinkPatient(event: FormEvent) {
+    event.preventDefault();
+    setLinkBusy(true);
+    setLinkMessage(null);
+    setError(null);
+    try {
+      await api.linkPatient({
+        patientPhone: linkForm.patientPhone,
+        shareCode: linkForm.shareCode,
+        relationship: linkForm.relationship,
+        notes: linkForm.notes,
+      });
+      setLinkMessage("Care relationship opened. Patient is on your roster.");
+      setLinkForm((current) => ({ ...current, shareCode: "", notes: "" }));
+      await refreshRoster(linkForm.patientPhone.replace(/\D/g, ""));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not link patient.");
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
+  async function endLink() {
+    if (!selectedLink) return;
+    try {
+      await api.endCareLink(selectedLink.linkId);
+      setLinkMessage("Care relationship ended.");
+      await refreshRoster();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not end relationship.");
+    }
+  }
 
   async function saveNote() {
     if (!note.trim()) return;
     if (!selectedPhone) {
-      setError("Select a registered patient first.");
+      setError("Select a linked patient first.");
       return;
     }
     try {
       const event = await api.addVisit(
         note.trim(),
         user?.name || "Clinician",
-        user?.facility || "",
+        profile?.facility || user?.facility || "",
         selectedPhone,
       );
       setHistory((current) => [event, ...current]);
@@ -98,18 +149,111 @@ export function DoctorHome() {
   }
 
   return (
-    <div className="grid">
-      <div>
-        <p className="kicker">Clinic workspace</p>
-        <h1 className="pageTitle">Doctor portal</h1>
-        <p className="muted">
-          Open a patient wallet registered on Samba Health, review history, and
-          post a visit note with an integrity hash.
-        </p>
+    <div className="grid workspace">
+      <section className="heroBanner">
+        <div>
+          <p className="kicker">Clinic workspace</p>
+          <h1 className="pageTitle">Your care panel</h1>
+          <p className="muted">
+            Patients appear only after a consent-backed care relationship. No open directory of wallets.
+          </p>
+        </div>
+        <div className="doctorCard">
+          <div className="avatar avatarGold">{doctorInitials}</div>
+          <div>
+            <strong>
+              {profile?.title ? `${profile.title} ` : ""}
+              {profile?.fullName || user?.name}
+            </strong>
+            <p className="muted">
+              {profile?.specialty || "Doctor"} · {profile?.facility || user?.facility}
+            </p>
+            <p className="muted">
+              License {profile?.licenseNumber || "—"} · {profile?.city || "Cameroon"}
+            </p>
+            {profile?.bio ? <p className="doctorBio">{profile.bio}</p> : null}
+          </div>
+        </div>
+      </section>
+
+      <div className="statStrip">
+        <article>
+          <span>Linked patients</span>
+          <strong>{roster.length}</strong>
+        </article>
+        <article>
+          <span>Active chart</span>
+          <strong>{selectedPhone ? "1" : "0"}</strong>
+        </article>
+        <article>
+          <span>Experience</span>
+          <strong>{profile?.yearsExperience ?? "—"} yrs</strong>
+        </article>
       </div>
+
+      <section className="card glassCard">
+        <div className="cardHead">
+          <div>
+            <p className="kicker">Care relationship</p>
+            <h3>Link a patient with consent</h3>
+          </div>
+        </div>
+        <p className="muted">
+          Ask the patient to open Access, grant a Doctor consent, then enter their phone and share code here.
+        </p>
+        <form className="linkForm" onSubmit={onLinkPatient}>
+          <label>
+            Patient phone
+            <input
+              className="field"
+              required
+              value={linkForm.patientPhone}
+              onChange={(e) => setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))}
+              placeholder="699342134"
+            />
+          </label>
+          <label>
+            Consent share code
+            <input
+              className="field"
+              required
+              value={linkForm.shareCode}
+              onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
+              placeholder="SH-GRANT-NKOM"
+            />
+          </label>
+          <label>
+            Relationship
+            <select
+              className="field"
+              value={linkForm.relationship}
+              onChange={(e) => setLinkForm((c) => ({ ...c, relationship: e.target.value }))}
+            >
+              <option value="attending">Attending</option>
+              <option value="consultant">Consultant</option>
+              <option value="followup">Follow-up</option>
+              <option value="referring">Referring</option>
+            </select>
+          </label>
+          <label className="span2">
+            Clinical note on the link
+            <input
+              className="field"
+              value={linkForm.notes}
+              onChange={(e) => setLinkForm((c) => ({ ...c, notes: e.target.value }))}
+              placeholder="Hypertension follow-up panel"
+            />
+          </label>
+          <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
+            {linkBusy ? "Linking…" : "Open care relationship"}
+          </button>
+        </form>
+        {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
+      </section>
+
       <section className="card">
         <label className="kicker" htmlFor="patient-select">
-          Registered patients
+          My care roster
         </label>
         <select
           id="patient-select"
@@ -121,19 +265,20 @@ export function DoctorHome() {
             });
           }}
         >
-          {patients.length === 0 ? (
-            <option value="">No wallets yet. Ask the patient to register.</option>
+          {roster.length === 0 ? (
+            <option value="">No linked patients yet</option>
           ) : (
-            patients.map((item) => (
-              <option key={item.sambaId} value={item.phone}>
-                {item.fullName} · {item.phone}
+            roster.map((item) => (
+              <option key={item.linkId} value={item.patientPhone}>
+                {item.fullName} · {item.relationship} · {item.phone}
               </option>
             ))
           )}
         </select>
       </section>
+
       <div className="grid grid2">
-        <section className="card">
+        <section className="card patientPanel">
           <div className="heroPatient">
             <div className="avatar">{initials || "SH"}</div>
             <div>
@@ -143,16 +288,8 @@ export function DoctorHome() {
                 {patient.city} · Blood group {patient.bloodType}
                 {patient.birthDate ? ` · Born ${String(patient.birthDate).slice(0, 10)}` : ""}
               </p>
-              {patient.sex ? (
-                <p className="muted">Sex: {patient.sex}</p>
-              ) : null}
-              {patient.emergencyContactName ? (
-                <p className="muted">
-                  Emergency: {patient.emergencyContactName}
-                  {patient.emergencyContactPhone
-                    ? ` · ${patient.emergencyContactPhone}`
-                    : ""}
-                </p>
+              {selectedLink ? (
+                <p className="chip">Relationship: {selectedLink.relationship}</p>
               ) : null}
               <div>
                 {patient.allergies.map((item) => (
@@ -168,6 +305,11 @@ export function DoctorHome() {
               </div>
             </div>
           </div>
+          {selectedLink ? (
+            <button className="btn btnGhost btnBlock" type="button" onClick={endLink}>
+              End care relationship
+            </button>
+          ) : null}
         </section>
         <section className="card rdvCard">
           <p className="kicker">Next appointment</p>
@@ -178,6 +320,7 @@ export function DoctorHome() {
           <p>{appointment.reason}</p>
         </section>
       </div>
+
       <section className="card">
         <h3>History</h3>
         <table className="table">
@@ -191,7 +334,7 @@ export function DoctorHome() {
           <tbody>
             {history.length === 0 ? (
               <tr>
-                <td colSpan={3}>No clinical events yet for this wallet.</td>
+                <td colSpan={3}>No clinical events yet for this linked wallet.</td>
               </tr>
             ) : (
               history.map((event) => (
@@ -209,17 +352,8 @@ export function DoctorHome() {
             )}
           </tbody>
         </table>
-        <button
-          className="btn btnPrimary btnBlock"
-          type="button"
-          onClick={() => {
-            if (!selectedPhone) return;
-            loadPatient(selectedPhone).catch(() => undefined);
-          }}
-        >
-          Refresh record
-        </button>
       </section>
+
       <section className="card">
         <h3>Add a visit note</h3>
         <textarea

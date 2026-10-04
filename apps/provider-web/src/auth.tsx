@@ -1,39 +1,69 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
 import { accounts, pinByLogin, type Role, type SessionUser } from "./data/demo";
-import { api } from "./api";
+import { api, setApiToken, type ClinicianProfile } from "./api";
 
 interface AuthContextValue {
   user: SessionUser | null;
+  profile: ClinicianProfile | null;
+  token: string;
   login: (identifier: string, pin: string) => Promise<string | null>;
+  register: (payload: Record<string, unknown>) => Promise<string | null>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
-const STORAGE_KEY = "samba.provider";
+const STORAGE_KEY = "samba.provider.v2";
 
 function asRole(value: string): Role {
   if (value === "pharmacist" || value === "lab" || value === "admin") return value;
   return "doctor";
 }
 
-function readStoredUser(): SessionUser | null {
+function readStored() {
   try {
     const raw = sessionStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as SessionUser;
-    if (!parsed?.name || !parsed?.role) return null;
-    return { ...parsed, role: asRole(parsed.role) };
+    if (!raw) return { user: null as SessionUser | null, profile: null as ClinicianProfile | null, token: "" };
+    const parsed = JSON.parse(raw) as {
+      user?: SessionUser;
+      profile?: ClinicianProfile;
+      token?: string;
+    };
+    if (!parsed?.user?.name || !parsed?.user?.role) {
+      return { user: null, profile: null, token: "" };
+    }
+    const token = parsed.token || "";
+    setApiToken(token);
+    return {
+      user: { ...parsed.user, role: asRole(parsed.user.role) },
+      profile: parsed.profile || null,
+      token,
+    };
   } catch {
-    return null;
+    return { user: null, profile: null, token: "" };
   }
 }
 
+function persist(user: SessionUser | null, profile: ClinicianProfile | null, token: string) {
+  if (!user) {
+    sessionStorage.removeItem(STORAGE_KEY);
+    setApiToken("");
+    return;
+  }
+  sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ user, profile, token }));
+  setApiToken(token);
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<SessionUser | null>(() => readStoredUser());
+  const initial = readStored();
+  const [user, setUser] = useState<SessionUser | null>(initial.user);
+  const [profile, setProfile] = useState<ClinicianProfile | null>(initial.profile);
+  const [token, setToken] = useState(initial.token);
 
   const value = useMemo<AuthContextValue>(
     () => ({
       user,
+      profile,
+      token,
       login: async (identifier, pin) => {
         const key = identifier.trim().toLowerCase();
         try {
@@ -42,26 +72,56 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             name: data.name,
             role: asRole(String(data.role || "")),
             facility: data.facility,
+            username: key,
           };
-          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+          const nextProfile = (data.profile || null) as ClinicianProfile | null;
+          const nextToken = String(data.token || "");
           setUser(next);
+          setProfile(nextProfile);
+          setToken(nextToken);
+          persist(next, nextProfile, nextToken);
           return null;
         } catch (err) {
           const found = accounts[key];
           if (!found || pinByLogin[key] !== pin) {
             return err instanceof Error ? err.message : "Incorrect username or PIN.";
           }
-          sessionStorage.setItem(STORAGE_KEY, JSON.stringify(found));
+          // Offline demo fallback without API token.
           setUser(found);
+          setProfile(null);
+          setToken("");
+          persist(found, null, "");
           return null;
         }
       },
+      register: async (payload) => {
+        try {
+          const data = await api.providerRegister(payload);
+          const next: SessionUser = {
+            name: data.name,
+            role: asRole(String(data.role || "doctor")),
+            facility: data.facility,
+            username: String(payload.username || ""),
+          };
+          const nextProfile = (data.profile || null) as ClinicianProfile | null;
+          const nextToken = String(data.token || "");
+          setUser(next);
+          setProfile(nextProfile);
+          setToken(nextToken);
+          persist(next, nextProfile, nextToken);
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : "Could not create clinician profile.";
+        }
+      },
       logout: () => {
-        sessionStorage.removeItem(STORAGE_KEY);
         setUser(null);
+        setProfile(null);
+        setToken("");
+        persist(null, null, "");
       },
     }),
-    [user],
+    [user, profile, token],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

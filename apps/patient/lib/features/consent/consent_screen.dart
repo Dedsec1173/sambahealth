@@ -388,9 +388,9 @@ class _GrantSheet extends StatefulWidget {
 }
 
 class _GrantSheetState extends State<_GrantSheet> {
-  final _name = TextEditingController(text: 'Akwa Pharmacy');
-  final _scope = TextEditingController(text: 'Current prescriptions');
-  var _role = 'Pharmacist';
+  final _name = TextEditingController(text: 'Dr. Samuel Nkomo');
+  final _scope = TextEditingController(text: 'Record, prescriptions, labs');
+  var _role = 'Doctor';
   var _days = 7;
 
   @override

@@ -28,8 +28,8 @@ Real registration + PIN sign-in. No demo login button.
 | `PORT` | `8080` (Railway usually injects this) |
 
 6. After deploy, open the Railway public URL (patient wallet).
-7. Doctors open `https://YOUR-APP.up.railway.app/provider` (login `nkomo` / PIN `123456`).
-8. Create a wallet on patient web or phone, then open that patient in the doctor portal.
+7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (or seed login `nkomo` / PIN `123456`).
+8. Patient registers a wallet, grants Access to a Doctor, then the clinician links that phone + share code to open a care relationship.
 
 ### Point the mobile app at Railway
 

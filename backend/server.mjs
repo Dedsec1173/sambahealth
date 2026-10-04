@@ -70,14 +70,71 @@ const demoPatient = {
   conditions: ["Hypertension"],
 };
 
-const store = loadStore();
-
-const providers = {
-  nkomo: { name: "Dr. Samuel Nkomo", role: "doctor", facility: "Deido Health Centre", pin: "123456" },
-  deido: { name: "Deido Pharmacy", role: "pharmacist", facility: "Deido Pharmacy", pin: "123456" },
-  bonanjo: { name: "Bonanjo Laboratory", role: "lab", facility: "Bonanjo Laboratory", pin: "123456" },
-  admin: { name: "Awa Mengue", role: "admin", facility: "Samba Health", pin: "123456" },
+const seedProviders = {
+  nkomo: {
+    name: "Dr. Samuel Nkomo",
+    role: "doctor",
+    facility: "Deido Health Centre",
+    pin: "123456",
+    title: "Dr.",
+    specialty: "Internal medicine",
+    licenseNumber: "CM-MED-004821",
+    city: "Douala",
+    phone: "677000100",
+    email: "nkomo@deido.health",
+    yearsExperience: 12,
+    languages: ["French", "English"],
+    bio: "Hypertension and chronic care at Deido Health Centre.",
+  },
+  deido: {
+    name: "Deido Pharmacy",
+    role: "pharmacist",
+    facility: "Deido Pharmacy",
+    pin: "123456",
+    title: "",
+    specialty: "Pharmacy",
+    licenseNumber: "CM-PHARM-1001",
+    city: "Douala",
+    phone: "677000200",
+    email: "counter@deido.pharmacy",
+    yearsExperience: 8,
+    languages: ["French"],
+    bio: "Community pharmacy linked to Samba consent codes.",
+  },
+  bonanjo: {
+    name: "Bonanjo Laboratory",
+    role: "lab",
+    facility: "Bonanjo Laboratory",
+    pin: "123456",
+    title: "",
+    specialty: "Clinical laboratory",
+    licenseNumber: "CM-LAB-2201",
+    city: "Douala",
+    phone: "677000300",
+    email: "results@bonanjo.lab",
+    yearsExperience: 10,
+    languages: ["French", "English"],
+    bio: "Labs and renal panels for Samba-linked patients.",
+  },
+  admin: {
+    name: "Awa Mengue",
+    role: "admin",
+    facility: "Samba Health",
+    pin: "123456",
+    title: "",
+    specialty: "Operations",
+    licenseNumber: "CM-OPS-0001",
+    city: "Douala",
+    phone: "677000400",
+    email: "awa@samba.health",
+    yearsExperience: 6,
+    languages: ["French", "English"],
+    bio: "Clinic operations and integrity oversight.",
+  },
 };
+
+const store = loadStore();
+ensureSeedClinicians();
 
 function normalizePhone(value) {
   return String(value || "").replace(/\D/g, "");
@@ -93,7 +150,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {} };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -116,10 +173,14 @@ function loadStore() {
   try {
     const raw = JSON.parse(readFileSync(STORE_PATH, "utf8"));
     if (raw.wallets && typeof raw.wallets === "object") {
-      return { wallets: raw.wallets };
+      return {
+        wallets: raw.wallets,
+        clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
+        careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
+      };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {} };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -141,7 +202,96 @@ function loadStore() {
 
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
-  writeFileSync(STORE_PATH, JSON.stringify({ wallets: store.wallets }, null, 2));
+  writeFileSync(
+    STORE_PATH,
+    JSON.stringify(
+      {
+        wallets: store.wallets,
+        clinicians: store.clinicians,
+        careLinks: store.careLinks,
+      },
+      null,
+      2,
+    ),
+  );
+}
+
+function clinicianPublic(clinician) {
+  if (!clinician) return null;
+  return {
+    id: clinician.id,
+    username: clinician.username,
+    fullName: clinician.fullName,
+    title: clinician.title || "",
+    role: clinician.role,
+    specialty: clinician.specialty || "",
+    licenseNumber: clinician.licenseNumber || "",
+    facility: clinician.facility || "",
+    city: clinician.city || "",
+    phone: clinician.phone || "",
+    email: clinician.email || "",
+    yearsExperience: Number(clinician.yearsExperience || 0),
+    languages: Array.isArray(clinician.languages) ? clinician.languages : [],
+    bio: clinician.bio || "",
+  };
+}
+
+function ensureSeedClinicians() {
+  if (!store.clinicians || typeof store.clinicians !== "object") store.clinicians = {};
+  if (!Array.isArray(store.careLinks)) store.careLinks = [];
+  let changed = false;
+  for (const [username, seed] of Object.entries(seedProviders)) {
+    if (store.clinicians[username]) continue;
+    store.clinicians[username] = {
+      id: `clin-${username}`,
+      username,
+      pinHash: hashPin(seed.pin),
+      token: null,
+      fullName: seed.name,
+      title: seed.title,
+      role: seed.role,
+      specialty: seed.specialty,
+      licenseNumber: seed.licenseNumber,
+      facility: seed.facility,
+      city: seed.city,
+      phone: seed.phone,
+      email: seed.email,
+      yearsExperience: seed.yearsExperience,
+      languages: seed.languages,
+      bio: seed.bio,
+      createdAt: new Date().toISOString(),
+    };
+    changed = true;
+  }
+  if (changed) persist();
+}
+
+function clinicianByToken(token) {
+  if (!token) return null;
+  return Object.values(store.clinicians || {}).find((item) => item.token && item.token === token) || null;
+}
+
+function requireClinicianAuth(req, res) {
+  const token = bearerToken(req);
+  const clinician = clinicianByToken(token);
+  if (!clinician) {
+    send(res, 401, { error: "Clinician sign in required." });
+    return null;
+  }
+  return clinician;
+}
+
+function activeCareLink(clinicianId, patientPhone) {
+  return (store.careLinks || []).find(
+    (item) =>
+      item.clinicianId === clinicianId &&
+      item.patientPhone === patientPhone &&
+      item.status === "active",
+  );
+}
+
+function linksForClinician(clinicianId) {
+  return (store.careLinks || []).filter((item) => item.clinicianId === clinicianId);
 }
 
 function allWallets() {
@@ -469,14 +619,9 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && path === "/v1/ops") {
       send(res, 200, {
         wallets: Object.keys(store.wallets || {}).length,
-        patients: allWallets()
-          .filter((item) => item.patient)
-          .map((item) => ({
-            sambaId: item.patient.sambaId,
-            fullName: item.patient.fullName,
-            phone: item.patient.phone,
-          })),
-        providers: Object.keys(providers),
+        clinicians: Object.keys(store.clinicians || {}).length,
+        careLinks: (store.careLinks || []).filter((item) => item.status === "active").length,
+        providers: Object.keys(store.clinicians || {}),
       });
       return;
     }
@@ -533,22 +678,164 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (method === "POST" && path === "/v1/auth/provider") {
+    if (method === "POST" && path === "/v1/auth/provider/register") {
       const body = await readBody(req);
-      const key = String(body.username || "").trim().toLowerCase();
-      const found = providers[key];
-      if (!found || found.pin !== String(body.pin || "")) {
-        send(res, 401, { error: "Incorrect username or PIN." });
+      const username = String(body.username || "").trim().toLowerCase();
+      const pin = String(body.pin || "").trim();
+      const fullName = String(body.fullName || "").trim();
+      const title = String(body.title || "Dr.").trim() || "Dr.";
+      const specialty = String(body.specialty || "").trim();
+      const licenseNumber = String(body.licenseNumber || "").trim().toUpperCase();
+      const facility = String(body.facility || "").trim();
+      const city = String(body.city || "").trim();
+      const phone = normalizePhone(body.phone);
+      const email = String(body.email || "").trim().toLowerCase();
+      const yearsExperience = Number(body.yearsExperience || 0);
+      const languages = Array.isArray(body.languages)
+        ? body.languages.map((item) => String(item).trim()).filter(Boolean)
+        : String(body.languages || "")
+            .split(",")
+            .map((item) => item.trim())
+            .filter(Boolean);
+      const bio = String(body.bio || "").trim();
+      const role = String(body.role || "doctor").trim().toLowerCase();
+      if (
+        !/^[a-z0-9._-]{3,32}$/.test(username) ||
+        !/^\d{6}$/.test(pin) ||
+        fullName.length < 3 ||
+        specialty.length < 2 ||
+        licenseNumber.length < 4 ||
+        facility.length < 2 ||
+        city.length < 2 ||
+        phone.length < 8
+      ) {
+        send(res, 400, {
+          error:
+            "Username, full name, specialty, license, facility, city, phone and a 6-digit PIN are required.",
+        });
         return;
       }
-      send(res, 200, { name: found.name, role: found.role, facility: found.facility });
+      if (!["doctor", "pharmacist", "lab", "admin"].includes(role)) {
+        send(res, 400, { error: "Unsupported clinician role." });
+        return;
+      }
+      if (store.clinicians[username]) {
+        send(res, 409, { error: "That username is already registered. Sign in instead." });
+        return;
+      }
+      const duplicateLicense = Object.values(store.clinicians).find(
+        (item) => item.licenseNumber && item.licenseNumber === licenseNumber,
+      );
+      if (duplicateLicense) {
+        send(res, 409, { error: "That license number is already on Samba Health." });
+        return;
+      }
+      const token = randomUUID();
+      const clinician = {
+        id: `clin-${username}`,
+        username,
+        pinHash: hashPin(pin),
+        token,
+        fullName,
+        title,
+        role,
+        specialty,
+        licenseNumber,
+        facility,
+        city,
+        phone,
+        email,
+        yearsExperience: Number.isFinite(yearsExperience) ? yearsExperience : 0,
+        languages,
+        bio,
+        createdAt: new Date().toISOString(),
+      };
+      store.clinicians[username] = clinician;
+      persist();
+      send(res, 201, {
+        token,
+        name: clinician.fullName,
+        role: clinician.role,
+        facility: clinician.facility,
+        profile: clinicianPublic(clinician),
+      });
       return;
     }
 
-    if (method === "GET" && path === "/v1/provider/patient") {
-      const phone = normalizePhone(url.searchParams.get("phone"));
-      if (!phone) {
-        send(res, 400, { error: "Phone is required." });
+    if (method === "POST" && path === "/v1/auth/provider") {
+      const body = await readBody(req);
+      const key = String(body.username || "").trim().toLowerCase();
+      const pin = String(body.pin || "").trim();
+      const found = store.clinicians[key];
+      if (!found || found.pinHash !== hashPin(pin)) {
+        send(res, 401, { error: "Incorrect username or PIN." });
+        return;
+      }
+      found.token = randomUUID();
+      persist();
+      send(res, 200, {
+        token: found.token,
+        name: found.fullName,
+        role: found.role,
+        facility: found.facility,
+        profile: clinicianPublic(found),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/me") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      send(res, 200, {
+        profile: clinicianPublic(clinician),
+        careLinks: linksForClinician(clinician.id).length,
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/care/patients") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const patients = linksForClinician(clinician.id)
+        .filter((item) => item.status === "active")
+        .map((link) => {
+          const wallet = walletByPhone(link.patientPhone);
+          return {
+            linkId: link.id,
+            relationship: link.relationship,
+            linkedAt: link.linkedAt,
+            shareCode: link.shareCode,
+            patientPhone: link.patientPhone,
+            sambaId: wallet?.patient?.sambaId || "",
+            fullName: wallet?.patient?.fullName || "Unknown patient",
+            phone: wallet?.patient?.phone || `+237 ${link.patientPhone}`,
+            city: wallet?.patient?.city || "",
+            bloodType: wallet?.patient?.bloodType || "",
+          };
+        });
+      send(res, 200, { patients, clinician: clinicianPublic(clinician) });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/care/link") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can open a care relationship." });
+        return;
+      }
+      const body = await readBody(req);
+      const phone = normalizePhone(body.patientPhone || body.phone);
+      const shareCode = String(body.shareCode || "").trim().toUpperCase();
+      const relationship = String(body.relationship || "attending").trim().toLowerCase();
+      const notes = String(body.notes || "").trim();
+      const allowed = new Set(["attending", "consultant", "followup", "referring"]);
+      if (!phone || !shareCode) {
+        send(res, 400, { error: "Patient phone and consent share code are required." });
+        return;
+      }
+      if (!allowed.has(relationship)) {
+        send(res, 400, { error: "Choose attending, consultant, followup or referring." });
         return;
       }
       const wallet = walletByPhone(phone);
@@ -556,7 +843,90 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "No patient wallet for that phone." });
         return;
       }
-      send(res, 200, walletPayload(wallet));
+      const grant = (wallet.consents || []).find(
+        (item) =>
+          item.shareCode === shareCode &&
+          item.status === "active" &&
+          String(item.role || "").toLowerCase().includes("doctor"),
+      );
+      if (!grant) {
+        send(res, 403, {
+          error: "Active doctor consent code not found for this patient. Ask them to grant Access first.",
+        });
+        return;
+      }
+      if (new Date(grant.expiresAt).getTime() < Date.now()) {
+        send(res, 403, { error: "That consent code has expired. Ask the patient to renew Access." });
+        return;
+      }
+      const existing = activeCareLink(clinician.id, phone);
+      if (existing) {
+        existing.relationship = relationship;
+        existing.shareCode = shareCode;
+        existing.notes = notes;
+        existing.linkedAt = new Date().toISOString();
+        persist();
+        send(res, 200, { link: existing, patient: wallet.patient });
+        return;
+      }
+      const link = {
+        id: randomUUID(),
+        clinicianId: clinician.id,
+        clinicianName: clinician.fullName,
+        patientPhone: phone,
+        patientSambaId: wallet.patient.sambaId,
+        relationship,
+        status: "active",
+        shareCode,
+        notes,
+        linkedAt: new Date().toISOString(),
+      };
+      store.careLinks.unshift(link);
+      addLog(wallet, clinician.fullName, `Care relationship opened (${relationship})`);
+      persist();
+      send(res, 201, { link, patient: wallet.patient });
+      return;
+    }
+
+    if (method === "POST" && path.match(/^\/v1\/care\/link\/[^/]+\/end$/)) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const linkId = path.split("/")[4];
+      const link = (store.careLinks || []).find((item) => item.id === linkId);
+      if (!link || link.clinicianId !== clinician.id) {
+        send(res, 404, { error: "Care relationship not found." });
+        return;
+      }
+      link.status = "ended";
+      link.endedAt = new Date().toISOString();
+      const wallet = walletByPhone(link.patientPhone);
+      if (wallet) addLog(wallet, clinician.fullName, "Care relationship ended");
+      persist();
+      send(res, 200, { link });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/patient") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const phone = normalizePhone(url.searchParams.get("phone"));
+      if (!phone) {
+        send(res, 400, { error: "Phone is required." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, {
+          error: "No active care relationship with this patient. Link them with a consent code first.",
+        });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      send(res, 200, { ...walletPayload(wallet), careLink: link || null });
       return;
     }
 
@@ -809,28 +1179,45 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "POST" && path === "/v1/visits") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
       const body = await readBody(req);
       const summary = String(body.summary || "").trim();
+      const phone = normalizePhone(body.phone || body.patientPhone);
       if (!summary) {
         send(res, 400, { error: "Summary is required." });
         return;
       }
-      const wallet = resolveProviderWallet(body);
-      if (!wallet) {
-        send(res, 400, { error: "Provide patient phone or sambaId for the visit." });
+      if (!phone) {
+        send(res, 400, { error: "Patient phone is required." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, { error: "Open a care relationship before posting a visit note." });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
         return;
       }
       const event = {
         id: randomUUID(),
         kind: "visit",
         title: "Consultation note",
-        subtitle: "Clinician update",
-        facility: body.facility || "Deido Health Centre",
-        actor: body.actor || "Dr. Samuel Nkomo",
+        subtitle: link?.relationship ? `${link.relationship} clinician` : "Clinician update",
+        facility: body.facility || clinician.facility || "Clinic",
+        actor: body.actor || clinician.fullName,
         date: new Date().toISOString(),
         summary,
         hash: integrityHash(summary),
-        details: { Source: "Provider portal" },
+        details: {
+          Source: "Provider portal",
+          Clinician: clinician.fullName,
+          Specialty: clinician.specialty || "",
+          Relationship: link?.relationship || "admin",
+        },
       };
       if (!Array.isArray(wallet.records)) wallet.records = [];
       wallet.records.unshift(event);

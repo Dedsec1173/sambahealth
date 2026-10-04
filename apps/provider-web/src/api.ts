@@ -6,7 +6,6 @@ function apiBase() {
   if (hostname === "localhost" || hostname === "127.0.0.1") {
     return `${protocol}//${hostname}:8080`;
   }
-  // Same Railway host serves API + patient web + provider portal.
   if (port && port !== "80" && port !== "443") {
     return `${protocol}//${hostname}:${port}`;
   }
@@ -14,34 +13,94 @@ function apiBase() {
 }
 
 const API_URL = apiBase();
+let authToken = "";
+
+export function setApiToken(token: string) {
+  authToken = token?.trim() || "";
+}
 
 async function request(path: string, init?: RequestInit) {
   const response = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: {
       "Content-Type": "application/json",
+      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
       ...(init?.headers ?? {}),
     },
   });
-  const body = await response.json();
+  const body = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new Error(body.error || "Request failed");
+    throw new Error((body as { error?: string }).error || "Request failed");
   }
   return body;
 }
 
+export type ClinicianProfile = {
+  id: string;
+  username: string;
+  fullName: string;
+  title: string;
+  role: string;
+  specialty: string;
+  licenseNumber: string;
+  facility: string;
+  city: string;
+  phone: string;
+  email: string;
+  yearsExperience: number;
+  languages: string[];
+  bio: string;
+};
+
+export type CarePatient = {
+  linkId: string;
+  relationship: string;
+  linkedAt: string;
+  shareCode: string;
+  patientPhone: string;
+  sambaId: string;
+  fullName: string;
+  phone: string;
+  city: string;
+  bloodType: string;
+};
+
 export const api = {
-  ops: () => request("/v1/ops"),
-  patientByPhone: (phone: string) =>
-    request(`/v1/provider/patient?phone=${encodeURIComponent(phone)}`),
+  providerRegister: (payload: Record<string, unknown>) =>
+    request("/v1/auth/provider/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   providerLogin: (username: string, pin: string) =>
     request("/v1/auth/provider", {
       method: "POST",
       body: JSON.stringify({ username, pin }),
     }),
+  me: () => request("/v1/provider/me"),
+  myPatients: () => request("/v1/care/patients"),
+  linkPatient: (payload: {
+    patientPhone: string;
+    shareCode: string;
+    relationship: string;
+    notes?: string;
+  }) =>
+    request("/v1/care/link", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  endCareLink: (linkId: string) =>
+    request(`/v1/care/link/${encodeURIComponent(linkId)}/end`, {
+      method: "POST",
+      body: "{}",
+    }),
+  patientByPhone: (phone: string) =>
+    request(`/v1/provider/patient?phone=${encodeURIComponent(phone)}`),
   pharmacy: (code: string) => request(`/v1/pharmacy/${encodeURIComponent(code)}`),
   dispense: (code: string) =>
-    request(`/v1/pharmacy/${encodeURIComponent(code)}/dispense`, { method: "POST", body: "{}" }),
+    request(`/v1/pharmacy/${encodeURIComponent(code)}/dispense`, {
+      method: "POST",
+      body: "{}",
+    }),
   lab: (code: string) => request(`/v1/lab/${encodeURIComponent(code)}`),
   addLab: (payload: {
     code: string;
