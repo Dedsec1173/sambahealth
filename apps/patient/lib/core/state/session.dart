@@ -109,13 +109,27 @@ class SessionNotifier extends StateNotifier<SessionState> {
     required String fullName,
     required String phone,
     required String pin,
+    required DateTime birthDate,
+    required String bloodType,
     String city = 'Douala',
+    String sex = 'unspecified',
+    List<String> allergies = const [],
+    List<String> conditions = const [],
+    String emergencyContactName = '',
+    String emergencyContactPhone = '',
   }) async {
     final result = await _wallet.registerOnApi(
       fullName: fullName,
       phone: phone,
       pin: pin,
       city: city,
+      birthDate: birthDate,
+      bloodType: bloodType,
+      sex: sex,
+      allergies: allergies,
+      conditions: conditions,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
     );
     state = state.copyWith(
       onboarded: true,
@@ -284,13 +298,27 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     required String fullName,
     required String phone,
     required String pin,
+    required DateTime birthDate,
+    required String bloodType,
     String city = 'Douala',
+    String sex = 'unspecified',
+    List<String> allergies = const [],
+    List<String> conditions = const [],
+    String emergencyContactName = '',
+    String emergencyContactPhone = '',
   }) async {
     final result = await _api.register(
       fullName: fullName,
       phone: phone,
       pin: pin,
       city: city,
+      birthDate: birthDate,
+      bloodType: bloodType,
+      sex: sex,
+      allergies: allergies,
+      conditions: conditions,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
     );
     setAuthToken(result.token);
     _applyAuthWallet(result);

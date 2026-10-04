@@ -250,13 +250,16 @@ function fhirPatient(wallet) {
   if (!p) {
     return { resourceType: "Patient", id: "none" };
   }
+  const sex = String(p.sex || "unspecified").toLowerCase();
+  const gender =
+    sex === "male" || sex === "female" || sex === "other" ? sex : "unknown";
   return {
     resourceType: "Patient",
     id: p.sambaId,
     identifier: [{ system: "https://samba.health/id", value: p.sambaId }],
     name: [{ text: p.fullName }],
     telecom: [{ system: "phone", value: p.phone }],
-    gender: "female",
+    gender,
     birthDate: p.birthDate,
     address: [{ city: p.city, country: "CM" }],
   };
@@ -562,9 +565,24 @@ const server = createServer(async (req, res) => {
       const fullName = String(body.fullName || "").trim();
       const phone = normalizePhone(body.phone);
       const pin = String(body.pin || "").trim();
-      const city = String(body.city || "Douala").trim() || "Douala";
-      if (fullName.length < 3 || phone.length < 8 || !/^\d{6}$/.test(pin)) {
-        send(res, 400, { error: "Full name, phone and a 6-digit PIN are required." });
+      const city = String(body.city || "").trim();
+      const birthDate = String(body.birthDate || "").trim();
+      const bloodType = String(body.bloodType || "").trim();
+      const sex = String(body.sex || "unspecified").trim() || "unspecified";
+      const emergencyContactName = String(body.emergencyContactName || "").trim();
+      const emergencyContactPhone = String(body.emergencyContactPhone || "").trim();
+      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
+      if (
+        fullName.length < 3 ||
+        phone.length < 8 ||
+        !/^\d{6}$/.test(pin) ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
+        city.length < 2 ||
+        !allowedBlood.has(bloodType)
+      ) {
+        send(res, 400, {
+          error: "Full name, phone, date of birth, city, blood group and a 6-digit PIN are required.",
+        });
         return;
       }
       const existing = walletByPhone(phone);
@@ -580,11 +598,18 @@ const server = createServer(async (req, res) => {
         sambaId: wallet.patient?.sambaId || newSambaId(),
         fullName,
         phone: `+237 ${phone}`,
-        birthDate: body.birthDate || "1990-01-01",
+        birthDate: birthDate,
         city,
-        bloodType: body.bloodType || "O+",
-        allergies: Array.isArray(body.allergies) ? body.allergies : [],
-        conditions: Array.isArray(body.conditions) ? body.conditions : [],
+        bloodType,
+        sex,
+        allergies: Array.isArray(body.allergies)
+          ? body.allergies.map((item) => String(item).trim()).filter(Boolean)
+          : [],
+        conditions: Array.isArray(body.conditions)
+          ? body.conditions.map((item) => String(item).trim()).filter(Boolean)
+          : [],
+        emergencyContactName,
+        emergencyContactPhone,
       };
       wallet.auth = {
         phone,

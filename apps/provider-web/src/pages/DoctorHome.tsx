@@ -141,7 +141,19 @@ export function DoctorHome() {
               <p className="muted">{patient.sambaId}</p>
               <p>
                 {patient.city} · Blood group {patient.bloodType}
+                {patient.birthDate ? ` · Born ${String(patient.birthDate).slice(0, 10)}` : ""}
               </p>
+              {patient.sex ? (
+                <p className="muted">Sex: {patient.sex}</p>
+              ) : null}
+              {patient.emergencyContactName ? (
+                <p className="muted">
+                  Emergency: {patient.emergencyContactName}
+                  {patient.emergencyContactPhone
+                    ? ` · ${patient.emergencyContactPhone}`
+                    : ""}
+                </p>
+              ) : null}
               <div>
                 {patient.allergies.map((item) => (
                   <span className="chip chipAlert" key={item}>

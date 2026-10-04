@@ -19,6 +19,9 @@ export interface Patient {
   bloodType: string;
   allergies: string[];
   conditions: string[];
+  sex?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
 }
 
 export interface HealthEvent {

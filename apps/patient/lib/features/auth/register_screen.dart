@@ -2,12 +2,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import 'terms_sheet.dart';
+
+const _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
+const _sexOptions = [
+  ('female', 'Female'),
+  ('male', 'Male'),
+  ('other', 'Other'),
+  ('unspecified', 'Prefer not to say'),
+];
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -19,8 +28,16 @@ class RegisterScreen extends ConsumerStatefulWidget {
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
+  final _city = TextEditingController(text: 'Douala');
+  final _allergies = TextEditingController();
+  final _conditions = TextEditingController();
+  final _emergencyName = TextEditingController();
+  final _emergencyPhone = TextEditingController();
   final _pin = TextEditingController();
   final _confirm = TextEditingController();
+  DateTime? _birthDate;
+  String _bloodType = 'O+';
+  String _sex = 'unspecified';
   var _accepted = false;
   var _busy = false;
   String? _error;
@@ -29,9 +46,36 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
+    _city.dispose();
+    _allergies.dispose();
+    _conditions.dispose();
+    _emergencyName.dispose();
+    _emergencyPhone.dispose();
     _pin.dispose();
     _confirm.dispose();
     super.dispose();
+  }
+
+  List<String> _splitList(String raw) {
+    return raw
+        .split(RegExp(r'[,;\n]'))
+        .map((item) => item.trim())
+        .where((item) => item.isNotEmpty)
+        .toList();
+  }
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _birthDate ?? DateTime(now.year - 25, 1, 1),
+      firstDate: DateTime(1920),
+      lastDate: DateTime(now.year, now.month, now.day),
+      helpText: 'Date of birth',
+    );
+    if (picked != null && mounted) {
+      setState(() => _birthDate = picked);
+    }
   }
 
   Future<void> _openTerms() async {
@@ -44,8 +88,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   Future<void> _register() async {
     final name = _name.text.trim();
     final phone = _phone.text.trim();
+    final city = _city.text.trim();
     final pin = _pin.text.trim();
     final confirm = _confirm.text.trim();
+    final birth = _birthDate;
 
     if (name.length < 3) {
       setState(() => _error = 'Enter your full name.');
@@ -53,6 +99,18 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
     if (phone.length < 9) {
       setState(() => _error = 'Enter a valid phone number.');
+      return;
+    }
+    if (birth == null) {
+      setState(() => _error = 'Select your date of birth.');
+      return;
+    }
+    if (city.length < 2) {
+      setState(() => _error = 'Enter your city.');
+      return;
+    }
+    if (_bloodType.isEmpty) {
+      setState(() => _error = 'Select your blood group.');
       return;
     }
     if (pin.length != 6) {
@@ -77,6 +135,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             fullName: name,
             phone: phone,
             pin: pin,
+            city: city,
+            birthDate: birth,
+            bloodType: _bloodType,
+            sex: _sex,
+            allergies: _splitList(_allergies.text),
+            conditions: _splitList(_conditions.text),
+            emergencyContactName: _emergencyName.text.trim(),
+            emergencyContactPhone: _emergencyPhone.text.trim(),
           );
       if (!mounted) return;
       context.go('/wallet');
@@ -91,6 +157,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final birthLabel = _birthDate == null
+        ? 'Select date of birth'
+        : DateFormat('d MMMM yyyy').format(_birthDate!);
+
     return Scaffold(
       body: SambaBackground(
         child: SafeArea(
@@ -130,7 +200,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             ),
                           ),
                           Text(
-                            'Hospital-grade secure registration',
+                            'Complete clinical profile for hospital use',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontSize: 12.5,
@@ -159,7 +229,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          'Your health record stays on your device and syncs only when you allow it.',
+                          'Doctors need accurate identity and clinical basics before they can treat you safely.',
                           style: GoogleFonts.manrope(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
@@ -181,7 +251,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Patient details',
+                        'Identity',
                         style: GoogleFonts.fraunces(
                           fontSize: 24,
                           fontWeight: FontWeight.w600,
@@ -191,7 +261,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Set up your Samba Health wallet in under a minute.',
+                        'Who you are, so clinics can match the right wallet.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -217,6 +287,143 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      InkWell(
+                        onTap: _pickBirthDate,
+                        borderRadius: BorderRadius.circular(16),
+                        child: InputDecorator(
+                          decoration: const InputDecoration(
+                            labelText: 'Date of birth',
+                            prefixIcon: Icon(Icons.cake_rounded),
+                          ),
+                          child: Text(
+                            birthLabel,
+                            style: GoogleFonts.manrope(
+                              color: _birthDate == null
+                                  ? AppColors.muted
+                                  : AppColors.ink,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      DropdownButtonFormField<String>(
+                        initialValue: _sex,
+                        decoration: const InputDecoration(
+                          labelText: 'Sex',
+                          prefixIcon: Icon(Icons.wc_rounded),
+                        ),
+                        items: [
+                          for (final option in _sexOptions)
+                            DropdownMenuItem(
+                              value: option.$1,
+                              child: Text(option.$2),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) setState(() => _sex = value);
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _city,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'City',
+                          prefixIcon: Icon(Icons.location_city_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      Text(
+                        'Clinical basics',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Shared with authorised clinicians after you grant access.',
+                        style: GoogleFonts.manrope(
+                          color: AppColors.muted,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String>(
+                        initialValue: _bloodType,
+                        decoration: const InputDecoration(
+                          labelText: 'Blood group',
+                          prefixIcon: Icon(Icons.water_drop_rounded),
+                        ),
+                        items: [
+                          for (final group in _bloodGroups)
+                            DropdownMenuItem(value: group, child: Text(group)),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => _bloodType = value);
+                          }
+                        },
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _allergies,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Known allergies',
+                          hintText: 'Penicillin, peanuts…',
+                          prefixIcon: Icon(Icons.warning_amber_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _conditions,
+                        textCapitalization: TextCapitalization.sentences,
+                        decoration: const InputDecoration(
+                          labelText: 'Chronic conditions',
+                          hintText: 'Hypertension, asthma…',
+                          prefixIcon: Icon(Icons.monitor_heart_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emergencyName,
+                        textCapitalization: TextCapitalization.words,
+                        decoration: const InputDecoration(
+                          labelText: 'Emergency contact name',
+                          prefixIcon: Icon(Icons.contact_emergency_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _emergencyPhone,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Emergency contact phone',
+                          prefixText: '+237  ',
+                          prefixIcon: Icon(Icons.call_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 26),
+                      Text(
+                        'Security',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Your PIN unlocks this wallet on phone and web.',
+                        style: GoogleFonts.manrope(
+                          color: AppColors.muted,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       TextField(
                         controller: _pin,
                         obscureText: true,

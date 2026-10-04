@@ -5,6 +5,12 @@ import 'package:http/http.dart' as http;
 
 import '../models/models.dart';
 
+String _ymd(DateTime value) {
+  final y = value.year.toString().padLeft(4, '0');
+  final m = value.month.toString().padLeft(2, '0');
+  final d = value.day.toString().padLeft(2, '0');
+  return '$y-$m-$d';
+}
 String defaultApiBaseUrl() {
   const fromEnv = String.fromEnvironment('SAMBA_API', defaultValue: '');
   if (fromEnv.isNotEmpty) return fromEnv;
@@ -105,13 +111,27 @@ class SambaApi {
     required String fullName,
     required String phone,
     required String pin,
+    required DateTime birthDate,
+    required String bloodType,
     String city = 'Douala',
+    String sex = 'unspecified',
+    List<String> allergies = const [],
+    List<String> conditions = const [],
+    String emergencyContactName = '',
+    String emergencyContactPhone = '',
   }) async {
     final json = await _post('/v1/auth/register', {
       'fullName': fullName,
       'phone': phone,
       'pin': pin,
       'city': city,
+      'birthDate': _ymd(birthDate),
+      'bloodType': bloodType,
+      'sex': sex,
+      'allergies': allergies,
+      'conditions': conditions,
+      'emergencyContactName': emergencyContactName,
+      'emergencyContactPhone': emergencyContactPhone,
     });
     return _authResult(json);
   }
@@ -244,6 +264,9 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
     conditions: conditions is List
         ? [for (final item in conditions) '$item']
         : const <String>[],
+    sex: json['sex'] as String? ?? 'unspecified',
+    emergencyContactName: json['emergencyContactName'] as String? ?? '',
+    emergencyContactPhone: json['emergencyContactPhone'] as String? ?? '',
   );
 }
 

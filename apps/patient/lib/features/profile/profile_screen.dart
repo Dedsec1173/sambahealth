@@ -73,10 +73,40 @@ class ProfileScreen extends ConsumerWidget {
                     children: [
                       _Line(label: 'Phone', value: patient.phone),
                       _Line(label: 'Birth date', value: birth),
-                      _Line(label: 'City', value: patient.city),
                       _Line(
-                        label: 'Blood group',
-                        value: patient.bloodType,
+                        label: 'Sex',
+                        value: switch (patient.sex) {
+                          'female' => 'Female',
+                          'male' => 'Male',
+                          'other' => 'Other',
+                          _ => 'Prefer not to say',
+                        },
+                      ),
+                      _Line(label: 'City', value: patient.city),
+                      _Line(label: 'Blood group', value: patient.bloodType),
+                      _Line(
+                        label: 'Allergies',
+                        value: patient.allergies.isEmpty
+                            ? 'None listed'
+                            : patient.allergies.join(', '),
+                      ),
+                      _Line(
+                        label: 'Conditions',
+                        value: patient.conditions.isEmpty
+                            ? 'None listed'
+                            : patient.conditions.join(', '),
+                      ),
+                      _Line(
+                        label: 'Emergency contact',
+                        value: patient.emergencyContactName.isEmpty
+                            ? 'Not set'
+                            : patient.emergencyContactName,
+                      ),
+                      _Line(
+                        label: 'Emergency phone',
+                        value: patient.emergencyContactPhone.isEmpty
+                            ? 'Not set'
+                            : patient.emergencyContactPhone,
                         last: true,
                       ),
                     ],

@@ -12,6 +12,9 @@ class PatientProfile {
     required this.bloodType,
     required this.allergies,
     required this.conditions,
+    this.sex = 'unspecified',
+    this.emergencyContactName = '',
+    this.emergencyContactPhone = '',
   });
 
   final String sambaId;
@@ -22,6 +25,9 @@ class PatientProfile {
   final String bloodType;
   final List<String> allergies;
   final List<String> conditions;
+  final String sex;
+  final String emergencyContactName;
+  final String emergencyContactPhone;
 
   Map<String, dynamic> toJson() => {
         'sambaId': sambaId,
@@ -32,6 +38,9 @@ class PatientProfile {
         'bloodType': bloodType,
         'allergies': allergies,
         'conditions': conditions,
+        'sex': sex,
+        'emergencyContactName': emergencyContactName,
+        'emergencyContactPhone': emergencyContactPhone,
       };
 }
 
