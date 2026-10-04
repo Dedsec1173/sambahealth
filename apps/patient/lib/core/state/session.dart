@@ -457,17 +457,19 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     _commit(state.copyWith(logs: [entry, ...state.logs]));
   }
 
-  AccessGrant grant({
+  Future<AccessGrant> grant({
     required String providerName,
     required String role,
     required String scope,
     required int days,
     required bool offline,
-  }) {
+  }) async {
     final now = DateTime.now();
     final token = providerName.replaceAll(' ', '').toUpperCase();
     final prefix = token.length <= 4 ? token : token.substring(0, 4);
-    final grant = AccessGrant(
+    final localCode =
+        'SH-$prefix-${_uuid.v4().replaceAll('-', '').substring(0, 4).toUpperCase()}';
+    var grant = AccessGrant(
       id: _uuid.v4(),
       providerName: providerName,
       role: role,
@@ -475,13 +477,34 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       scope: scope,
       grantedAt: now,
       expiresAt: now.add(Duration(days: days)),
-      shareCode: 'SH-GRANT-$prefix',
+      shareCode: localCode,
     );
+
+    if (!offline) {
+      try {
+        grant = await _api.createConsent(
+          providerName: providerName,
+          role: role,
+          scope: scope,
+          days: days,
+        );
+        await refreshFromApi();
+        final synced = state.grants
+            .where((item) => item.shareCode == grant.shareCode)
+            .firstOrNull;
+        if (synced != null) grant = synced;
+        _log(providerName, 'Consent granted ($days days)', pending: false);
+        return grant;
+      } catch (_) {
+        _commit(state.copyWith(apiReachable: false));
+      }
+    }
+
     _commit(state.copyWith(grants: [grant, ...state.grants]));
-    _log(providerName, 'Consent granted ($days days)', pending: offline);
+    _log(providerName, 'Consent granted ($days days)', pending: offline || !state.apiReachable);
     _enqueue(
       'Consent ${grant.providerName}',
-      offline: offline,
+      offline: true,
       kind: 'consent',
       payload: {
         'providerName': providerName,
@@ -490,16 +513,6 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         'days': days,
       },
     );
-    if (!offline) {
-      _api
-          .createConsent(
-            providerName: providerName,
-            role: role,
-            scope: scope,
-            days: days,
-          )
-          .then((_) => refreshFromApi(), onError: (_) {});
-    }
     return grant;
   }
 

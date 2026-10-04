@@ -17,12 +17,19 @@ class ConsentScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wallet = ref.watch(walletProvider);
+    final patient = ref.watch(patientProvider);
+    final activeGrants =
+        wallet.grants.where((item) => item.status == ConsentStatus.active).toList();
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _openGrantSheet(context, ref),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Grant access'),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 88),
+        child: FloatingActionButton.extended(
+          onPressed: () => _shareWithDoctor(context, ref),
+          icon: const Icon(Icons.qr_code_2_rounded),
+          label: const Text('Share with doctor'),
+        ),
       ),
       body: SambaBackground(
         child: SafeArea(
@@ -33,56 +40,92 @@ class ConsentScreen extends ConsumerWidget {
             onRefresh: () => ref.read(walletProvider.notifier).refreshFromApi(),
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 140),
               children: [
                 const FadeSlideIn(
                   child: ScreenTitle(
-                    title: 'Consent',
+                    title: 'Access',
                     subtitle:
-                        'You control who reads your record, for what purpose, and until when.',
+                        'Generate a share code for your doctor, then show or copy it in the clinic.',
                   ),
                 ),
                 const SizedBox(height: 16),
                 FadeSlideIn(
                   order: 1,
                   child: SambaCard(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const IconTile(
-                          icon: Icons.verified_user_rounded,
-                          tint: AppColors.mintSoft,
-                          color: AppColors.forest,
-                          size: 42,
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            'A share code is presented at the pharmacy or the laboratory. Every access is written to the log below.',
-                            style: GoogleFonts.manrope(
-                              fontSize: 13,
-                              height: 1.45,
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w600,
-                            ),
+                        Text(
+                          'Share with my doctor',
+                          style: GoogleFonts.fraunces(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.ink,
                           ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'Creates a Doctor access code your clinician pastes in the provider portal to open a care relationship.',
+                          style: GoogleFonts.manrope(
+                            color: AppColors.muted,
+                            height: 1.45,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Your phone on file: ${patient.phone}',
+                          style: GoogleFonts.manrope(
+                            color: AppColors.forest,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FilledButton.icon(
+                          onPressed: () => _shareWithDoctor(context, ref),
+                          icon: const Icon(Icons.medical_services_rounded, size: 20),
+                          label: const Text('Generate doctor share code'),
                         ),
                       ],
                     ),
                   ),
                 ),
                 const SizedBox(height: 18),
+                if (activeGrants.isEmpty)
+                  FadeSlideIn(
+                    order: 2,
+                    child: SambaCard(
+                      child: Text(
+                        'No active share codes yet. Tap Generate doctor share code, then give the code to your clinician.',
+                        style: GoogleFonts.manrope(
+                          color: AppColors.muted,
+                          height: 1.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  )
+                else
+                  const SectionLabel('Active share codes'),
+                const SizedBox(height: 10),
                 for (var i = 0; i < wallet.grants.length; i++)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 12),
                     child: FadeSlideIn(
-                      order: 2 + i,
+                      order: 3 + i,
                       child: _ConsentCard(grant: wallet.grants[i]),
                     ),
                   ),
                 const SizedBox(height: 10),
                 const SectionLabel('Access log'),
                 const SizedBox(height: 10),
+                if (wallet.logs.isEmpty)
+                  Text(
+                    'Access events will appear here when a clinician uses your code.',
+                    style: GoogleFonts.manrope(color: AppColors.muted),
+                  ),
                 for (final log in wallet.logs)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
@@ -221,68 +264,61 @@ class _ConsentCard extends ConsumerWidget {
           ),
           if (grant.shareCode.isNotEmpty && active) ...[
             const SizedBox(height: 14),
-            FilledButton.tonalIcon(
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppColors.mintSoft,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: AppColors.forest.withValues(alpha: 0.15)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'SHARE CODE',
+                    style: GoogleFonts.manrope(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.12,
+                      color: AppColors.forest,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    grant.shareCode,
+                    style: GoogleFonts.manrope(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.8,
+                      color: AppColors.forestDeep,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            FilledButton.icon(
               onPressed: () => showShareCodeSheet(context, grant),
               icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-              style: FilledButton.styleFrom(
-                backgroundColor: AppColors.mint,
-                foregroundColor: AppColors.forest,
-              ),
-              label: const Text('Present at counter'),
+              label: const Text('Show QR / share code'),
             ),
             const SizedBox(height: 8),
-            Pressable(
-              onTap: () {
+            OutlinedButton.icon(
+              onPressed: () {
                 Clipboard.setData(ClipboardData(text: grant.shareCode));
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('Copied: ${grant.shareCode}')),
                 );
               },
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.infoSoft,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(
-                    color: AppColors.info.withValues(alpha: 0.15),
-                  ),
-                ),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.tag_rounded,
-                      size: 16,
-                      color: AppColors.info,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        grant.shareCode,
-                        style: GoogleFonts.manrope(
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.info,
-                          letterSpacing: 0.4,
-                        ),
-                      ),
-                    ),
-                    const Icon(
-                      Icons.copy_rounded,
-                      size: 16,
-                      color: AppColors.info,
-                    ),
-                  ],
-                ),
-              ),
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Copy share code'),
             ),
           ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
-            child: OutlinedButton.icon(
+            child: TextButton.icon(
               onPressed: () {
                 final notifier = ref.read(walletProvider.notifier);
                 if (active) {
@@ -295,7 +331,7 @@ class _ConsentCard extends ConsumerWidget {
                 active ? Icons.block_rounded : Icons.refresh_rounded,
                 size: 19,
               ),
-              label: Text(active ? 'Revoke' : 'Renew for 90 days'),
+              label: Text(active ? 'Revoke access' : 'Renew for 90 days'),
             ),
           ),
         ],
@@ -339,7 +375,7 @@ class _LogTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${log.actor}  •  $when',
+                  '${log.actor} · $when',
                   style: GoogleFonts.manrope(
                     color: AppColors.muted,
                     fontSize: 12.5,
@@ -363,136 +399,29 @@ class _LogTile extends StatelessWidget {
   }
 }
 
-Future<void> _openGrantSheet(BuildContext context, WidgetRef ref) async {
-  final grant = await showModalBottomSheet<AccessGrant>(
+Future<void> _shareWithDoctor(BuildContext context, WidgetRef ref) async {
+  final offline = ref.read(sessionProvider).offline;
+  showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    backgroundColor: AppColors.cream,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(30)),
-    ),
-    builder: (context) => _GrantSheet(ref: ref),
+    barrierDismissible: false,
+    builder: (context) => const Center(child: CircularProgressIndicator()),
   );
-  if (grant == null || !context.mounted) return;
-  await showShareCodeSheet(context, grant);
-}
-
-class _GrantSheet extends StatefulWidget {
-  const _GrantSheet({required this.ref});
-
-  final WidgetRef ref;
-
-  @override
-  State<_GrantSheet> createState() => _GrantSheetState();
-}
-
-class _GrantSheetState extends State<_GrantSheet> {
-  final _name = TextEditingController(text: 'Dr. Samuel Nkomo');
-  final _scope = TextEditingController(text: 'Record, prescriptions, labs');
-  var _role = 'Doctor';
-  var _days = 7;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _scope.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(
-        left: 20,
-        right: 20,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const IconTile(
-                icon: Icons.key_rounded,
-                tint: AppColors.claySoft,
-                color: AppColors.clay,
-                size: 42,
-              ),
-              const SizedBox(width: 12),
-              Text(
-                'Grant access',
-                style: GoogleFonts.fraunces(
-                  fontSize: 23,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Provider',
-              prefixIcon: Icon(Icons.storefront_rounded),
-            ),
-          ),
-          const SizedBox(height: 14),
-          const SectionLabel('Role'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final item in const ['Doctor', 'Pharmacist', 'Laboratory'])
-                ChoiceChip(
-                  label: Text(item),
-                  selected: _role == item,
-                  onSelected: (_) => setState(() => _role = item),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const SectionLabel('Duration'),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final item in const [7, 30, 90])
-                ChoiceChip(
-                  label: Text('$item days'),
-                  selected: _days == item,
-                  onSelected: (_) => setState(() => _days = item),
-                ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _scope,
-            decoration: const InputDecoration(
-              labelText: 'Scope',
-              prefixIcon: Icon(Icons.visibility_rounded),
-            ),
-          ),
-          const SizedBox(height: 18),
-          FilledButton.icon(
-            onPressed: () {
-              final offline = widget.ref.read(sessionProvider).offline;
-              final grant = widget.ref.read(walletProvider.notifier).grant(
-                    providerName: _name.text.trim(),
-                    role: _role,
-                    scope: _scope.text.trim(),
-                    days: _days,
-                    offline: offline,
-                  );
-              Navigator.of(context).pop(grant);
-            },
-            icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-            label: const Text('Generate access code'),
-          ),
-        ],
-      ),
+  try {
+    final grant = await ref.read(walletProvider.notifier).grant(
+          providerName: 'My doctor',
+          role: 'Doctor',
+          scope: 'Record, prescriptions, labs',
+          days: 30,
+          offline: offline,
+        );
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    await showShareCodeSheet(context, grant);
+  } catch (error) {
+    if (!context.mounted) return;
+    Navigator.of(context).pop();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('$error'.replaceFirst('Exception: ', ''))),
     );
   }
 }

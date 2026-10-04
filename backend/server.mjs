@@ -825,33 +825,64 @@ const server = createServer(async (req, res) => {
         return;
       }
       const body = await readBody(req);
-      const phone = normalizePhone(body.patientPhone || body.phone);
-      const shareCode = String(body.shareCode || "").trim().toUpperCase();
+      let phone = normalizePhone(body.patientPhone || body.phone);
+      const shareCode = String(body.shareCode || "")
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "");
       const relationship = String(body.relationship || "attending").trim().toLowerCase();
       const notes = String(body.notes || "").trim();
       const allowed = new Set(["attending", "consultant", "followup", "referring"]);
-      if (!phone || !shareCode) {
-        send(res, 400, { error: "Patient phone and consent share code are required." });
+      if (!shareCode) {
+        send(res, 400, { error: "Patient share code is required." });
         return;
       }
       if (!allowed.has(relationship)) {
         send(res, 400, { error: "Choose attending, consultant, followup or referring." });
         return;
       }
-      const wallet = walletByPhone(phone);
+
+      let wallet = phone ? walletByPhone(phone) : null;
+      let grant = null;
+      if (wallet) {
+        grant = (wallet.consents || []).find(
+          (item) =>
+            String(item.shareCode || "").toUpperCase().replace(/\s+/g, "") === shareCode &&
+            item.status === "active",
+        );
+      }
+      // Share code alone can resolve the patient wallet.
+      if (!grant) {
+        for (const [walletPhone, candidate] of Object.entries(store.wallets || {})) {
+          const found = (candidate.consents || []).find(
+            (item) =>
+              String(item.shareCode || "").toUpperCase().replace(/\s+/g, "") === shareCode &&
+              item.status === "active",
+          );
+          if (found) {
+            wallet = candidate;
+            grant = found;
+            phone = walletPhone;
+            break;
+          }
+        }
+      }
       if (!wallet?.patient) {
-        send(res, 404, { error: "No patient wallet for that phone." });
+        send(res, 404, {
+          error: "No patient wallet matches that share code. Ask the patient to open Access and generate a code.",
+        });
         return;
       }
-      const grant = (wallet.consents || []).find(
-        (item) =>
-          item.shareCode === shareCode &&
-          item.status === "active" &&
-          String(item.role || "").toLowerCase().includes("doctor"),
-      );
       if (!grant) {
         send(res, 403, {
-          error: "Active doctor consent code not found for this patient. Ask them to grant Access first.",
+          error: "Share code not found or inactive. Ask the patient to tap Share with doctor again.",
+        });
+        return;
+      }
+      const role = String(grant.role || "").toLowerCase();
+      if (!role.includes("doctor") && !role.includes("clinician") && clinician.role === "doctor") {
+        send(res, 403, {
+          error: "That code is not a Doctor access grant. Ask the patient to choose role Doctor.",
         });
         return;
       }
@@ -1026,7 +1057,8 @@ const server = createServer(async (req, res) => {
       const now = new Date();
       const days = Number(body.days || 7);
       const token = String(body.providerName || "PROV").replaceAll(" ", "").toUpperCase();
-      const prefix = token.slice(0, 4);
+      const prefix = (token.slice(0, 4) || "CARE").replace(/[^A-Z0-9]/g, "X");
+      const suffix = randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase();
       const grant = {
         id: randomUUID(),
         providerName: body.providerName || "Provider",
@@ -1035,7 +1067,7 @@ const server = createServer(async (req, res) => {
         scope: body.scope || "Record",
         grantedAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + days * 86400000).toISOString(),
-        shareCode: `SH-GRANT-${prefix}`,
+        shareCode: `SH-${prefix}-${suffix}`,
       };
       if (!Array.isArray(wallet.consents)) wallet.consents = [];
       wallet.consents.unshift(grant);

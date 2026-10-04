@@ -199,27 +199,27 @@ export function DoctorHome() {
           </div>
         </div>
         <p className="muted">
-          Ask the patient to open Access, grant a Doctor consent, then enter their phone and share code here.
+          Ask the patient to open Access and tap Share with doctor. Paste their share code here.
+          Phone is optional when the code is unique.
         </p>
         <form className="linkForm" onSubmit={onLinkPatient}>
-          <label>
-            Patient phone
-            <input
-              className="field"
-              required
-              value={linkForm.patientPhone}
-              onChange={(e) => setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))}
-              placeholder="699342134"
-            />
-          </label>
-          <label>
-            Consent share code
+          <label className="span2">
+            Patient share code
             <input
               className="field"
               required
               value={linkForm.shareCode}
               onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
-              placeholder="SH-GRANT-NKOM"
+              placeholder="SH-MYDO-A1B2"
+            />
+          </label>
+          <label>
+            Patient phone (optional)
+            <input
+              className="field"
+              value={linkForm.patientPhone}
+              onChange={(e) => setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))}
+              placeholder="699342134"
             />
           </label>
           <label>

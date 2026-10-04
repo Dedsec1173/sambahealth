@@ -89,11 +89,11 @@ class WalletScreen extends ConsumerWidget {
                     children: [
                       Expanded(
                         child: _QuickAction(
-                          icon: Icons.folder_rounded,
-                          label: 'Records',
+                          icon: Icons.qr_code_2_rounded,
+                          label: 'Share code',
                           tint: AppColors.mintSoft,
                           color: AppColors.forest,
-                          onTap: () => context.go('/records'),
+                          onTap: () => context.go('/consent'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -109,11 +109,11 @@ class WalletScreen extends ConsumerWidget {
                       const SizedBox(width: 10),
                       Expanded(
                         child: _QuickAction(
-                          icon: Icons.qr_code_2_rounded,
-                          label: 'Consent',
+                          icon: Icons.folder_rounded,
+                          label: 'Records',
                           tint: AppColors.claySoft,
                           color: AppColors.clay,
-                          onTap: () => context.go('/consent'),
+                          onTap: () => context.go('/records'),
                         ),
                       ),
                     ],
