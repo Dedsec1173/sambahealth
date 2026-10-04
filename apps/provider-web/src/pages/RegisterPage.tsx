@@ -1,4 +1,4 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Logo } from "../brand/Logo";
 import { useAuth } from "../auth";
@@ -14,11 +14,24 @@ const specialties = [
   "Other",
 ];
 
+function suggestUsername(fullName: string) {
+  return fullName
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s._-]/g, "")
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .join(".")
+    .slice(0, 32);
+}
+
 export function RegisterPage() {
   const { register } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [form, setForm] = useState({
     fullName: "",
     title: "Dr.",
@@ -36,16 +49,54 @@ export function RegisterPage() {
     confirm: "",
   });
 
+  const missing = useMemo(() => {
+    const items: string[] = [];
+    if (form.fullName.trim().length < 3) items.push("Full name");
+    if (!/^[a-z0-9._-]{3,32}$/.test(form.username.trim().toLowerCase())) {
+      items.push("Username");
+    }
+    if (form.licenseNumber.trim().length < 4) items.push("License number");
+    if (form.facility.trim().length < 2) items.push("Facility");
+    if (form.city.trim().length < 2) items.push("City");
+    if (form.phone.replace(/\D/g, "").length < 8) items.push("Phone");
+    if (!/^\d{6}$/.test(form.pin.trim())) items.push("6-digit PIN");
+    if (form.pin && form.confirm && form.pin !== form.confirm) {
+      items.push("Matching PIN");
+    }
+    return items;
+  }, [form]);
+
   function setField(key: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  function scrollToField(name: string) {
+    const root = formRef.current;
+    if (!root) return;
+    const el = root.querySelector(`[name="${name}"]`) as HTMLElement | null;
+    el?.scrollIntoView({ behavior: "smooth", block: "center" });
+    el?.focus();
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (form.pin !== form.confirm) {
       setError("PIN codes do not match.");
+      scrollToField("confirm");
       return;
     }
+    if (missing.length > 0) {
+      setError(`Still needed: ${missing.join(", ")}.`);
+      if (missing.includes("Full name")) scrollToField("fullName");
+      else if (missing.includes("Username")) scrollToField("username");
+      else if (missing.includes("License number")) scrollToField("licenseNumber");
+      else if (missing.includes("Facility")) scrollToField("facility");
+      else if (missing.includes("City")) scrollToField("city");
+      else if (missing.includes("Phone")) scrollToField("phone");
+      else if (missing.includes("6-digit PIN")) scrollToField("pin");
+      return;
+    }
+
     setBusy(true);
     setError(null);
     const message = await register({
@@ -97,20 +148,22 @@ export function RegisterPage() {
         </div>
       </aside>
       <main className="authMain">
-        <form className="authCard deepCard" onSubmit={onSubmit}>
+        <form className="authCard deepCard" onSubmit={onSubmit} ref={formRef}>
           <p className="kicker">Doctor onboarding</p>
           <h2 className="pageTitle">Create clinician profile</h2>
           <p className="muted">
-            Deep profile for hospital use. Patients grant Access before you can open their wallet.
+            Fill Identity, Credentials, Contact and Security. Scroll up if the
+            button says fields are missing.
           </p>
 
-          <div className="formSection">
+          <div className="formSection" id="identity">
             <h3>Identity</h3>
             <div className="fieldGrid">
               <label>
                 Title
                 <select
                   className="field"
+                  name="title"
                   value={form.title}
                   onChange={(e) => setField("title", e.target.value)}
                 >
@@ -125,9 +178,21 @@ export function RegisterPage() {
                 Full name
                 <input
                   className="field"
+                  name="fullName"
                   required
                   value={form.fullName}
-                  onChange={(e) => setField("fullName", e.target.value)}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setForm((current) => ({
+                      ...current,
+                      fullName: value,
+                      username:
+                        current.username &&
+                        current.username !== suggestUsername(current.fullName)
+                          ? current.username
+                          : suggestUsername(value),
+                    }));
+                  }}
                   placeholder="Samuel Nkomo"
                 />
               </label>
@@ -136,22 +201,27 @@ export function RegisterPage() {
               Username
               <input
                 className="field"
+                name="username"
                 required
                 autoComplete="username"
                 value={form.username}
-                onChange={(e) => setField("username", e.target.value)}
+                onChange={(e) => setField("username", e.target.value.toLowerCase())}
                 placeholder="nkomo.samuel"
               />
+              <span className="fieldHint">
+                Letters, numbers, dots or underscores. No spaces or @.
+              </span>
             </label>
           </div>
 
-          <div className="formSection">
+          <div className="formSection" id="credentials">
             <h3>Credentials</h3>
             <div className="fieldGrid">
               <label>
                 Specialty
                 <select
                   className="field"
+                  name="specialty"
                   value={form.specialty}
                   onChange={(e) => setField("specialty", e.target.value)}
                 >
@@ -164,6 +234,7 @@ export function RegisterPage() {
                 License number
                 <input
                   className="field"
+                  name="licenseNumber"
                   required
                   value={form.licenseNumber}
                   onChange={(e) => setField("licenseNumber", e.target.value)}
@@ -176,6 +247,7 @@ export function RegisterPage() {
                 Facility
                 <input
                   className="field"
+                  name="facility"
                   required
                   value={form.facility}
                   onChange={(e) => setField("facility", e.target.value)}
@@ -186,6 +258,7 @@ export function RegisterPage() {
                 City
                 <input
                   className="field"
+                  name="city"
                   required
                   value={form.city}
                   onChange={(e) => setField("city", e.target.value)}
@@ -197,6 +270,7 @@ export function RegisterPage() {
                 Years of experience
                 <input
                   className="field"
+                  name="yearsExperience"
                   type="number"
                   min={0}
                   max={60}
@@ -208,6 +282,7 @@ export function RegisterPage() {
                 Languages
                 <input
                   className="field"
+                  name="languages"
                   value={form.languages}
                   onChange={(e) => setField("languages", e.target.value)}
                   placeholder="French, English"
@@ -216,24 +291,27 @@ export function RegisterPage() {
             </div>
           </div>
 
-          <div className="formSection">
+          <div className="formSection" id="contact">
             <h3>Contact</h3>
             <div className="fieldGrid">
               <label>
                 Phone
                 <input
                   className="field"
+                  name="phone"
                   required
                   inputMode="tel"
                   value={form.phone}
                   onChange={(e) => setField("phone", e.target.value)}
                   placeholder="677000100"
                 />
+                <span className="fieldHint">Cameroon mobile, for example 677000100</span>
               </label>
               <label>
                 Email
                 <input
                   className="field"
+                  name="email"
                   type="email"
                   value={form.email}
                   onChange={(e) => setField("email", e.target.value)}
@@ -245,6 +323,7 @@ export function RegisterPage() {
               Short bio
               <textarea
                 className="field"
+                name="bio"
                 rows={3}
                 value={form.bio}
                 onChange={(e) => setField("bio", e.target.value)}
@@ -253,13 +332,14 @@ export function RegisterPage() {
             </label>
           </div>
 
-          <div className="formSection">
+          <div className="formSection" id="security">
             <h3>Security</h3>
             <div className="fieldGrid">
               <label>
                 6-digit PIN
                 <input
                   className="field"
+                  name="pin"
                   required
                   type="password"
                   inputMode="numeric"
@@ -272,6 +352,7 @@ export function RegisterPage() {
                 Confirm PIN
                 <input
                   className="field"
+                  name="confirm"
                   required
                   type="password"
                   inputMode="numeric"
@@ -283,6 +364,13 @@ export function RegisterPage() {
             </div>
           </div>
 
+          {missing.length > 0 ? (
+            <p className="chipSoft">
+              Still needed before create: {missing.join(", ")}.
+            </p>
+          ) : (
+            <p className="chipSoft ok">All required fields look ready.</p>
+          )}
           {error ? <p className="chipAlert">{error}</p> : null}
           <button className="btn btnPrimary btnBlock" type="submit" disabled={busy}>
             {busy ? "Creating profile…" : "Create clinician profile"}

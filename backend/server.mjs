@@ -753,20 +753,39 @@ const server = createServer(async (req, res) => {
             .filter(Boolean);
       const bio = String(body.bio || "").trim();
       const role = String(body.role || "doctor").trim().toLowerCase();
-      if (
-        !/^[a-z0-9._-]{3,32}$/.test(username) ||
-        !/^\d{6}$/.test(pin) ||
-        fullName.length < 3 ||
-        specialty.length < 2 ||
-        licenseNumber.length < 4 ||
-        facility.length < 2 ||
-        city.length < 2 ||
-        phone.length < 8
-      ) {
+      if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
         send(res, 400, {
           error:
-            "Username, full name, specialty, license, facility, city, phone and a 6-digit PIN are required.",
+            "Choose a username with 3 to 32 letters, numbers, dots or underscores. No spaces or @.",
         });
+        return;
+      }
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name." });
+        return;
+      }
+      if (specialty.length < 2) {
+        send(res, 400, { error: "Select your specialty." });
+        return;
+      }
+      if (licenseNumber.length < 4) {
+        send(res, 400, { error: "Enter a valid license number." });
+        return;
+      }
+      if (facility.length < 2) {
+        send(res, 400, { error: "Enter your facility or hospital." });
+        return;
+      }
+      if (city.length < 2) {
+        send(res, 400, { error: "Enter your city." });
+        return;
+      }
+      if (phone.length < 8) {
+        send(res, 400, { error: "Enter a valid phone number, for example 677000100." });
+        return;
+      }
+      if (!/^\d{6}$/.test(pin)) {
+        send(res, 400, { error: "Choose a 6-digit PIN." });
         return;
       }
       if (!["doctor", "pharmacist", "lab", "admin"].includes(role)) {
