@@ -45,3 +45,4 @@ Thumbs.db
 # Coverage / caches
 coverage/
 **/.cxx/
+docs/pptx-assets/
