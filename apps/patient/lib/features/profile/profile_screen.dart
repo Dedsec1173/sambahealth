@@ -158,12 +158,24 @@ class ProfileScreen extends ConsumerWidget {
                         color: wallet.apiReachable
                             ? AppColors.forest
                             : AppColors.clay,
-                        title: 'Shared API',
+                        title: wallet.apiReachable ? 'API connected' : 'API unreachable',
                         subtitle: wallet.apiBaseUrl,
-                        trailing: IconButton(
-                          tooltip: 'Edit API URL',
-                          onPressed: () => _editApiUrl(context, ref, wallet.apiBaseUrl),
-                          icon: const Icon(Icons.edit_rounded, size: 18),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: 'Retry connection',
+                              onPressed: () =>
+                                  ref.read(walletProvider.notifier).probeApi(),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                            ),
+                            IconButton(
+                              tooltip: 'Edit API URL',
+                              onPressed: () =>
+                                  _editApiUrl(context, ref, wallet.apiBaseUrl),
+                              icon: const Icon(Icons.edit_rounded, size: 18),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -252,7 +264,7 @@ class ProfileScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Use the same API URL on phone and browser so both clients read and write the same wallet.',
+                'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app',
                 style: GoogleFonts.manrope(
                   color: AppColors.muted,
                   height: 1.45,
@@ -264,7 +276,7 @@ class ProfileScreen extends ConsumerWidget {
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'API base URL',
-                  hintText: 'http://192.168.1.20:8080',
+                  hintText: 'https://ehealth-production-4d58.up.railway.app',
                   prefixIcon: Icon(Icons.link_rounded),
                 ),
               ),
@@ -274,17 +286,16 @@ class ProfileScreen extends ConsumerWidget {
                 runSpacing: 8,
                 children: [
                   ActionChip(
-                    label: const Text('Use default'),
+                    label: const Text('Use this site'),
                     onPressed: () => controller.text = defaultApiBaseUrl(),
                   ),
-                  if (kIsWeb)
-                    ActionChip(
-                      label: const Text('This host :8080'),
-                      onPressed: () {
-                        final host = Uri.base.host;
-                        controller.text = 'http://$host:8080';
-                      },
-                    ),
+                  ActionChip(
+                    label: const Text('Railway live'),
+                    onPressed: () {
+                      controller.text =
+                          'https://ehealth-production-4d58.up.railway.app';
+                    },
+                  ),
                 ],
               ),
               const SizedBox(height: 18),

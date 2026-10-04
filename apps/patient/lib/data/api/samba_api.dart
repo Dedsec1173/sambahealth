@@ -11,20 +11,26 @@ String _ymd(DateTime value) {
   final d = value.day.toString().padLeft(2, '0');
   return '$y-$m-$d';
 }
+bool _isLocalHost(String host) {
+  return host.isEmpty ||
+      host == 'localhost' ||
+      host == '127.0.0.1' ||
+      host.endsWith('.local') ||
+      host == '10.0.2.2';
+}
+
 String defaultApiBaseUrl() {
   const fromEnv = String.fromEnvironment('SAMBA_API', defaultValue: '');
   if (fromEnv.isNotEmpty) return fromEnv;
   if (kIsWeb) {
     final base = Uri.base;
-    if (base.host.isEmpty) return 'http://localhost:8080';
-    if (base.host == 'localhost' ||
-        base.host == '127.0.0.1' ||
-        base.host.endsWith('.local')) {
-      if (base.port == 8080) {
+    if (_isLocalHost(base.host)) {
+      if (base.hasPort && base.port == 8080) {
         return '${base.scheme}://${base.host}:${base.port}';
       }
-      return '${base.scheme}://${base.host}:8080';
+      return 'http://localhost:8080';
     }
+    // Railway / production: API is same origin as the patient web app.
     if (base.hasPort && base.port != 80 && base.port != 443) {
       return '${base.scheme}://${base.host}:${base.port}';
     }
@@ -37,9 +43,22 @@ String defaultApiBaseUrl() {
 }
 
 String resolveApiBaseUrl(String? saved) {
-  final value = saved?.trim() ?? '';
-  if (value.isEmpty) return defaultApiBaseUrl();
-  return value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+  final value = (saved?.trim() ?? '');
+  final cleaned =
+      value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+  if (cleaned.isEmpty) return defaultApiBaseUrl();
+
+  // Ignore stale local URLs when the app is opened on the live Railway site.
+  if (kIsWeb) {
+    final page = Uri.base;
+    final savedUri = Uri.tryParse(cleaned);
+    if (!_isLocalHost(page.host) &&
+        savedUri != null &&
+        _isLocalHost(savedUri.host)) {
+      return defaultApiBaseUrl();
+    }
+  }
+  return cleaned;
 }
 
 class AuthResult {
@@ -78,7 +97,7 @@ class SambaApi {
   Future<Map<String, dynamic>> _get(String path) async {
     final response = await http
         .get(Uri.parse('$baseUrl$path'), headers: _headers)
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 20));
     return _decode(response);
   }
 
@@ -92,8 +111,19 @@ class SambaApi {
           headers: _headers,
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 8));
+        .timeout(const Duration(seconds: 20));
     return _decode(response);
+  }
+
+  Future<bool> ping() async {
+    try {
+      final response = await http
+          .get(Uri.parse('$baseUrl/health'), headers: _headers)
+          .timeout(const Duration(seconds: 12));
+      return response.statusCode >= 200 && response.statusCode < 300;
+    } catch (_) {
+      return false;
+    }
   }
 
   Map<String, dynamic> _decode(http.Response response) {

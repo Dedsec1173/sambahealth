@@ -508,14 +508,25 @@ function resolveProviderWallet(body) {
   return null;
 }
 
+function corsHeaders() {
+  return {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Headers": "Content-Type, Authorization",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  };
+}
+
 function send(res, status, body) {
+  if (status === 204) {
+    res.writeHead(204, corsHeaders());
+    res.end();
+    return;
+  }
   const data = JSON.stringify(body);
   res.writeHead(status, {
     "Content-Type": "application/json; charset=utf-8",
     "Content-Length": Buffer.byteLength(data),
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    ...corsHeaders(),
   });
   res.end(data);
 }
@@ -584,7 +595,7 @@ const server = createServer(async (req, res) => {
   const method = req.method || "GET";
 
   if (method === "OPTIONS") {
-    send(res, 204, {});
+    send(res, 204, null);
     return;
   }
 

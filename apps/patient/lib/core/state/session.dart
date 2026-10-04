@@ -267,7 +267,14 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     if (token != null && token.isNotEmpty) {
       _api.updateToken(token);
     }
+    // Drop stale localhost API settings when running on the live web host.
+    final resolved = resolveApiBaseUrl(store.get(LocalStore.apiKey));
+    if (resolved != _api.baseUrl) {
+      _api.updateBaseUrl(resolved);
+      _store.set(LocalStore.apiKey, resolved);
+    }
     state = state.copyWith(apiBaseUrl: _api.baseUrl);
+    Future<void>.microtask(probeApi);
   }
 
   final LocalStore _store;
@@ -291,7 +298,13 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     _api.updateBaseUrl(next);
     await _store.set(LocalStore.apiKey, next);
     state = state.copyWith(apiBaseUrl: next);
+    await probeApi();
     await refreshFromApi();
+  }
+
+  Future<void> probeApi() async {
+    final ok = await _api.ping();
+    _commit(state.copyWith(apiReachable: ok, apiBaseUrl: _api.baseUrl));
   }
 
   Future<AuthResult> registerOnApi({
