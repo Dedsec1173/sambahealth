@@ -35,41 +35,36 @@ const MIME = {
   ".txt": "text/plain; charset=utf-8",
 };
 
-const emptySeed = {
-  patient: null,
-  auth: null,
-  appointment: null,
-  records: [],
-  consents: [],
-  logs: [],
-};
+function emptyAppointment() {
+  return {
+    id: "none",
+    facility: "Not scheduled",
+    clinician: "Your clinician",
+    when: new Date(Date.now() + 30 * 86400000).toISOString(),
+    reason: "No appointment scheduled",
+  };
+}
 
-const demoSeed = {
-  patient: {
-    sambaId: "SH-CM-2026-004821",
-    fullName: "Amina Fouda",
-    phone: "+237 6 77 12 44 08",
-    birthDate: "1992-03-18",
-    city: "Douala",
-    bloodType: "O+",
-    allergies: ["Penicillin"],
-    conditions: ["Hypertension"],
-  },
-  auth: {
-    phone: "677124408",
-    pinHash: null,
-    token: null,
-  },
-  appointment: {
-    id: "rdv-1",
-    facility: "Deido Health Centre",
-    clinician: "Dr. Samuel Nkomo",
-    when: "2026-08-26T09:30:00",
-    reason: "Blood pressure follow-up",
-  },
-  records: [],
-  consents: [],
-  logs: [],
+function emptyWalletSlot() {
+  return {
+    patient: null,
+    auth: null,
+    appointment: null,
+    records: [],
+    consents: [],
+    logs: [],
+  };
+}
+
+const demoPatient = {
+  sambaId: "SH-CM-2026-004821",
+  fullName: "Amina Fouda",
+  phone: "+237 6 77 12 44 08",
+  birthDate: "1992-03-18",
+  city: "Douala",
+  bloodType: "O+",
+  allergies: ["Penicillin"],
+  conditions: ["Hypertension"],
 };
 
 const store = loadStore();
@@ -94,55 +89,76 @@ function newSambaId() {
   return `SH-CM-${new Date().getFullYear()}-${stamp}`;
 }
 
-function emptyAppointment() {
-  return {
-    id: "none",
-    facility: "Not scheduled",
-    clinician: "Your clinician",
-    when: new Date(Date.now() + 30 * 86400000).toISOString(),
-    reason: "No appointment scheduled",
-  };
-}
-
 function loadStore() {
-  const base = SEED_DEMO ? structuredClone(demoSeed) : structuredClone(emptySeed);
+  const empty = { wallets: {} };
   if (!existsSync(STORE_PATH)) {
-    return base;
+    if (SEED_DEMO) {
+      empty.wallets["677124408"] = {
+        patient: structuredClone(demoPatient),
+        auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
+        appointment: {
+          id: "rdv-1",
+          facility: "Deido Health Centre",
+          clinician: "Dr. Samuel Nkomo",
+          when: "2026-08-26T09:30:00",
+          reason: "Blood pressure follow-up",
+        },
+        records: [],
+        consents: [],
+        logs: [],
+      };
+    }
+    return empty;
   }
   try {
     const raw = JSON.parse(readFileSync(STORE_PATH, "utf8"));
-    return {
-      ...base,
-      ...raw,
-      patient: raw.patient ?? base.patient,
-      auth: raw.auth ?? base.auth,
-      appointment: raw.appointment ?? base.appointment,
-      records: Array.isArray(raw.records) ? raw.records : base.records,
-      consents: Array.isArray(raw.consents) ? raw.consents : base.consents,
-      logs: Array.isArray(raw.logs) ? raw.logs : base.logs,
-    };
+    if (raw.wallets && typeof raw.wallets === "object") {
+      return { wallets: raw.wallets };
+    }
+    // Migrate legacy single-patient store into wallets-by-phone.
+    const migrated = { wallets: {} };
+    if (raw.patient || raw.auth) {
+      const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
+      if (phone) {
+        migrated.wallets[phone] = {
+          patient: raw.patient ?? null,
+          auth: raw.auth ?? null,
+          appointment: raw.appointment ?? null,
+          records: Array.isArray(raw.records) ? raw.records : [],
+          consents: Array.isArray(raw.consents) ? raw.consents : [],
+          logs: Array.isArray(raw.logs) ? raw.logs : [],
+        };
+      }
+    }
+    return migrated;
   } catch {
-    return base;
+    return empty;
   }
 }
 
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
-  writeFileSync(
-    STORE_PATH,
-    JSON.stringify(
-      {
-        patient: store.patient,
-        auth: store.auth,
-        appointment: store.appointment,
-        records: store.records,
-        consents: store.consents,
-        logs: store.logs,
-      },
-      null,
-      2,
-    ),
-  );
+  writeFileSync(STORE_PATH, JSON.stringify({ wallets: store.wallets }, null, 2));
+}
+
+function allWallets() {
+  return Object.values(store.wallets || {});
+}
+
+function walletByPhone(phone) {
+  return store.wallets[phone] || null;
+}
+
+function walletByToken(token) {
+  if (!token) return null;
+  return allWallets().find((item) => item.auth?.token && item.auth.token === token) || null;
+}
+
+function ensureWallet(phone) {
+  if (!store.wallets[phone]) {
+    store.wallets[phone] = emptyWalletSlot();
+  }
+  return store.wallets[phone];
 }
 
 function bearerToken(req) {
@@ -153,11 +169,12 @@ function bearerToken(req) {
 
 function requirePatientAuth(req, res) {
   const token = bearerToken(req);
-  if (!store.auth?.token || !token || store.auth.token !== token) {
+  const wallet = walletByToken(token);
+  if (!wallet) {
     send(res, 401, { error: "Sign in required." });
-    return false;
+    return null;
   }
-  return true;
+  return wallet;
 }
 
 function integrityHash(payload) {
@@ -165,8 +182,9 @@ function integrityHash(payload) {
   return `0x${digest.slice(0, 4)}…${digest.slice(-4)}`;
 }
 
-function addLog(actor, action) {
-  store.logs.unshift({
+function addLog(wallet, actor, action) {
+  if (!Array.isArray(wallet.logs)) wallet.logs = [];
+  wallet.logs.unshift({
     id: randomUUID(),
     actor,
     action,
@@ -175,12 +193,13 @@ function addLog(actor, action) {
   });
 }
 
-function explain(prompt, contextText) {
+function explain(wallet, prompt, contextText) {
   const q = String(prompt || "").toLowerCase();
   const extra = String(contextText || "").trim();
-  const latestLab = store.records.find((item) => item.kind === "lab");
-  const latestVisit = store.records.find((item) => item.kind === "visit");
-  const latestRx = store.records.find((item) => item.kind === "prescription");
+  const records = wallet.records || [];
+  const latestLab = records.find((item) => item.kind === "lab");
+  const latestVisit = records.find((item) => item.kind === "visit");
+  const latestRx = records.find((item) => item.kind === "prescription");
   if (q.includes("amlodipine") || q.includes("prescription") || q.includes("medicine")) {
     const rx = latestRx ? ` In your wallet now: ${latestRx.title}. ${latestRx.summary}` : "";
     return `Amlodipine helps blood vessels relax, which lowers blood pressure.${rx} Possible effects include swollen ankles or headache. This is not a new prescription. If you feel unwell, talk to your doctor or pharmacist.`;
@@ -199,21 +218,21 @@ function explain(prompt, contextText) {
   return "I can explain a diagnosis, a prescription or a lab result in plain language. I use your Samba Health record. I do not diagnose and I do not replace a health professional.";
 }
 
-function wallet() {
+function walletPayload(wallet) {
   return {
-    patient: store.patient,
-    appointment: store.appointment || emptyAppointment(),
-    records: store.records || [],
-    consents: store.consents || [],
-    logs: store.logs || [],
+    patient: wallet.patient,
+    appointment: wallet.appointment || emptyAppointment(),
+    records: wallet.records || [],
+    consents: wallet.consents || [],
+    logs: wallet.logs || [],
   };
 }
 
-function ledger() {
+function ledgerFor(wallet) {
   return {
     network: "samba-health",
     note: "Clinical data stays off-chain. Only integrity hashes are recorded.",
-    entries: (store.records || []).map((item) => ({
+    entries: (wallet.records || []).map((item) => ({
       id: item.id,
       kind: item.kind,
       date: item.date,
@@ -223,8 +242,8 @@ function ledger() {
   };
 }
 
-function fhirPatient() {
-  const p = store.patient;
+function fhirPatient(wallet) {
+  const p = wallet?.patient;
   if (!p) {
     return { resourceType: "Patient", id: "none" };
   }
@@ -240,7 +259,7 @@ function fhirPatient() {
   };
 }
 
-function fhirBundle(resourceType, items) {
+function fhirBundle(items) {
   return {
     resourceType: "Bundle",
     type: "searchset",
@@ -249,7 +268,8 @@ function fhirBundle(resourceType, items) {
   };
 }
 
-function fhirFromRecord(item) {
+function fhirFromRecord(wallet, item) {
+  const patientId = wallet.patient?.sambaId || "unknown";
   const integrity = {
     system: "https://samba.health/integrity",
     value: item.hash,
@@ -260,7 +280,7 @@ function fhirFromRecord(item) {
       id: item.id,
       status: "finished",
       class: { code: "AMB", display: "ambulatory" },
-      subject: { reference: `Patient/${store.patient.sambaId}` },
+      subject: { reference: `Patient/${patientId}` },
       period: { start: item.date },
       reasonCode: [{ text: item.subtitle }],
       identifier: [integrity],
@@ -273,7 +293,7 @@ function fhirFromRecord(item) {
       id: item.id,
       status: item.details?.Status === "Dispensed" ? "completed" : "active",
       intent: "order",
-      subject: { reference: `Patient/${store.patient.sambaId}` },
+      subject: { reference: `Patient/${patientId}` },
       authoredOn: item.date,
       medicationCodeableConcept: { text: item.title },
       dosageInstruction: [{ text: item.subtitle }],
@@ -286,7 +306,7 @@ function fhirFromRecord(item) {
       id: item.id,
       status: "final",
       code: { text: item.title },
-      subject: { reference: `Patient/${store.patient.sambaId}` },
+      subject: { reference: `Patient/${patientId}` },
       effectiveDateTime: item.date,
       valueString: item.summary,
       identifier: [integrity],
@@ -297,19 +317,39 @@ function fhirFromRecord(item) {
     id: item.id,
     status: "completed",
     vaccineCode: { text: item.title },
-    patient: { reference: `Patient/${store.patient.sambaId}` },
+    patient: { reference: `Patient/${patientId}` },
     occurrenceDateTime: item.date,
     identifier: [integrity],
   };
 }
 
 function findGrant(code, role) {
-  return store.consents.find(
-    (item) =>
-      item.shareCode === code &&
-      item.role === role &&
-      item.status === "active",
-  );
+  for (const wallet of allWallets()) {
+    const grant = (wallet.consents || []).find(
+      (item) =>
+        item.shareCode === code &&
+        item.role === role &&
+        item.status === "active",
+    );
+    if (grant) return { wallet, grant };
+  }
+  return null;
+}
+
+function findWalletBySambaId(sambaId) {
+  return allWallets().find((item) => item.patient?.sambaId === sambaId) || null;
+}
+
+function resolveProviderWallet(body) {
+  const phone = normalizePhone(body.phone);
+  if (phone && store.wallets[phone]) return store.wallets[phone];
+  if (body.sambaId) {
+    const byId = findWalletBySambaId(String(body.sambaId));
+    if (byId) return byId;
+  }
+  const withPatient = allWallets().filter((item) => item.patient);
+  if (withPatient.length === 1) return withPatient[0];
+  return null;
 }
 
 function send(res, status, body) {
@@ -338,7 +378,6 @@ function serveWeb(req, res, urlPath) {
   if (!filePath) return false;
 
   if (!existsSync(filePath) || (existsSync(filePath) && statSync(filePath).isDirectory())) {
-    // SPA fallback for Flutter routes
     filePath = join(WEB_ROOT, "index.html");
   }
   if (!existsSync(filePath) || !statSync(filePath).isFile()) return false;
@@ -386,70 +425,94 @@ const server = createServer(async (req, res) => {
 
   try {
     if (method === "GET" && path === "/health") {
-      send(res, 200, { ok: true, service: "samba-health-api" });
+      send(res, 200, {
+        ok: true,
+        service: "samba-health-api",
+        wallets: Object.keys(store.wallets || {}).length,
+      });
       return;
     }
 
     if (method === "GET" && path === "/v1/wallet") {
-      if (!requirePatientAuth(req, res)) return;
-      if (!store.patient) {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
         send(res, 404, { error: "No patient wallet yet. Register first." });
         return;
       }
-      send(res, 200, wallet());
+      send(res, 200, walletPayload(wallet));
       return;
     }
 
     if (method === "GET" && path === "/v1/ledger") {
-      send(res, 200, ledger());
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      send(res, 200, ledgerFor(wallet));
       return;
     }
 
     if (method === "GET" && path === "/v1/ops") {
-      send(res, 200, { ...wallet(), ledger: ledger(), providers: Object.keys(providers) });
+      send(res, 200, {
+        wallets: Object.keys(store.wallets || {}).length,
+        patients: allWallets()
+          .filter((item) => item.patient)
+          .map((item) => ({
+            sambaId: item.patient.sambaId,
+            fullName: item.patient.fullName,
+            phone: item.patient.phone,
+          })),
+        providers: Object.keys(providers),
+      });
       return;
     }
 
-    if (
-      method === "GET" &&
-      (path === "/fhir/Patient" ||
-        (store.patient && path === `/fhir/Patient/${store.patient.sambaId}`))
-    ) {
-      send(res, 200, fhirPatient());
+    if (method === "GET" && path.startsWith("/fhir/Patient")) {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      send(res, 200, fhirPatient(wallet));
       return;
     }
 
     if (method === "GET" && path === "/fhir/Encounter") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
       send(
         res,
         200,
         fhirBundle(
-          "Encounter",
-          store.records.filter((item) => item.kind === "visit").map(fhirFromRecord),
+          (wallet.records || [])
+            .filter((item) => item.kind === "visit")
+            .map((item) => fhirFromRecord(wallet, item)),
         ),
       );
       return;
     }
 
     if (method === "GET" && path === "/fhir/MedicationRequest") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
       send(
         res,
         200,
         fhirBundle(
-          "MedicationRequest",
-          store.records.filter((item) => item.kind === "prescription").map(fhirFromRecord),
+          (wallet.records || [])
+            .filter((item) => item.kind === "prescription")
+            .map((item) => fhirFromRecord(wallet, item)),
         ),
       );
       return;
     }
 
     if (method === "GET" && path === "/fhir/Observation") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
       send(
         res,
         200,
         fhirBundle(
-          "Observation",
-          store.records.filter((item) => item.kind === "lab").map(fhirFromRecord),
+          (wallet.records || [])
+            .filter((item) => item.kind === "lab")
+            .map((item) => fhirFromRecord(wallet, item)),
         ),
       );
       return;
@@ -477,15 +540,17 @@ const server = createServer(async (req, res) => {
         send(res, 400, { error: "Full name, phone and a 6-digit PIN are required." });
         return;
       }
-      if (store.auth?.phone && store.auth.phone !== phone) {
+      const existing = walletByPhone(phone);
+      if (existing?.auth?.pinHash) {
         send(res, 409, {
-          error: "A wallet already exists on this server. Sign in with that phone number.",
+          error: "This phone already has a wallet. Sign in with your PIN.",
         });
         return;
       }
       const token = randomUUID();
-      store.patient = {
-        sambaId: store.patient?.sambaId || newSambaId(),
+      const wallet = ensureWallet(phone);
+      wallet.patient = {
+        sambaId: wallet.patient?.sambaId || newSambaId(),
         fullName,
         phone: `+237 ${phone}`,
         birthDate: body.birthDate || "1990-01-01",
@@ -494,18 +559,18 @@ const server = createServer(async (req, res) => {
         allergies: Array.isArray(body.allergies) ? body.allergies : [],
         conditions: Array.isArray(body.conditions) ? body.conditions : [],
       };
-      store.auth = {
+      wallet.auth = {
         phone,
         pinHash: hashPin(pin),
         token,
       };
-      if (!store.appointment) store.appointment = emptyAppointment();
-      if (!Array.isArray(store.records)) store.records = [];
-      if (!Array.isArray(store.consents)) store.consents = [];
-      if (!Array.isArray(store.logs)) store.logs = [];
-      addLog(fullName, "Patient wallet created");
+      if (!wallet.appointment) wallet.appointment = emptyAppointment();
+      if (!Array.isArray(wallet.records)) wallet.records = [];
+      if (!Array.isArray(wallet.consents)) wallet.consents = [];
+      if (!Array.isArray(wallet.logs)) wallet.logs = [];
+      addLog(wallet, fullName, "Patient wallet created");
       persist();
-      send(res, 201, { token, patient: store.patient, ...wallet() });
+      send(res, 201, { token, patient: wallet.patient, ...walletPayload(wallet) });
       return;
     }
 
@@ -513,26 +578,28 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const phone = normalizePhone(body.phone);
       const pin = String(body.pin || "").trim();
-      if (!store.auth?.pinHash || !store.patient) {
+      const wallet = walletByPhone(phone);
+      if (!wallet?.auth?.pinHash || !wallet.patient) {
         send(res, 404, { error: "No wallet found. Create one first." });
         return;
       }
-      if (store.auth.phone !== phone || store.auth.pinHash !== hashPin(pin)) {
+      if (wallet.auth.phone !== phone || wallet.auth.pinHash !== hashPin(pin)) {
         send(res, 401, { error: "Incorrect phone or PIN." });
         return;
       }
-      store.auth.token = randomUUID();
+      wallet.auth.token = randomUUID();
       persist();
       send(res, 200, {
-        token: store.auth.token,
-        patient: store.patient,
-        ...wallet(),
+        token: wallet.auth.token,
+        patient: wallet.patient,
+        ...walletPayload(wallet),
       });
       return;
     }
 
     if (method === "POST" && path === "/v1/consents") {
-      if (!requirePatientAuth(req, res)) return;
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
       const body = await readBody(req);
       const now = new Date();
       const days = Number(body.days || 7);
@@ -548,8 +615,9 @@ const server = createServer(async (req, res) => {
         expiresAt: new Date(now.getTime() + days * 86400000).toISOString(),
         shareCode: `SH-GRANT-${prefix}`,
       };
-      store.consents.unshift(grant);
-      addLog(grant.providerName, `Consent granted (${days} days)`);
+      if (!Array.isArray(wallet.consents)) wallet.consents = [];
+      wallet.consents.unshift(grant);
+      addLog(wallet, grant.providerName, `Consent granted (${days} days)`);
       persist();
       send(res, 201, grant);
       return;
@@ -557,14 +625,15 @@ const server = createServer(async (req, res) => {
 
     const revoke = path.match(/^\/v1\/consents\/([^/]+)\/revoke$/);
     if (method === "POST" && revoke) {
-      if (!requirePatientAuth(req, res)) return;
-      const grant = store.consents.find((item) => item.id === revoke[1]);
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const grant = (wallet.consents || []).find((item) => item.id === revoke[1]);
       if (!grant) {
         send(res, 404, { error: "Consent not found." });
         return;
       }
       grant.status = "revoked";
-      addLog(grant.providerName, "Consent revoked");
+      addLog(wallet, grant.providerName, "Consent revoked");
       persist();
       send(res, 200, grant);
       return;
@@ -572,8 +641,9 @@ const server = createServer(async (req, res) => {
 
     const renew = path.match(/^\/v1\/consents\/([^/]+)\/renew$/);
     if (method === "POST" && renew) {
-      if (!requirePatientAuth(req, res)) return;
-      const grant = store.consents.find((item) => item.id === renew[1]);
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const grant = (wallet.consents || []).find((item) => item.id === renew[1]);
       if (!grant) {
         send(res, 404, { error: "Consent not found." });
         return;
@@ -582,7 +652,7 @@ const server = createServer(async (req, res) => {
       grant.status = "active";
       grant.grantedAt = now.toISOString();
       grant.expiresAt = new Date(now.getTime() + 90 * 86400000).toISOString();
-      addLog(grant.providerName, "Consent renewed for 90 days");
+      addLog(wallet, grant.providerName, "Consent renewed for 90 days");
       persist();
       send(res, 200, grant);
       return;
@@ -591,54 +661,61 @@ const server = createServer(async (req, res) => {
     const pharmacyDispense = path.match(/^\/v1\/pharmacy\/([^/]+)\/dispense$/);
     if (method === "POST" && pharmacyDispense) {
       const code = decodeURIComponent(pharmacyDispense[1]).toUpperCase();
-      const grant = findGrant(code, "Pharmacist");
-      if (!grant) {
+      const found = findGrant(code, "Pharmacist");
+      if (!found) {
         send(res, 403, { error: "Invalid, expired, or outside pharmacy scope." });
         return;
       }
-      const prescription = store.records.find((item) => item.kind === "prescription");
+      const { wallet, grant } = found;
+      const prescription = (wallet.records || []).find((item) => item.kind === "prescription");
       if (!prescription) {
         send(res, 404, { error: "No prescription in the wallet." });
         return;
       }
       prescription.details = { ...prescription.details, Status: "Dispensed" };
       prescription.subtitle = `${prescription.subtitle} (dispensed)`;
-      addLog(grant.providerName, `Dispensed ${prescription.title}`);
+      addLog(wallet, grant.providerName, `Dispensed ${prescription.title}`);
       persist();
-      send(res, 200, { patient: store.patient, prescription, grant });
+      send(res, 200, { patient: wallet.patient, prescription, grant });
       return;
     }
 
     if (method === "GET" && path.startsWith("/v1/pharmacy/")) {
       const code = decodeURIComponent(path.slice("/v1/pharmacy/".length)).toUpperCase();
-      const grant = findGrant(code, "Pharmacist");
-      if (!grant) {
+      const found = findGrant(code, "Pharmacist");
+      if (!found) {
         send(res, 403, { error: "Invalid, expired, or outside pharmacy scope." });
         return;
       }
-      const prescription = store.records.find((item) => item.kind === "prescription");
-      addLog(grant.providerName, "Read Amlodipine prescription");
+      const { wallet, grant } = found;
+      const prescription = (wallet.records || []).find((item) => item.kind === "prescription");
+      addLog(wallet, grant.providerName, "Read prescription");
       persist();
-      send(res, 200, { patient: store.patient, prescription, grant });
+      send(res, 200, { patient: wallet.patient, prescription, grant });
       return;
     }
 
     if (method === "GET" && path.startsWith("/v1/lab/")) {
       const code = decodeURIComponent(path.slice("/v1/lab/".length)).toUpperCase();
-      const grant = findGrant(code, "Laboratory");
-      if (!grant) {
-        const known = store.consents.find((item) => item.shareCode === code && item.role === "Laboratory");
-        if (known && known.status !== "active") {
-          send(res, 403, { error: "Consent expired. Ask the patient to renew access." });
-          return;
+      const found = findGrant(code, "Laboratory");
+      if (!found) {
+        for (const wallet of allWallets()) {
+          const known = (wallet.consents || []).find(
+            (item) => item.shareCode === code && item.role === "Laboratory",
+          );
+          if (known && known.status !== "active") {
+            send(res, 403, { error: "Consent expired. Ask the patient to renew access." });
+            return;
+          }
         }
         send(res, 403, { error: "Invalid code or outside laboratory scope." });
         return;
       }
-      addLog(grant.providerName, "Opened lab request");
+      const { wallet, grant } = found;
+      addLog(wallet, grant.providerName, "Opened lab request");
       persist();
       send(res, 200, {
-        patient: store.patient,
+        patient: wallet.patient,
         grant,
         request: {
           title: "Renal panel follow-up",
@@ -651,11 +728,12 @@ const server = createServer(async (req, res) => {
     if (method === "POST" && path === "/v1/labs") {
       const body = await readBody(req);
       const code = String(body.code || "").trim().toUpperCase();
-      const grant = findGrant(code, "Laboratory");
-      if (!grant) {
+      const found = findGrant(code, "Laboratory");
+      if (!found) {
         send(res, 403, { error: "Consent required before a result can be posted." });
         return;
       }
+      const { wallet, grant } = found;
       const details = body.details && typeof body.details === "object" ? body.details : {};
       const summary = String(body.summary || "").trim() || "Laboratory report uploaded.";
       const event = {
@@ -670,8 +748,9 @@ const server = createServer(async (req, res) => {
         hash: integrityHash({ summary, details, actor: grant.providerName }),
         details,
       };
-      store.records.unshift(event);
-      addLog(event.actor, `Uploaded ${event.title}`);
+      if (!Array.isArray(wallet.records)) wallet.records = [];
+      wallet.records.unshift(event);
+      addLog(wallet, event.actor, `Uploaded ${event.title}`);
       persist();
       send(res, 201, event);
       return;
@@ -682,6 +761,11 @@ const server = createServer(async (req, res) => {
       const summary = String(body.summary || "").trim();
       if (!summary) {
         send(res, 400, { error: "Summary is required." });
+        return;
+      }
+      const wallet = resolveProviderWallet(body);
+      if (!wallet) {
+        send(res, 400, { error: "Provide patient phone or sambaId for the visit." });
         return;
       }
       const event = {
@@ -696,17 +780,19 @@ const server = createServer(async (req, res) => {
         hash: integrityHash(summary),
         details: { Source: "Provider portal" },
       };
-      store.records.unshift(event);
-      addLog(event.actor, "Uploaded visit summary");
+      if (!Array.isArray(wallet.records)) wallet.records = [];
+      wallet.records.unshift(event);
+      addLog(wallet, event.actor, "Uploaded visit summary");
       persist();
       send(res, 201, event);
       return;
     }
 
     if (method === "POST" && path === "/v1/companion") {
-      if (!requirePatientAuth(req, res)) return;
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
       const body = await readBody(req);
-      send(res, 200, { reply: explain(body.prompt, body.context) });
+      send(res, 200, { reply: explain(wallet, body.prompt, body.context) });
       return;
     }
 
@@ -725,6 +811,7 @@ server.listen(PORT, "0.0.0.0", () => {
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
   process.stdout.write(`Store: ${STORE_PATH}\n`);
   process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
+  process.stdout.write(`Wallets: ${Object.keys(store.wallets || {}).length}\n`);
   process.stdout.write(
     webReady
       ? `Patient web app served from ${WEB_ROOT}\n`

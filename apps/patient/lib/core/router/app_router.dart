@@ -30,7 +30,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!session.onboarded && path != '/onboarding') return '/onboarding';
       if (session.onboarded &&
           !session.registered &&
-          path != '/register') {
+          path != '/register' &&
+          path != '/login') {
         return '/register';
       }
       if (session.onboarded &&
