@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -18,6 +19,7 @@ class ProfileScreen extends ConsumerWidget {
     final patient = ref.watch(patientProvider);
     final wallet = ref.watch(walletProvider);
     final birth = DateFormat('d MMMM yyyy').format(patient.birthDate);
+    final platformLabel = kIsWeb ? 'Web' : 'Mobile';
 
     return Scaffold(
       body: SambaBackground(
@@ -91,6 +93,14 @@ class ProfileScreen extends ConsumerWidget {
                   ),
                   child: Column(
                     children: [
+                      _InfoTile(
+                        icon: Icons.devices_rounded,
+                        tint: AppColors.mintSoft,
+                        color: AppColors.forest,
+                        title: 'Client',
+                        subtitle: '$platformLabel patient wallet, synced through the shared Samba API.',
+                      ),
+                      const Divider(height: 1, color: AppColors.line),
                       const _InfoTile(
                         icon: Icons.translate_rounded,
                         tint: AppColors.mintSoft,
@@ -118,8 +128,13 @@ class ProfileScreen extends ConsumerWidget {
                         color: wallet.apiReachable
                             ? AppColors.forest
                             : AppColors.clay,
-                        title: 'API',
-                        subtitle: defaultApiBaseUrl(),
+                        title: 'Shared API',
+                        subtitle: wallet.apiBaseUrl,
+                        trailing: IconButton(
+                          tooltip: 'Edit API URL',
+                          onPressed: () => _editApiUrl(context, ref, wallet.apiBaseUrl),
+                          icon: const Icon(Icons.edit_rounded, size: 18),
+                        ),
                       ),
                     ],
                   ),
@@ -141,7 +156,7 @@ class ProfileScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Demo build v0.1.0. Not for the Play Store.',
+                          'Demo build v0.1.0. Mobile and web share the same wallet through this API.',
                           style: GoogleFonts.manrope(
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink,
@@ -169,6 +184,96 @@ class ProfileScreen extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+
+  Future<void> _editApiUrl(
+    BuildContext context,
+    WidgetRef ref,
+    String current,
+  ) async {
+    final controller = TextEditingController(text: current);
+    final saved = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (context) {
+        return Padding(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            18,
+            22,
+            22 + MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Connect mobile and web',
+                style: GoogleFonts.fraunces(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Use the same API URL on phone and browser so both clients read and write the same wallet.',
+                style: GoogleFonts.manrope(
+                  color: AppColors.muted,
+                  height: 1.45,
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: controller,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'API base URL',
+                  hintText: 'http://192.168.1.20:8080',
+                  prefixIcon: Icon(Icons.link_rounded),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  ActionChip(
+                    label: const Text('Use default'),
+                    onPressed: () => controller.text = defaultApiBaseUrl(),
+                  ),
+                  if (kIsWeb)
+                    ActionChip(
+                      label: const Text('This host :8080'),
+                      onPressed: () {
+                        final host = Uri.base.host;
+                        controller.text = 'http://$host:8080';
+                      },
+                    ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(context).pop(controller.text.trim()),
+                icon: const Icon(Icons.cloud_sync_rounded, size: 20),
+                label: const Text('Save and sync'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    controller.dispose();
+    if (saved == null || saved.isEmpty || !context.mounted) return;
+    await ref.read(walletProvider.notifier).setApiBaseUrl(saved);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('API set to $saved')),
     );
   }
 }
@@ -220,6 +325,7 @@ class _InfoTile extends StatelessWidget {
     required this.color,
     required this.title,
     required this.subtitle,
+    this.trailing,
   });
 
   final IconData icon;
@@ -227,6 +333,7 @@ class _InfoTile extends StatelessWidget {
   final Color color;
   final String title;
   final String? subtitle;
+  final Widget? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -263,6 +370,7 @@ class _InfoTile extends StatelessWidget {
               ],
             ),
           ),
+          if (trailing != null) trailing!,
         ],
       ),
     );

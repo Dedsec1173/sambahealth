@@ -1,11 +1,37 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { dirname, join } from "node:path";
+import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
+const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
-const STORE_PATH = join(dirname(fileURLToPath(import.meta.url)), "store.json");
+const STORE_PATH = join(__dirname, "store.json");
+const WEB_ROOT = process.env.SAMBA_WEB_ROOT
+  ? process.env.SAMBA_WEB_ROOT
+  : join(__dirname, "..", "apps", "patient", "build", "web");
+
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".mjs": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".svg": "image/svg+xml",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon",
+  ".wasm": "application/wasm",
+  ".ttf": "font/ttf",
+  ".otf": "font/otf",
+  ".woff": "font/woff",
+  ".woff2": "font/woff2",
+  ".map": "application/json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
+};
 
 const seed = {
   patient: {
@@ -329,6 +355,37 @@ function send(res, status, body) {
   res.end(data);
 }
 
+function safeWebPath(urlPath) {
+  const cleaned = decodeURIComponent(urlPath.split("?")[0] || "/");
+  const relative = cleaned === "/" ? "index.html" : cleaned.replace(/^\/+/, "");
+  const full = normalize(join(WEB_ROOT, relative));
+  if (!full.startsWith(normalize(WEB_ROOT))) return null;
+  return full;
+}
+
+function serveWeb(req, res, urlPath) {
+  if (!existsSync(WEB_ROOT)) return false;
+  let filePath = safeWebPath(urlPath);
+  if (!filePath) return false;
+
+  if (!existsSync(filePath) || (existsSync(filePath) && statSync(filePath).isDirectory())) {
+    // SPA fallback for Flutter routes
+    filePath = join(WEB_ROOT, "index.html");
+  }
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) return false;
+
+  const type = MIME[extname(filePath).toLowerCase()] || "application/octet-stream";
+  res.writeHead(200, {
+    "Content-Type": type,
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": filePath.endsWith("index.html")
+      ? "no-cache"
+      : "public, max-age=3600",
+  });
+  createReadStream(filePath).pipe(res);
+  return true;
+}
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
@@ -612,6 +669,10 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "GET" && serveWeb(req, res, path)) {
+      return;
+    }
+
     send(res, 404, { error: "Not found." });
   } catch {
     send(res, 400, { error: "Bad request." });
@@ -619,5 +680,11 @@ const server = createServer(async (req, res) => {
 });
 
 server.listen(PORT, "0.0.0.0", () => {
+  const webReady = existsSync(WEB_ROOT);
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
+  process.stdout.write(
+    webReady
+      ? `Patient web app served from ${WEB_ROOT}\n`
+      : `Patient web build missing. Run: cd apps/patient && flutter build web\n`,
+  );
 });

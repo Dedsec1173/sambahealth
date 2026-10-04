@@ -1,11 +1,11 @@
 {
-    "name": "samba_health",
-    "short_name": "samba_health",
+    "name": "Samba Health",
+    "short_name": "Samba",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4F8FB",
+    "theme_color": "#1565C0",
+    "description": "Patient wallet for visits, consent, labs and AI explanations. Shared with the mobile app.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

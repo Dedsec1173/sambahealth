@@ -1,0 +1,14 @@
+{
+  "name": "samba-health",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Samba Health patient wallet, provider portal and shared API",
+  "scripts": {
+    "api": "node backend/server.mjs",
+    "provider": "npm --prefix apps/provider-web run dev",
+    "patient:web": "cd apps/patient && flutter run -d chrome --web-port 5174 --no-web-resources-cdn",
+    "patient:web:build": "cd apps/patient && flutter build web --release --no-web-resources-cdn",
+    "patient:apk": "cd apps/patient && flutter build apk --release",
+    "start:web": "npm run patient:web:build && node backend/server.mjs"
+  }
+}

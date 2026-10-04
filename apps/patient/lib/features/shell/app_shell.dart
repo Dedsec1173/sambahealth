@@ -33,56 +33,61 @@ class AppShell extends StatelessWidget {
                 ),
               ],
             ),
-            child: NavigationBar(
-              selectedIndex: navigationShell.currentIndex,
-              onDestinationSelected: (index) {
-                navigationShell.goBranch(
-                  index,
-                  initialLocation: index == navigationShell.currentIndex,
-                );
-              },
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.account_balance_wallet_outlined),
-                  selectedIcon: Icon(
-                    Icons.account_balance_wallet_rounded,
-                    color: AppColors.forest,
+            child: SafeArea(
+              top: false,
+              child: NavigationBar(
+                height: 72,
+                labelBehavior: NavigationDestinationLabelBehavior.onlyShowSelected,
+                selectedIndex: navigationShell.currentIndex,
+                onDestinationSelected: (index) {
+                  navigationShell.goBranch(
+                    index,
+                    initialLocation: index == navigationShell.currentIndex,
+                  );
+                },
+                destinations: const [
+                  NavigationDestination(
+                    icon: Icon(Icons.account_balance_wallet_outlined),
+                    selectedIcon: Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: AppColors.forest,
+                    ),
+                    label: 'Wallet',
                   ),
-                  label: 'Wallet',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.folder_open_rounded),
-                  selectedIcon: Icon(
-                    Icons.folder_rounded,
-                    color: AppColors.forest,
+                  NavigationDestination(
+                    icon: Icon(Icons.folder_open_rounded),
+                    selectedIcon: Icon(
+                      Icons.folder_rounded,
+                      color: AppColors.forest,
+                    ),
+                    label: 'Records',
                   ),
-                  label: 'Records',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.auto_awesome_outlined),
-                  selectedIcon: Icon(
-                    Icons.auto_awesome_rounded,
-                    color: AppColors.forest,
+                  NavigationDestination(
+                    icon: Icon(Icons.auto_awesome_outlined),
+                    selectedIcon: Icon(
+                      Icons.auto_awesome_rounded,
+                      color: AppColors.forest,
+                    ),
+                    label: 'Companion',
                   ),
-                  label: 'Companion',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.verified_user_outlined),
-                  selectedIcon: Icon(
-                    Icons.verified_user_rounded,
-                    color: AppColors.forest,
+                  NavigationDestination(
+                    icon: Icon(Icons.verified_user_outlined),
+                    selectedIcon: Icon(
+                      Icons.verified_user_rounded,
+                      color: AppColors.forest,
+                    ),
+                    label: 'Access',
                   ),
-                  label: 'Access',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline_rounded),
-                  selectedIcon: Icon(
-                    Icons.person_rounded,
-                    color: AppColors.forest,
+                  NavigationDestination(
+                    icon: Icon(Icons.person_outline_rounded),
+                    selectedIcon: Icon(
+                      Icons.person_rounded,
+                      color: AppColors.forest,
+                    ),
+                    label: 'Profile',
                   ),
-                  label: 'Profile',
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

@@ -9,9 +9,17 @@ String defaultApiBaseUrl() {
   const fromEnv = String.fromEnvironment('SAMBA_API', defaultValue: '');
   if (fromEnv.isNotEmpty) return fromEnv;
   if (kIsWeb) {
-    final host = Uri.base.host;
-    if (host.isNotEmpty) {
-      return 'http://$host:8080';
+    // Prefer same origin when the API also serves the web build.
+    final base = Uri.base;
+    if (base.host.isNotEmpty) {
+      if (base.hasPort && base.port != 80 && base.port != 443) {
+        // Dev: flutter on :xxxx, API usually on :8080
+        if (base.port == 8080) {
+          return '${base.scheme}://${base.host}:${base.port}';
+        }
+        return '${base.scheme}://${base.host}:8080';
+      }
+      return '${base.scheme}://${base.host}';
     }
   }
   if (defaultTargetPlatform == TargetPlatform.android) {
@@ -20,10 +28,20 @@ String defaultApiBaseUrl() {
   return 'http://localhost:8080';
 }
 
-class SambaApi {
-  SambaApi({String? baseUrl}) : baseUrl = baseUrl ?? defaultApiBaseUrl();
+String resolveApiBaseUrl(String? saved) {
+  final value = saved?.trim() ?? '';
+  if (value.isEmpty) return defaultApiBaseUrl();
+  return value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+}
 
-  final String baseUrl;
+class SambaApi {
+  SambaApi({String? baseUrl}) : baseUrl = resolveApiBaseUrl(baseUrl);
+
+  String baseUrl;
+
+  void updateBaseUrl(String? next) {
+    baseUrl = resolveApiBaseUrl(next);
+  }
 
   Future<Map<String, dynamic>> _get(String path) async {
     final response = await http

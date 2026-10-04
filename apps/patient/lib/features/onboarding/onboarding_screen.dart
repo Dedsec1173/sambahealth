@@ -144,7 +144,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     width: active ? 26 : 8,
                     decoration: BoxDecoration(
                       gradient: active ? AppColors.accentGlow : null,
-                      color: active ? null : AppColors.line,
+                      color: active ? AppColors.forest : AppColors.line,
                       borderRadius: BorderRadius.circular(8),
                     ),
                   );

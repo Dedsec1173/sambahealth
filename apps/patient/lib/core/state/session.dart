@@ -159,6 +159,7 @@ class WalletSnapshot {
     required this.logs,
     required this.queue,
     required this.appointment,
+    required this.apiBaseUrl,
     this.apiReachable = false,
   });
 
@@ -167,6 +168,7 @@ class WalletSnapshot {
   final List<AccessLog> logs;
   final List<SyncItem> queue;
   final AppointmentSlot appointment;
+  final String apiBaseUrl;
   final bool apiReachable;
 
   WalletSnapshot copyWith({
@@ -175,6 +177,7 @@ class WalletSnapshot {
     List<AccessLog>? logs,
     List<SyncItem>? queue,
     AppointmentSlot? appointment,
+    String? apiBaseUrl,
     bool? apiReachable,
   }) {
     return WalletSnapshot(
@@ -183,6 +186,7 @@ class WalletSnapshot {
       logs: logs ?? this.logs,
       queue: queue ?? this.queue,
       appointment: appointment ?? this.appointment,
+      apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
       apiReachable: apiReachable ?? this.apiReachable,
     );
   }
@@ -192,13 +196,26 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   WalletController({required LocalStore store, SambaApi? api})
       : _store = store,
         _api = api ?? SambaApi(baseUrl: store.get(LocalStore.apiKey)),
-        super(_readCached(store));
+        super(_readCached(store)) {
+    state = state.copyWith(apiBaseUrl: _api.baseUrl);
+  }
 
   final LocalStore _store;
   final SambaApi _api;
   static const _uuid = Uuid();
 
+  String get apiBaseUrl => _api.baseUrl;
+
+  Future<void> setApiBaseUrl(String value) async {
+    final next = resolveApiBaseUrl(value);
+    _api.updateBaseUrl(next);
+    await _store.set(LocalStore.apiKey, next);
+    state = state.copyWith(apiBaseUrl: next);
+    await refreshFromApi();
+  }
+
   static WalletSnapshot _readCached(LocalStore store) {
+    final apiBaseUrl = resolveApiBaseUrl(store.get(LocalStore.apiKey));
     final raw = store.get(LocalStore.walletKey);
     if (raw == null) {
       return WalletSnapshot(
@@ -207,6 +224,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         logs: List<AccessLog>.from(DemoData.logs),
         queue: const [],
         appointment: DemoData.appointment,
+        apiBaseUrl: apiBaseUrl,
       );
     }
     try {
@@ -231,6 +249,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         appointment: json['appointment'] is Map<String, dynamic>
             ? appointmentFromJson(json['appointment'] as Map<String, dynamic>)
             : DemoData.appointment,
+        apiBaseUrl: apiBaseUrl,
         apiReachable: json['apiReachable'] as bool? ?? false,
       );
     } catch (_) {
@@ -240,6 +259,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         logs: List<AccessLog>.from(DemoData.logs),
         queue: const [],
         appointment: DemoData.appointment,
+        apiBaseUrl: apiBaseUrl,
       );
     }
   }
