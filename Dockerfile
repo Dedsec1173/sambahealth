@@ -7,7 +7,7 @@ COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
 RUN flutter config --no-analytics \
   && flutter pub get \
-  && flutter build web --release --no-web-resources-cdn \
+  && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
   && test -f build/web/main.dart.js \
