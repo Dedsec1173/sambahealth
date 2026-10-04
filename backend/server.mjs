@@ -158,7 +158,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -185,10 +185,11 @@ function loadStore() {
         wallets: raw.wallets,
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
+        messages: Array.isArray(raw.messages) ? raw.messages : [],
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -210,6 +211,7 @@ function loadStore() {
 
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
+  if (!Array.isArray(store.messages)) store.messages = [];
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -217,6 +219,7 @@ function persist() {
         wallets: store.wallets,
         clinicians: store.clinicians,
         careLinks: store.careLinks,
+        messages: store.messages,
       },
       null,
       2,
@@ -270,6 +273,130 @@ function listPublicClinicians(query = "", role = "doctor") {
 
 function findClinicianById(id) {
   return Object.values(store.clinicians || {}).find((item) => item.id === id) || null;
+}
+
+function clinicianDisplayName(clinician) {
+  const rawName = String(clinician?.fullName || "").trim();
+  const title = String(clinician?.title || "").trim();
+  if (title && !rawName.toLowerCase().startsWith(title.toLowerCase())) {
+    return `${title} ${rawName}`.trim();
+  }
+  return rawName || title || "Doctor";
+}
+
+function ensureMessages() {
+  if (!Array.isArray(store.messages)) store.messages = [];
+}
+
+function threadIdFor(patientPhone, clinicianId) {
+  return `th-${patientPhone}-${clinicianId}`;
+}
+
+function messagesForThread(threadId) {
+  ensureMessages();
+  return store.messages
+    .filter((item) => item.threadId === threadId)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+function buildThreadSummary(patientPhone, clinicianId, viewer) {
+  const clinician = findClinicianById(clinicianId);
+  if (!clinician) return null;
+  const wallet = walletByPhone(patientPhone);
+  const threadId = threadIdFor(patientPhone, clinicianId);
+  const items = messagesForThread(threadId);
+  const last = items[items.length - 1] || null;
+  const unread = items.filter((item) => {
+    if (item.readAt) return false;
+    if (viewer === "patient") return item.sender === "clinician";
+    return item.sender === "patient";
+  }).length;
+  return {
+    id: threadId,
+    clinicianId,
+    patientPhone,
+    patientName: wallet?.patient?.fullName || `Patient ${patientPhone}`,
+    patientSambaId: wallet?.patient?.sambaId || "",
+    clinicianName: clinicianDisplayName(clinician),
+    clinicianSpecialty: clinician.specialty || "",
+    clinicianFacility: clinician.facility || "",
+    lastMessage: last
+      ? {
+          id: last.id,
+          sender: last.sender,
+          body: last.body,
+          createdAt: last.createdAt,
+        }
+      : null,
+    updatedAt: last?.createdAt || null,
+    unreadCount: unread,
+    messageCount: items.length,
+  };
+}
+
+function canPatientMessageClinician(patientPhone, clinicianId) {
+  const clinician = findClinicianById(clinicianId);
+  if (!clinician || clinician.role !== "doctor") return false;
+  if (activeCareLink(clinicianId, patientPhone)) return true;
+  const wallet = walletByPhone(patientPhone);
+  if (wallet?.appointment?.clinicianId === clinicianId) return true;
+  ensureMessages();
+  return store.messages.some(
+    (item) => item.patientPhone === patientPhone && item.clinicianId === clinicianId,
+  );
+}
+
+function listThreadsForPatient(patientPhone) {
+  ensureMessages();
+  const ids = new Set(
+    store.messages
+      .filter((item) => item.patientPhone === patientPhone)
+      .map((item) => item.clinicianId),
+  );
+  const wallet = walletByPhone(patientPhone);
+  if (wallet?.appointment?.clinicianId) ids.add(wallet.appointment.clinicianId);
+  for (const link of store.careLinks || []) {
+    if (link.patientPhone === patientPhone && link.status === "active") {
+      ids.add(link.clinicianId);
+    }
+  }
+  return [...ids]
+    .map((clinicianId) => buildThreadSummary(patientPhone, clinicianId, "patient"))
+    .filter(Boolean)
+    .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+}
+
+function listThreadsForClinician(clinicianId) {
+  ensureMessages();
+  const phones = new Set(
+    store.messages
+      .filter((item) => item.clinicianId === clinicianId)
+      .map((item) => item.patientPhone),
+  );
+  for (const link of linksForClinician(clinicianId)) {
+    if (link.status === "active") phones.add(link.patientPhone);
+  }
+  return [...phones]
+    .map((phone) => buildThreadSummary(phone, clinicianId, "clinician"))
+    .filter(Boolean)
+    .sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+}
+
+function markThreadRead(threadId, viewer) {
+  ensureMessages();
+  let changed = false;
+  for (const item of store.messages) {
+    if (item.threadId !== threadId || item.readAt) continue;
+    if (viewer === "patient" && item.sender === "clinician") {
+      item.readAt = new Date().toISOString();
+      changed = true;
+    }
+    if (viewer === "clinician" && item.sender === "patient") {
+      item.readAt = new Date().toISOString();
+      changed = true;
+    }
+  }
+  if (changed) persist();
 }
 
 function ensureSeedClinicians() {
@@ -760,6 +887,160 @@ const server = createServer(async (req, res) => {
       addLog(wallet, wallet.patient.fullName, `Booked visit with ${displayName}`);
       persist();
       send(res, 201, { appointment, wallet: walletPayload(wallet) });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/messages/threads") {
+      const patient = walletByToken(bearerToken(req));
+      const clinician = clinicianByToken(bearerToken(req));
+      if (patient?.auth?.phone) {
+        send(res, 200, { threads: listThreadsForPatient(patient.auth.phone) });
+        return;
+      }
+      if (clinician) {
+        send(res, 200, { threads: listThreadsForClinician(clinician.id) });
+        return;
+      }
+      send(res, 401, { error: "Sign in required." });
+      return;
+    }
+
+    if (method === "GET" && path.startsWith("/v1/messages/threads/")) {
+      const threadId = decodeURIComponent(path.slice("/v1/messages/threads/".length));
+      const patient = walletByToken(bearerToken(req));
+      const clinician = clinicianByToken(bearerToken(req));
+      const parts = threadId.split("-");
+      // thread id format: th-{phone}-{clinicianId} where clinicianId may contain dashes
+      if (!threadId.startsWith("th-")) {
+        send(res, 400, { error: "Invalid thread." });
+        return;
+      }
+      const rest = threadId.slice(3);
+      const clinicianMatch = Object.values(store.clinicians || {}).find((item) =>
+        rest.endsWith(`-${item.id}`),
+      );
+      if (!clinicianMatch) {
+        send(res, 404, { error: "Thread not found." });
+        return;
+      }
+      const patientPhone = rest.slice(0, rest.length - clinicianMatch.id.length - 1);
+      const viewer = patient?.auth?.phone === patientPhone
+        ? "patient"
+        : clinician?.id === clinicianMatch.id
+          ? "clinician"
+          : null;
+      if (!viewer) {
+        send(res, 403, { error: "You cannot open this conversation." });
+        return;
+      }
+      markThreadRead(threadId, viewer);
+      const thread = buildThreadSummary(patientPhone, clinicianMatch.id, viewer);
+      send(res, 200, {
+        thread,
+        messages: messagesForThread(threadId).map((item) => ({
+          id: item.id,
+          threadId: item.threadId,
+          sender: item.sender,
+          body: item.body,
+          createdAt: item.createdAt,
+          readAt: item.readAt || null,
+        })),
+      });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/messages") {
+      const body = await readBody(req);
+      const text = String(body.body || "").trim();
+      if (text.length < 1) {
+        send(res, 400, { error: "Write a message before sending." });
+        return;
+      }
+      if (text.length > 2000) {
+        send(res, 400, { error: "Keep messages under 2000 characters." });
+        return;
+      }
+
+      const patient = walletByToken(bearerToken(req));
+      const clinicianActor = clinicianByToken(bearerToken(req));
+
+      let patientPhone = "";
+      let clinicianId = "";
+      let sender = "";
+
+      if (patient?.auth?.phone) {
+        sender = "patient";
+        patientPhone = patient.auth.phone;
+        clinicianId = String(body.clinicianId || "").trim();
+        if (!clinicianId && body.threadId) {
+          const threadId = String(body.threadId);
+          const match = Object.values(store.clinicians || {}).find((item) =>
+            threadId.endsWith(`-${item.id}`),
+          );
+          if (match) clinicianId = match.id;
+        }
+        if (!clinicianId) {
+          send(res, 400, { error: "Choose a doctor for this message." });
+          return;
+        }
+        if (!canPatientMessageClinician(patientPhone, clinicianId) && !findClinicianById(clinicianId)) {
+          send(res, 404, { error: "Doctor not found." });
+          return;
+        }
+        const doctor = findClinicianById(clinicianId);
+        if (!doctor || doctor.role !== "doctor") {
+          send(res, 404, { error: "Doctor not found." });
+          return;
+        }
+      } else if (clinicianActor) {
+        sender = "clinician";
+        clinicianId = clinicianActor.id;
+        patientPhone = normalizePhone(body.patientPhone);
+        if (!patientPhone && body.threadId) {
+          const threadId = String(body.threadId);
+          const suffix = `-${clinicianId}`;
+          if (threadId.startsWith("th-") && threadId.endsWith(suffix)) {
+            patientPhone = threadId.slice(3, threadId.length - suffix.length);
+          }
+        }
+        if (!patientPhone) {
+          send(res, 400, { error: "Choose a patient for this message." });
+          return;
+        }
+        const allowed =
+          activeCareLink(clinicianId, patientPhone) ||
+          messagesForThread(threadIdFor(patientPhone, clinicianId)).length > 0 ||
+          walletByPhone(patientPhone)?.appointment?.clinicianId === clinicianId;
+        if (!allowed) {
+          send(res, 403, {
+            error: "Link this patient with a consent code, or wait for them to message you first.",
+          });
+          return;
+        }
+      } else {
+        send(res, 401, { error: "Sign in required." });
+        return;
+      }
+
+      ensureMessages();
+      const threadId = threadIdFor(patientPhone, clinicianId);
+      const message = {
+        id: randomUUID(),
+        threadId,
+        clinicianId,
+        patientPhone,
+        sender,
+        body: text,
+        createdAt: new Date().toISOString(),
+        readAt: null,
+      };
+      store.messages.push(message);
+      persist();
+      const viewer = sender === "patient" ? "patient" : "clinician";
+      send(res, 201, {
+        message,
+        thread: buildThreadSummary(patientPhone, clinicianId, viewer),
+      });
       return;
     }
 

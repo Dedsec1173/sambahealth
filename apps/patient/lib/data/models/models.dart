@@ -275,3 +275,45 @@ class ClinicianProfile {
     return '$prefix $named'.trim();
   }
 }
+
+class ThreadMessage {
+  const ThreadMessage({
+    required this.id,
+    required this.sender,
+    required this.body,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String sender;
+  final String body;
+  final DateTime createdAt;
+
+  bool get fromPatient => sender == 'patient';
+}
+
+class MessageThread {
+  const MessageThread({
+    required this.id,
+    required this.clinicianId,
+    required this.patientPhone,
+    required this.patientName,
+    required this.clinicianName,
+    required this.clinicianSpecialty,
+    required this.clinicianFacility,
+    required this.unreadCount,
+    this.lastMessage,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String clinicianId;
+  final String patientPhone;
+  final String patientName;
+  final String clinicianName;
+  final String clinicianSpecialty;
+  final String clinicianFacility;
+  final int unreadCount;
+  final ThreadMessage? lastMessage;
+  final DateTime? updatedAt;
+}

@@ -72,12 +72,12 @@ class AppShell extends StatelessWidget {
                       label: 'Records',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.auto_awesome_outlined),
+                      icon: Icon(Icons.chat_bubble_outline_rounded),
                       selectedIcon: Icon(
-                        Icons.auto_awesome_rounded,
+                        Icons.chat_bubble_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Companion',
+                      label: 'Inbox',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.verified_user_outlined),

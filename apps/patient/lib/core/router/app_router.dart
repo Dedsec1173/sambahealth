@@ -7,6 +7,8 @@ import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
 import '../../features/companion/companion_screen.dart';
 import '../../features/consent/consent_screen.dart';
+import '../../features/messages/messages_screen.dart';
+import '../../features/messages/new_message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/records/record_detail_screen.dart';
@@ -17,7 +19,6 @@ import '../../features/wallet/wallet_screen.dart';
 import '../state/session.dart';
 
 final _rootKey = GlobalKey<NavigatorState>();
-final _shellKey = GlobalKey<NavigatorState>();
 
 final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
@@ -62,6 +63,24 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/register',
         builder: (context, state) => const RegisterScreen(),
       ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/companion',
+        builder: (context, state) => const CompanionScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/messages/new',
+        builder: (context, state) => const NewMessageScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/messages/:threadId',
+        builder: (context, state) {
+          final id = Uri.decodeComponent(state.pathParameters['threadId']!);
+          return MessageThreadScreen(threadId: id);
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
           return AppShell(navigationShell: navigationShell);
@@ -101,11 +120,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ],
           ),
           StatefulShellBranch(
-            navigatorKey: _shellKey,
             routes: [
               GoRoute(
-                path: '/companion',
-                builder: (context, state) => const CompanionScreen(),
+                path: '/messages',
+                builder: (context, state) => const MessagesScreen(),
               ),
             ],
           ),

@@ -257,6 +257,40 @@ class SambaApi {
     });
     return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
   }
+
+  Future<List<MessageThread>> listMessageThreads() async {
+    final json = await _get('/v1/messages/threads');
+    return [
+      for (final item in json['threads'] as List<dynamic>? ?? const [])
+        messageThreadFromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<MessageThreadDetail> fetchMessageThread(String threadId) async {
+    final json = await _get('/v1/messages/threads/${Uri.encodeComponent(threadId)}');
+    return MessageThreadDetail(
+      thread: messageThreadFromJson(json['thread'] as Map<String, dynamic>),
+      messages: [
+        for (final item in json['messages'] as List<dynamic>? ?? const [])
+          threadMessageFromJson(item as Map<String, dynamic>),
+      ],
+    );
+  }
+
+  Future<ThreadMessage> sendMessage({
+    required String body,
+    String? clinicianId,
+    String? threadId,
+    String? patientPhone,
+  }) async {
+    final json = await _post('/v1/messages', {
+      'body': body,
+      if (clinicianId != null && clinicianId.isNotEmpty) 'clinicianId': clinicianId,
+      if (threadId != null && threadId.isNotEmpty) 'threadId': threadId,
+      if (patientPhone != null && patientPhone.isNotEmpty) 'patientPhone': patientPhone,
+    });
+    return threadMessageFromJson(json['message'] as Map<String, dynamic>);
+  }
 }
 
 class WalletPayload {
@@ -362,6 +396,38 @@ ClinicianProfile clinicianFromJson(Map<String, dynamic> json) {
         : const <String>[],
     bio: json['bio'] as String? ?? '',
   );
+}
+
+MessageThread messageThreadFromJson(Map<String, dynamic> json) {
+  final last = json['lastMessage'];
+  return MessageThread(
+    id: json['id'] as String? ?? '',
+    clinicianId: json['clinicianId'] as String? ?? '',
+    patientPhone: json['patientPhone'] as String? ?? '',
+    patientName: json['patientName'] as String? ?? '',
+    clinicianName: json['clinicianName'] as String? ?? '',
+    clinicianSpecialty: json['clinicianSpecialty'] as String? ?? '',
+    clinicianFacility: json['clinicianFacility'] as String? ?? '',
+    unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+    lastMessage: last is Map<String, dynamic> ? threadMessageFromJson(last) : null,
+    updatedAt: json['updatedAt'] != null ? _date(json['updatedAt']) : null,
+  );
+}
+
+ThreadMessage threadMessageFromJson(Map<String, dynamic> json) {
+  return ThreadMessage(
+    id: json['id'] as String? ?? '',
+    sender: json['sender'] as String? ?? '',
+    body: json['body'] as String? ?? '',
+    createdAt: _date(json['createdAt']),
+  );
+}
+
+class MessageThreadDetail {
+  const MessageThreadDetail({required this.thread, required this.messages});
+
+  final MessageThread thread;
+  final List<ThreadMessage> messages;
 }
 
 RecordKind _kind(String value) {

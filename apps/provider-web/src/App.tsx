@@ -7,6 +7,7 @@ import { DoctorHome } from "./pages/DoctorHome";
 import { PharmacyHome } from "./pages/PharmacyHome";
 import { LabHome } from "./pages/LabHome";
 import { AdminHome } from "./pages/AdminHome";
+import { MessagesPage } from "./pages/MessagesPage";
 
 export function App() {
   const { user } = useAuth();
@@ -26,7 +27,11 @@ export function App() {
         element={
           user ? (
             <Shell>
-              <HomeByRole />
+              <Routes>
+                <Route path="/" element={<HomeByRole />} />
+                <Route path="/messages" element={<MessagesPage />} />
+                <Route path="*" element={<Navigate to="/" replace />} />
+              </Routes>
             </Shell>
           ) : (
             <Navigate to="/login" replace />

@@ -120,4 +120,39 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ summary, actor, facility, phone }),
     }),
+  messageThreads: () => request("/v1/messages/threads"),
+  messageThread: (threadId: string) =>
+    request(`/v1/messages/threads/${encodeURIComponent(threadId)}`),
+  sendMessage: (payload: {
+    body: string;
+    threadId?: string;
+    patientPhone?: string;
+    clinicianId?: string;
+  }) =>
+    request("/v1/messages", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+};
+
+export type ThreadMessage = {
+  id: string;
+  sender: string;
+  body: string;
+  createdAt: string;
+  readAt?: string | null;
+};
+
+export type MessageThread = {
+  id: string;
+  clinicianId: string;
+  patientPhone: string;
+  patientName: string;
+  patientSambaId?: string;
+  clinicianName: string;
+  clinicianSpecialty: string;
+  clinicianFacility: string;
+  unreadCount: number;
+  lastMessage?: ThreadMessage | null;
+  updatedAt?: string | null;
 };

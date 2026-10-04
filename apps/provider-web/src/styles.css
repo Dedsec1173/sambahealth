@@ -937,3 +937,116 @@ label {
     font-size: 32px;
   }
 }
+
+.messageLayout {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(0, 1.4fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.messageList,
+.messagePane {
+  min-height: 520px;
+}
+
+.threadStack {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.threadItem {
+  text-align: left;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 16px;
+  padding: 12px 14px;
+  cursor: pointer;
+}
+
+.threadItem.isActive {
+  border-color: rgba(21, 101, 192, 0.35);
+  background: rgba(21, 101, 192, 0.06);
+}
+
+.threadTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.unreadPill {
+  min-width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  background: var(--forest);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 0 6px;
+}
+
+.messagePaneHead {
+  margin-bottom: 14px;
+}
+
+.messageBubbles {
+  display: grid;
+  gap: 10px;
+  max-height: 360px;
+  overflow: auto;
+  padding-right: 4px;
+}
+
+.bubble {
+  justify-self: start;
+  max-width: 85%;
+  background: #f3f7f5;
+  border-radius: 16px;
+  padding: 10px 12px;
+}
+
+.bubble.mine {
+  justify-self: end;
+  background: var(--forest);
+  color: #fff;
+}
+
+.bubble p {
+  margin: 0;
+  line-height: 1.45;
+  font-weight: 600;
+}
+
+.bubble small {
+  display: block;
+  margin-top: 6px;
+  opacity: 0.7;
+  font-weight: 700;
+}
+
+.composer {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 900px) {
+  .messageLayout {
+    grid-template-columns: 1fr;
+  }
+
+  .messageList,
+  .messagePane {
+    min-height: 0;
+  }
+
+  .messageBubbles {
+    max-height: 280px;
+  }
+}

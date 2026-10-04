@@ -625,6 +625,26 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return appointment;
   }
 
+  Future<List<MessageThread>> listMessageThreads() {
+    return _api.listMessageThreads();
+  }
+
+  Future<MessageThreadDetail> fetchMessageThread(String threadId) {
+    return _api.fetchMessageThread(threadId);
+  }
+
+  Future<ThreadMessage> sendMessage({
+    required String body,
+    String? clinicianId,
+    String? threadId,
+  }) {
+    return _api.sendMessage(
+      body: body,
+      clinicianId: clinicianId,
+      threadId: threadId,
+    );
+  }
+
   Future<void> refreshFromApi() async {
     try {
       final payload = await _api.fetchWallet();
