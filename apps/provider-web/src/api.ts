@@ -50,6 +50,7 @@ export type ClinicianProfile = {
   yearsExperience: number;
   languages: string[];
   bio: string;
+  photoUrl?: string;
 };
 
 export type CarePatient = {
@@ -77,6 +78,11 @@ export const api = {
       body: JSON.stringify({ username, pin }),
     }),
   me: () => request("/v1/provider/me"),
+  updateProfile: (payload: Record<string, unknown>) =>
+    request("/v1/provider/profile", {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
   myPatients: () => request("/v1/care/patients"),
   linkPatient: (payload: {
     patientPhone: string;

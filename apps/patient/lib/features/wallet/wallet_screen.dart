@@ -44,6 +44,8 @@ class WalletScreen extends ConsumerWidget {
                     sambaId: patient.sambaId,
                     offline: offline,
                     live: wallet.apiReachable,
+                    photoUrl: patient.photoUrl,
+                    apiBaseUrl: wallet.apiBaseUrl,
                     onToggle: () =>
                         ref.read(sessionProvider.notifier).toggleOffline(),
                   ),
@@ -141,6 +143,8 @@ class _Header extends StatelessWidget {
     required this.offline,
     required this.live,
     required this.onToggle,
+    this.photoUrl = '',
+    this.apiBaseUrl = '',
   });
 
   final String firstName;
@@ -148,6 +152,8 @@ class _Header extends StatelessWidget {
   final bool offline;
   final bool live;
   final VoidCallback onToggle;
+  final String photoUrl;
+  final String apiBaseUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -158,7 +164,11 @@ class _Header extends StatelessWidget {
         children: [
           Row(
             children: [
-              const PatientAvatar(size: 56),
+              PatientAvatar(
+                size: 56,
+                photoUrl: photoUrl,
+                apiBaseUrl: apiBaseUrl,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(

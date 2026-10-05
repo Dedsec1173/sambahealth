@@ -157,6 +157,39 @@ class SessionNotifier extends StateNotifier<SessionState> {
     await _persist();
   }
 
+  Future<void> updateProfile({
+    required String fullName,
+    required DateTime birthDate,
+    required String city,
+    required String bloodType,
+    required String sex,
+    required List<String> allergies,
+    required List<String> conditions,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    String? photoBase64,
+    bool clearPhoto = false,
+  }) async {
+    final patient = await _wallet.updateProfileOnApi(
+      fullName: fullName,
+      birthDate: birthDate,
+      city: city,
+      bloodType: bloodType,
+      sex: sex,
+      allergies: allergies,
+      conditions: conditions,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+      photoBase64: photoBase64,
+      clearPhoto: clearPhoto,
+    );
+    state = state.copyWith(
+      fullName: patient.fullName,
+      offline: false,
+    );
+    await _persist();
+  }
+
   void signOut() {
     _wallet.clearAuthToken();
     state = state.copyWith(signedIn: false, token: '');
@@ -346,6 +379,45 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     setAuthToken(result.token);
     _applyAuthWallet(result);
     return result;
+  }
+
+  Future<PatientProfile> updateProfileOnApi({
+    required String fullName,
+    required DateTime birthDate,
+    required String city,
+    required String bloodType,
+    required String sex,
+    required List<String> allergies,
+    required List<String> conditions,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    String? photoBase64,
+    bool clearPhoto = false,
+  }) async {
+    final payload = await _api.updateProfile(
+      fullName: fullName,
+      birthDate: birthDate,
+      city: city,
+      bloodType: bloodType,
+      sex: sex,
+      allergies: allergies,
+      conditions: conditions,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+      photoBase64: photoBase64,
+      clearPhoto: clearPhoto,
+    );
+    _commit(
+      state.copyWith(
+        patient: payload.patient,
+        records: payload.records,
+        grants: payload.grants,
+        logs: payload.logs,
+        appointment: payload.appointment,
+        apiReachable: true,
+      ),
+    );
+    return payload.patient!;
   }
 
   void _applyAuthWallet(AuthResult result) {

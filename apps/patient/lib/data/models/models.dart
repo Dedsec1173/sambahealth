@@ -15,6 +15,7 @@ class PatientProfile {
     this.sex = 'unspecified',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
+    this.photoUrl = '',
   });
 
   final String sambaId;
@@ -28,6 +29,7 @@ class PatientProfile {
   final String sex;
   final String emergencyContactName;
   final String emergencyContactPhone;
+  final String photoUrl;
 
   Map<String, dynamic> toJson() => {
         'sambaId': sambaId,
@@ -41,6 +43,7 @@ class PatientProfile {
         'sex': sex,
         'emergencyContactName': emergencyContactName,
         'emergencyContactPhone': emergencyContactPhone,
+        'photoUrl': photoUrl,
       };
 }
 

@@ -46,6 +46,12 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             Inbox
           </Link>
+          <Link
+            className={location.pathname.startsWith("/profile") ? "active" : ""}
+            to="/profile"
+          >
+            Profile
+          </Link>
           <button type="button" onClick={logout}>
             Sign out
           </button>
@@ -74,6 +80,18 @@ export function Shell({ children }: { children: ReactNode }) {
             />
           </svg>
           Inbox
+        </Link>
+        <Link
+          className={`dockItem${location.pathname.startsWith("/profile") ? " isActive" : ""}`}
+          to="/profile"
+        >
+          <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              fill="currentColor"
+              d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5Z"
+            />
+          </svg>
+          Profile
         </Link>
         <button type="button" className="dockItem" onClick={logout}>
           <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">

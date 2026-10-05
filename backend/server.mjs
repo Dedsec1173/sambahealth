@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
 const STORE_PATH = process.env.STORE_PATH || join(__dirname, "store.json");
+const AVATAR_DIR = process.env.AVATAR_DIR || join(dirname(STORE_PATH), "avatars");
+const MAX_AVATAR_BYTES = Number(process.env.MAX_AVATAR_BYTES || 900 * 1024);
 const WEB_ROOT = process.env.SAMBA_WEB_ROOT
   ? process.env.SAMBA_WEB_ROOT
   : join(__dirname, "..", "apps", "patient", "build", "web");
@@ -244,7 +246,48 @@ function clinicianPublic(clinician) {
     yearsExperience: Number(clinician.yearsExperience || 0),
     languages: Array.isArray(clinician.languages) ? clinician.languages : [],
     bio: clinician.bio || "",
+    photoUrl: clinician.photoUrl || "",
   };
+}
+
+function ensureAvatarDir() {
+  mkdirSync(AVATAR_DIR, { recursive: true });
+}
+
+function parseDataUrl(raw) {
+  const value = String(raw || "").trim();
+  const match = /^data:(image\/(png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(value);
+  if (!match) return null;
+  const mime = match[1].toLowerCase().replace("image/jpg", "image/jpeg");
+  const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
+  const buffer = Buffer.from(match[3], "base64");
+  if (!buffer.length || buffer.length > MAX_AVATAR_BYTES) return null;
+  return { mime, ext, buffer };
+}
+
+function saveAvatarFile(kind, id, dataUrl) {
+  const parsed = parseDataUrl(dataUrl);
+  if (!parsed) return { ok: false, error: "Choose a PNG, JPG or WEBP photo under 900 KB." };
+  ensureAvatarDir();
+  const safeId = String(id || "user").replace(/[^a-zA-Z0-9_-]/g, "");
+  const filename = `${kind}-${safeId}${parsed.ext}`;
+  writeFileSync(join(AVATAR_DIR, filename), parsed.buffer);
+  return { ok: true, photoUrl: `/v1/media/avatars/${filename}` };
+}
+
+function splitList(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return String(value || "")
+    .split(/[,;\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function pickText(value, fallback = "") {
+  if (value == null) return String(fallback ?? "");
+  return String(value);
 }
 
 function listPublicClinicians(query = "", role = "doctor") {
@@ -682,7 +725,7 @@ function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
   };
 }
 
@@ -804,6 +847,30 @@ const server = createServer(async (req, res) => {
         webRoot: WEB_ROOT,
         webBundle: existsSync(webMain),
       });
+      return;
+    }
+
+    const avatarMatch = path.match(/^\/v1\/media\/avatars\/([^/]+)$/);
+    if (method === "GET" && avatarMatch) {
+      const filename = decodeURIComponent(avatarMatch[1]);
+      if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
+        send(res, 400, { error: "Invalid avatar path." });
+        return;
+      }
+      const full = join(AVATAR_DIR, filename);
+      if (!existsSync(full)) {
+        send(res, 404, { error: "Avatar not found." });
+        return;
+      }
+      const type = MIME[extname(full).toLowerCase()] || "application/octet-stream";
+      const stats = statSync(full);
+      res.writeHead(200, {
+        "Content-Type": type,
+        "Content-Length": stats.size,
+        "Cache-Control": "public, max-age=86400",
+        ...corsHeaders(),
+      });
+      createReadStream(full).pipe(res);
       return;
     }
 
@@ -1202,6 +1269,7 @@ const server = createServer(async (req, res) => {
         yearsExperience: Number.isFinite(yearsExperience) ? yearsExperience : 0,
         languages,
         bio,
+        photoUrl: "",
         createdAt: new Date().toISOString(),
       };
       store.clinicians[username] = clinician;
@@ -1243,6 +1311,82 @@ const server = createServer(async (req, res) => {
       send(res, 200, {
         profile: clinicianPublic(clinician),
         careLinks: linksForClinician(clinician.id).length,
+      });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/profile") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const body = await readBody(req);
+      const fullName = pickText(body.fullName, clinician.fullName).trim();
+      const title = pickText(body.title, clinician.title).trim();
+      const specialty = pickText(body.specialty, clinician.specialty).trim();
+      const facility = pickText(body.facility, clinician.facility).trim();
+      const city = pickText(body.city, clinician.city).trim();
+      const phone = normalizePhone(body.phone != null ? body.phone : clinician.phone);
+      const email = pickText(body.email, clinician.email).trim().toLowerCase();
+      const licenseNumber = pickText(body.licenseNumber, clinician.licenseNumber).trim();
+      const bio = pickText(body.bio, clinician.bio).trim();
+      const yearsExperience = Number(
+        body.yearsExperience != null ? body.yearsExperience : clinician.yearsExperience || 0,
+      );
+      const languages =
+        body.languages != null ? splitList(body.languages) : clinician.languages || [];
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name." });
+        return;
+      }
+      if (specialty.length < 2) {
+        send(res, 400, { error: "Enter your specialty." });
+        return;
+      }
+      if (facility.length < 2) {
+        send(res, 400, { error: "Enter your facility." });
+        return;
+      }
+      if (city.length < 2) {
+        send(res, 400, { error: "Enter your city." });
+        return;
+      }
+      if (phone.length < 8) {
+        send(res, 400, { error: "Enter a valid phone number." });
+        return;
+      }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        send(res, 400, { error: "Enter a valid email address." });
+        return;
+      }
+      let photoUrl = clinician.photoUrl || "";
+      if (body.photoBase64) {
+        const saved = saveAvatarFile("clinician", clinician.username || clinician.id, body.photoBase64);
+        if (!saved.ok) {
+          send(res, 400, { error: saved.error });
+          return;
+        }
+        photoUrl = saved.photoUrl;
+      } else if (body.clearPhoto === true) {
+        photoUrl = "";
+      }
+      clinician.fullName = fullName;
+      clinician.title = title;
+      clinician.specialty = specialty;
+      clinician.facility = facility;
+      clinician.city = city;
+      clinician.phone = phone;
+      clinician.email = email;
+      clinician.licenseNumber = licenseNumber;
+      clinician.bio = bio;
+      clinician.yearsExperience = Number.isFinite(yearsExperience) ? yearsExperience : 0;
+      clinician.languages = languages;
+      clinician.photoUrl = photoUrl;
+      persist();
+      send(res, 200, {
+        ok: true,
+        name: clinician.fullName,
+        role: clinician.role,
+        facility: clinician.facility,
+        profile: clinicianPublic(clinician),
       });
       return;
     }
@@ -1465,6 +1609,7 @@ const server = createServer(async (req, res) => {
           : [],
         emergencyContactName,
         emergencyContactPhone,
+        photoUrl: "",
       };
       wallet.auth = {
         phone,
@@ -1501,6 +1646,75 @@ const server = createServer(async (req, res) => {
         patient: wallet.patient,
         ...walletPayload(wallet),
       });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/patient/profile") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      const body = await readBody(req);
+      const fullName = pickText(body.fullName, wallet.patient.fullName).trim();
+      const city = pickText(body.city, wallet.patient.city).trim();
+      const birthDate = pickText(body.birthDate, wallet.patient.birthDate).trim();
+      const bloodType = pickText(body.bloodType, wallet.patient.bloodType).trim();
+      const sex = pickText(body.sex, wallet.patient.sex || "unspecified").trim() || "unspecified";
+      const emergencyContactName = pickText(
+        body.emergencyContactName,
+        wallet.patient.emergencyContactName,
+      ).trim();
+      const emergencyContactPhone = pickText(
+        body.emergencyContactPhone,
+        wallet.patient.emergencyContactPhone,
+      ).trim();
+      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name." });
+        return;
+      }
+      if (city.length < 2) {
+        send(res, 400, { error: "Enter your city." });
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+        send(res, 400, { error: "Enter a valid date of birth." });
+        return;
+      }
+      if (!allowedBlood.has(bloodType)) {
+        send(res, 400, { error: "Select a valid blood group." });
+        return;
+      }
+      let photoUrl = wallet.patient.photoUrl || "";
+      if (body.photoBase64) {
+        const saved = saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
+        if (!saved.ok) {
+          send(res, 400, { error: saved.error });
+          return;
+        }
+        photoUrl = saved.photoUrl;
+      } else if (body.clearPhoto === true) {
+        photoUrl = "";
+      }
+      wallet.patient = {
+        ...wallet.patient,
+        fullName,
+        city,
+        birthDate,
+        bloodType,
+        sex,
+        allergies: body.allergies != null ? splitList(body.allergies) : wallet.patient.allergies || [],
+        conditions:
+          body.conditions != null ? splitList(body.conditions) : wallet.patient.conditions || [],
+        emergencyContactName,
+        emergencyContactPhone,
+        photoUrl,
+      };
+      addLog(wallet, fullName, "Patient profile updated");
+      persist();
+      send(res, 200, { patient: wallet.patient, ...walletPayload(wallet) });
       return;
     }
 
