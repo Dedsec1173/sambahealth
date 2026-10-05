@@ -406,6 +406,87 @@ class SambaApi {
     ];
   }
 
+
+
+  Future<WalletPayload> updateProfile({
+    required String fullName,
+    required DateTime birthDate,
+    required String city,
+    required String bloodType,
+    required String sex,
+    required List<String> allergies,
+    required List<String> conditions,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    String? photoBase64,
+    bool clearPhoto = false,
+  }) async {
+    final json = await _put('/v1/patient/profile', {
+      'fullName': fullName,
+      'birthDate': _ymd(birthDate),
+      'city': city,
+      'bloodType': bloodType,
+      'sex': sex,
+      'allergies': allergies,
+      'conditions': conditions,
+      'emergencyContactName': emergencyContactName,
+      'emergencyContactPhone': emergencyContactPhone,
+      if (photoBase64 != null) 'photoBase64': photoBase64,
+      if (clearPhoto) 'clearPhoto': true,
+    });
+    return WalletPayload.fromJson(json);
+  }
+
+  Future<List<String>> doctorSlots({
+    required String clinicianId,
+    required DateTime day,
+  }) async {
+    final date =
+        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final json = await _get(
+      '/v1/clinicians/${Uri.encodeComponent(clinicianId)}/slots?date=$date',
+    );
+    return [
+      for (final item in json['slots'] as List<dynamic>? ?? const [])
+        '${(item as Map)['when'] ?? ''}',
+    ].where((item) => item.isNotEmpty).toList();
+  }
+
+  Future<BillingSummary> fetchBillingSummary() async {
+    final json = await _get('/v1/billing/summary');
+    return billingSummaryFromJson(json);
+  }
+
+  Future<BillingPaymentResult> payBill({
+    required String accountId,
+    required double amount,
+    String method = 'card',
+    String last4 = '4242',
+  }) async {
+    final json = await _post('/v1/billing/pay', {
+      'accountId': accountId,
+      'amount': amount,
+      'method': method,
+      'last4': last4,
+    });
+    return BillingPaymentResult(
+      payment: billingPaymentFromJson(json['payment'] as Map<String, dynamic>),
+      account: billingAccountFromJson(json['account'] as Map<String, dynamic>),
+      summary: billingSummaryFromJson(json['summary'] as Map<String, dynamic>),
+    );
+  }
+
+  Future<BillingSummary> updateBillingPreferences({
+    bool? paperless,
+    bool? autopay,
+  }) async {
+    final json = await _put('/v1/billing/preferences', {
+      if (paperless != null) 'paperless': paperless,
+      if (autopay != null) 'autopay': autopay,
+    });
+    return billingSummaryFromJson(json['summary'] as Map<String, dynamic>);
+  }
+
   Future<List<MessageThread>> listMessageThreads() async {
     final json = await _get('/v1/messages/threads');
     return [
@@ -734,6 +815,117 @@ class MessageThreadDetail {
   final MessageThread thread;
   final List<ThreadMessage> messages;
   final AppointmentSlot? negotiation;
+}
+
+
+double _asMoney(dynamic value) {
+  if (value is num) return value.toDouble();
+  return double.tryParse('$value') ?? 0;
+}
+
+BillingCharge billingChargeFromJson(Map<String, dynamic> json) {
+  return BillingCharge(
+    id: json['id'] as String? ?? '',
+    label: json['label'] as String? ?? '',
+    amount: _asMoney(json['amount']),
+  );
+}
+
+BillingAccount billingAccountFromJson(Map<String, dynamic> json) {
+  return BillingAccount(
+    id: json['id'] as String? ?? '',
+    visitLabel: json['visitLabel'] as String? ?? '',
+    facility: json['facility'] as String? ?? '',
+    serviceDate: json['serviceDate'] as String? ?? '',
+    statementDate: json['statementDate'] as String? ?? '',
+    dueDate: json['dueDate'] as String? ?? '',
+    guarantorName: json['guarantorName'] as String? ?? '',
+    status: json['status'] as String? ?? 'open',
+    charges: [
+      for (final item in json['charges'] as List<dynamic>? ?? const [])
+        billingChargeFromJson(item as Map<String, dynamic>),
+    ],
+    chargesTotal: _asMoney(json['chargesTotal']),
+    insurancePaid: _asMoney(json['insurancePaid']),
+    adjustments: _asMoney(json['adjustments']),
+    paid: _asMoney(json['paid']),
+    balance: _asMoney(json['balance']),
+    overdue: json['overdue'] == true,
+  );
+}
+
+BillingStatement billingStatementFromJson(Map<String, dynamic> json) {
+  return BillingStatement(
+    id: json['id'] as String? ?? '',
+    accountId: json['accountId'] as String? ?? '',
+    visitLabel: json['visitLabel'] as String? ?? '',
+    facility: json['facility'] as String? ?? '',
+    statementDate: json['statementDate'] as String? ?? '',
+    dueDate: json['dueDate'] as String? ?? '',
+    balance: _asMoney(json['balance']),
+    status: json['status'] as String? ?? 'open',
+    overdue: json['overdue'] == true,
+  );
+}
+
+BillingPayment billingPaymentFromJson(Map<String, dynamic> json) {
+  return BillingPayment(
+    id: json['id'] as String? ?? '',
+    accountId: json['accountId'] as String? ?? '',
+    visitLabel: json['visitLabel'] as String? ?? '',
+    facility: json['facility'] as String? ?? '',
+    amount: _asMoney(json['amount']),
+    currency: json['currency'] as String? ?? 'XAF',
+    method: json['method'] as String? ?? 'card',
+    last4: json['last4'] as String? ?? '',
+    status: json['status'] as String? ?? 'completed',
+    paidAt: _date(json['paidAt']),
+    confirmation: json['confirmation'] as String? ?? '',
+  );
+}
+
+BillingPreferences billingPreferencesFromJson(Map<String, dynamic> json) {
+  return BillingPreferences(
+    paperless: json['paperless'] != false,
+    autopay: json['autopay'] == true,
+  );
+}
+
+BillingSummary billingSummaryFromJson(Map<String, dynamic> json) {
+  return BillingSummary(
+    currency: json['currency'] as String? ?? 'XAF',
+    totalBalance: _asMoney(json['totalBalance']),
+    overdueBalance: _asMoney(json['overdueBalance']),
+    openAccounts: (json['openAccounts'] as num?)?.toInt() ?? 0,
+    accounts: [
+      for (final item in json['accounts'] as List<dynamic>? ?? const [])
+        billingAccountFromJson(item as Map<String, dynamic>),
+    ],
+    statements: [
+      for (final item in json['statements'] as List<dynamic>? ?? const [])
+        billingStatementFromJson(item as Map<String, dynamic>),
+    ],
+    payments: [
+      for (final item in json['payments'] as List<dynamic>? ?? const [])
+        billingPaymentFromJson(item as Map<String, dynamic>),
+    ],
+    preferences: json['preferences'] is Map<String, dynamic>
+        ? billingPreferencesFromJson(json['preferences'] as Map<String, dynamic>)
+        : const BillingPreferences(paperless: true, autopay: false),
+    policy: json['policy'] as String? ?? '',
+  );
+}
+
+class BillingPaymentResult {
+  const BillingPaymentResult({
+    required this.payment,
+    required this.account,
+    required this.summary,
+  });
+
+  final BillingPayment payment;
+  final BillingAccount account;
+  final BillingSummary summary;
 }
 
 RecordKind _kind(String value) {

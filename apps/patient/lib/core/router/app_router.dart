@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/appointments/book_appointment_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
+import '../../features/billing/billing_hub_screen.dart';
 import '../../features/care/care_menu_screen.dart';
 import '../../features/care/care_team_screen.dart';
 import '../../features/care/find_care_screen.dart';
@@ -88,6 +89,19 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootKey,
         path: '/results',
         builder: (context, state) => const ResultsHubScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/billing',
+        builder: (context, state) => const BillingHubScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/billing/pay',
+        builder: (context, state) {
+          final accountId = state.extra is String ? state.extra as String : null;
+          return PayBillScreen(accountId: accountId);
+        },
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,

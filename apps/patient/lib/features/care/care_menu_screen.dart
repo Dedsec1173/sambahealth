@@ -53,6 +53,14 @@ class CareMenuScreen extends StatelessWidget {
         color: AppColors.gold,
       ),
       _MenuItem(
+        icon: Icons.payments_rounded,
+        title: 'Billing and payments',
+        subtitle: 'Statements, balances and pay a bill',
+        route: '/billing',
+        tint: AppColors.gold.withValues(alpha: 0.2),
+        color: AppColors.gold,
+      ),
+      _MenuItem(
         icon: Icons.verified_user_rounded,
         title: 'Share access',
         subtitle: 'Consent codes for clinic, pharmacy and lab',

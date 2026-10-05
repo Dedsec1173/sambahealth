@@ -101,7 +101,7 @@ class WalletScreen extends ConsumerWidget {
                     onResults: () => context.push('/results'),
                     onCareTeam: () => context.push('/care-team'),
                     onFindCare: () => context.push('/find-care'),
-                    onMessages: () => context.go('/messages'),
+                    onBilling: () => context.push('/billing'),
                   ),
                 ),
                 if (wallet.reminders.isNotEmpty) ...[
@@ -228,7 +228,7 @@ class _CareEcosystemGrid extends StatelessWidget {
     required this.onResults,
     required this.onCareTeam,
     required this.onFindCare,
-    required this.onMessages,
+    required this.onBilling,
   });
 
   final int reminders;
@@ -237,7 +237,7 @@ class _CareEcosystemGrid extends StatelessWidget {
   final VoidCallback onResults;
   final VoidCallback onCareTeam;
   final VoidCallback onFindCare;
-  final VoidCallback onMessages;
+  final VoidCallback onBilling;
 
   @override
   Widget build(BuildContext context) {
@@ -247,7 +247,7 @@ class _CareEcosystemGrid extends StatelessWidget {
       (Icons.biotech_rounded, 'Results', onResults, AppColors.claySoft, AppColors.clay),
       (Icons.groups_rounded, 'Care team', onCareTeam, AppColors.mintSoft, AppColors.forest),
       (Icons.travel_explore_rounded, 'Find care', onFindCare, AppColors.gold.withValues(alpha: 0.18), AppColors.gold),
-      (Icons.chat_bubble_rounded, 'Messages', onMessages, AppColors.infoSoft, AppColors.info),
+      (Icons.payments_rounded, 'Billing', onBilling, AppColors.gold.withValues(alpha: 0.18), AppColors.gold),
     ];
     return SambaCard(
       padding: const EdgeInsets.all(12),
@@ -712,6 +712,7 @@ class _AppointmentCard extends StatelessWidget {
         slot.status == 'declined' ||
         slot.status == 'none';
     final negotiating = !unscheduled && slot.isNegotiating;
+    final pending = negotiating;
     final when = unscheduled ? DateTime.now() : slot.when;
     final date = unscheduled
         ? l10n.todayDate(DateFormat('d MMMM yyyy').format(when))

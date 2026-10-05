@@ -899,6 +899,38 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return request;
   }
 
+  Future<BillingSummary> fetchBillingSummary() {
+    return _api.fetchBillingSummary();
+  }
+
+  Future<BillingPaymentResult> payBill({
+    required String accountId,
+    required double amount,
+    String method = 'card',
+    String last4 = '4242',
+  }) async {
+    final result = await _api.payBill(
+      accountId: accountId,
+      amount: amount,
+      method: method,
+      last4: last4,
+    );
+    await refreshFromApi();
+    return result;
+  }
+
+  Future<BillingSummary> updateBillingPreferences({
+    bool? paperless,
+    bool? autopay,
+  }) async {
+    final summary = await _api.updateBillingPreferences(
+      paperless: paperless,
+      autopay: autopay,
+    );
+    await refreshFromApi();
+    return summary;
+  }
+
   Future<void> refreshFromApi() async {
     try {
       final payload = await _api.fetchWallet();

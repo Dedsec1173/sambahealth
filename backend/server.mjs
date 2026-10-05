@@ -421,7 +421,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -474,10 +474,22 @@ function loadStore() {
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
         appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
+        refillRequests: Array.isArray(raw.refillRequests) ? raw.refillRequests : [],
+        otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
+        billing: raw.billing && typeof raw.billing === "object"
+          ? {
+              accounts: Array.isArray(raw.billing.accounts) ? raw.billing.accounts : [],
+              payments: Array.isArray(raw.billing.payments) ? raw.billing.payments : [],
+              preferences:
+                raw.billing.preferences && typeof raw.billing.preferences === "object"
+                  ? raw.billing.preferences
+                  : {},
+            }
+          : { accounts: [], payments: [], preferences: {} },
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -501,6 +513,9 @@ function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
   if (!Array.isArray(store.appointments)) store.appointments = [];
+  if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+  if (!store.otps || typeof store.otps !== "object") store.otps = {};
+  ensureBilling();
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -510,6 +525,9 @@ function persist() {
         careLinks: store.careLinks,
         messages: store.messages,
         appointments: store.appointments,
+        refillRequests: store.refillRequests,
+        otps: store.otps,
+        billing: store.billing,
       },
       null,
       2,
@@ -715,6 +733,165 @@ function activeNegotiation(patientPhone, clinicianId) {
   );
 }
 
+
+const careFacilities = [
+  {
+    id: "fac-deido",
+    name: "Deido Health Centre",
+    kind: "clinic",
+    specialty: "Primary care",
+    city: "Douala",
+    address: "Boulevard de la République, Deido",
+    phone: "677000100",
+    hours: "Mon-Sat 08:00-18:00",
+    waitMinutes: 25,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-bonanjo-lab",
+    name: "Bonanjo Laboratory",
+    kind: "lab",
+    specialty: "Clinical laboratory",
+    city: "Douala",
+    address: "Rue Joss, Bonanjo",
+    phone: "677000300",
+    hours: "Mon-Fri 07:30-16:00",
+    waitMinutes: 40,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-deido-pharm",
+    name: "Deido Pharmacy",
+    kind: "pharmacy",
+    specialty: "Community pharmacy",
+    city: "Douala",
+    address: "Marché Deido",
+    phone: "677000200",
+    hours: "Daily 08:00-21:00",
+    waitMinutes: 10,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-akwa-urgent",
+    name: "Akwa Urgent Care",
+    kind: "urgent",
+    specialty: "Urgent care",
+    city: "Douala",
+    address: "Avenue de la Liberté, Akwa",
+    phone: "677000500",
+    hours: "Open 24 hours",
+    waitMinutes: 55,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-laquintinie",
+    name: "Laquintinie Hospital",
+    kind: "hospital",
+    specialty: "Hospital",
+    city: "Douala",
+    address: "Boulevard de la Réunification",
+    phone: "677000600",
+    hours: "Open 24 hours",
+    waitMinutes: 90,
+    acceptsWalkIn: true,
+  },
+];
+
+function ensureRefills() {
+  if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+}
+
+function buildReminders(wallet) {
+  const reminders = [];
+  const appointment = wallet.appointment;
+  if (
+    appointment &&
+    appointment.id !== "none" &&
+    !String(appointment.reason || "").toLowerCase().includes("no appointment")
+  ) {
+    reminders.push({
+      id: `rem-appt-${appointment.id}`,
+      kind: "appointment",
+      title: "Upcoming visit",
+      body: `${appointment.clinician} · ${appointment.reason}`,
+      when: appointment.when,
+      route: "/visits",
+    });
+  }
+  for (const item of wallet.records || []) {
+    if (item.kind === "prescription") {
+      reminders.push({
+        id: `rem-rx-${item.id}`,
+        kind: "medication",
+        title: "Medication",
+        body: `${item.title} · ${item.subtitle || "Follow prescribed dose"}`,
+        when: item.date,
+        route: "/medications",
+      });
+    }
+    if (item.kind === "lab") {
+      reminders.push({
+        id: `rem-lab-${item.id}`,
+        kind: "result",
+        title: "Test result ready",
+        body: item.title,
+        when: item.date,
+        route: "/results",
+      });
+    }
+  }
+  return reminders.slice(0, 6);
+}
+
+function patientCareTeam(patientPhone) {
+  const links = (store.careLinks || []).filter(
+    (item) => item.patientPhone === patientPhone && item.status === "active",
+  );
+  const byId = new Map();
+  for (const link of links) {
+    const clinician = findClinicianById(link.clinicianId);
+    if (!clinician) continue;
+    byId.set(clinician.id, {
+      ...clinicianPublic(clinician),
+      relationship: link.relationship,
+      linkedAt: link.linkedAt,
+      source: "careLink",
+    });
+  }
+  const wallet = walletByPhone(patientPhone);
+  if (wallet?.appointment?.clinicianId) {
+    const clinician = findClinicianById(wallet.appointment.clinicianId);
+    if (clinician && !byId.has(clinician.id)) {
+      byId.set(clinician.id, {
+        ...clinicianPublic(clinician),
+        relationship: "scheduled",
+        linkedAt: wallet.appointment.bookedAt || null,
+        source: "appointment",
+      });
+    }
+  }
+  for (const grant of wallet?.consents || []) {
+    if (grant.status !== "active") continue;
+    if (String(grant.role || "").toLowerCase() !== "doctor") continue;
+    const match = Object.values(store.clinicians || {}).find(
+      (item) =>
+        item.role === "doctor" &&
+        String(item.fullName || "").toLowerCase() ===
+          String(grant.providerName || "").toLowerCase(),
+    );
+    if (match && !byId.has(match.id)) {
+      byId.set(match.id, {
+        ...clinicianPublic(match),
+        relationship: "consent",
+        linkedAt: grant.grantedAt || null,
+        source: "consent",
+      });
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    String(a.fullName).localeCompare(String(b.fullName)),
+  );
+}
 
 function listPublicClinicians(query = "", role = "doctor") {
   const needle = String(query || "").trim().toLowerCase();
@@ -1020,6 +1197,152 @@ function explain(wallet, prompt, contextText) {
   return "I can explain a diagnosis, a prescription or a lab result in plain language. I use your Samba Health record. I do not diagnose and I do not replace a health professional.";
 }
 
+
+function ensureBilling() {
+  if (!store.billing || typeof store.billing !== "object") {
+    store.billing = { accounts: [], payments: [], preferences: {} };
+  }
+  if (!Array.isArray(store.billing.accounts)) store.billing.accounts = [];
+  if (!Array.isArray(store.billing.payments)) store.billing.payments = [];
+  if (!store.billing.preferences || typeof store.billing.preferences !== "object") {
+    store.billing.preferences = {};
+  }
+}
+
+function money(n) {
+  return Math.round(Number(n || 0) * 100) / 100;
+}
+
+function formatXaf(amount) {
+  return `${money(amount).toLocaleString("en-US")} XAF`;
+}
+
+function seedBillingForPatient(phone, patientName) {
+  ensureBilling();
+  const existing = store.billing.accounts.some((item) => item.patientPhone === phone);
+  if (existing) return;
+  const now = Date.now();
+  const accounts = [
+    {
+      id: `va-${phone}-1`,
+      patientPhone: phone,
+      patientName: patientName || "Patient",
+      visitLabel: "Consultation - blood pressure follow-up",
+      facility: "Deido Health Centre",
+      serviceDate: new Date(now - 12 * 86400000).toISOString().slice(0, 10),
+      statementDate: new Date(now - 5 * 86400000).toISOString().slice(0, 10),
+      dueDate: new Date(now + 20 * 86400000).toISOString().slice(0, 10),
+      guarantorName: patientName || "Patient",
+      status: "open",
+      charges: [
+        { id: "ch1", label: "Consultation fee", amount: 15000 },
+        { id: "ch2", label: "Nursing vital signs", amount: 3500 },
+      ],
+      insurancePaid: 8000,
+      adjustments: 0,
+      paid: 0,
+    },
+    {
+      id: `va-${phone}-2`,
+      patientPhone: phone,
+      patientName: patientName || "Patient",
+      visitLabel: "Laboratory panel",
+      facility: "Bonanjo Laboratory",
+      serviceDate: new Date(now - 40 * 86400000).toISOString().slice(0, 10),
+      statementDate: new Date(now - 30 * 86400000).toISOString().slice(0, 10),
+      dueDate: new Date(now - 5 * 86400000).toISOString().slice(0, 10),
+      guarantorName: patientName || "Patient",
+      status: "open",
+      charges: [
+        { id: "ch3", label: "Creatinine and electrolytes", amount: 22000 },
+        { id: "ch4", label: "Lab draw fee", amount: 2500 },
+      ],
+      insurancePaid: 10000,
+      adjustments: 1500,
+      paid: 5000,
+    },
+  ];
+  store.billing.accounts.unshift(...accounts);
+  if (!store.billing.preferences[phone]) {
+    store.billing.preferences[phone] = {
+      paperless: true,
+      autopay: false,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+}
+
+function accountBalance(account) {
+  const charges = (account.charges || []).reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  return money(
+    charges - Number(account.insurancePaid || 0) - Number(account.adjustments || 0) - Number(account.paid || 0),
+  );
+}
+
+function publicBillingAccount(account) {
+  const balance = accountBalance(account);
+  const charges = money((account.charges || []).reduce((sum, item) => sum + Number(item.amount || 0), 0));
+  return {
+    id: account.id,
+    visitLabel: account.visitLabel,
+    facility: account.facility,
+    serviceDate: account.serviceDate,
+    statementDate: account.statementDate,
+    dueDate: account.dueDate,
+    guarantorName: account.guarantorName,
+    status: balance <= 0 ? "paid" : account.status,
+    charges: account.charges || [],
+    chargesTotal: charges,
+    insurancePaid: money(account.insurancePaid || 0),
+    adjustments: money(account.adjustments || 0),
+    paid: money(account.paid || 0),
+    balance,
+    overdue: balance > 0 && new Date(account.dueDate).getTime() < Date.now(),
+  };
+}
+
+function billingSummaryFor(phone) {
+  ensureBilling();
+  seedBillingForPatient(phone);
+  const accounts = store.billing.accounts
+    .filter((item) => item.patientPhone === phone)
+    .map(publicBillingAccount);
+  const open = accounts.filter((item) => item.balance > 0);
+  const totalBalance = money(open.reduce((sum, item) => sum + item.balance, 0));
+  const overdueBalance = money(
+    open.filter((item) => item.overdue).reduce((sum, item) => sum + item.balance, 0),
+  );
+  const payments = store.billing.payments
+    .filter((item) => item.patientPhone === phone)
+    .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
+  const prefs = store.billing.preferences[phone] || {
+    paperless: true,
+    autopay: false,
+  };
+  return {
+    currency: "XAF",
+    totalBalance,
+    overdueBalance,
+    openAccounts: open.length,
+    accounts,
+    statements: accounts.map((item) => ({
+      id: `st-${item.id}`,
+      accountId: item.id,
+      visitLabel: item.visitLabel,
+      facility: item.facility,
+      statementDate: item.statementDate,
+      dueDate: item.dueDate,
+      balance: item.balance,
+      status: item.status,
+      overdue: item.overdue,
+    })),
+    payments,
+    preferences: prefs,
+    policy:
+      "Pay open visit accounts in full or in part. Statements are electronic when paperless billing is on.",
+  };
+}
+
 function walletPayload(wallet) {
   const appointment = wallet.appointment || emptyAppointment();
   const status = String(appointment.status || "").toLowerCase();
@@ -1046,6 +1369,18 @@ function walletPayload(wallet) {
     reminders: buildReminders(wallet),
     careTeam: phone ? patientCareTeam(phone) : [],
     refillRequests: refills,
+    billing: phone
+      ? (() => {
+          const summary = billingSummaryFor(phone);
+          return {
+            currency: summary.currency,
+            totalBalance: summary.totalBalance,
+            overdueBalance: summary.overdueBalance,
+            openAccounts: summary.openAccounts,
+            paperless: Boolean(summary.preferences?.paperless),
+          };
+        })()
+      : null,
     ecosystem: {
       style: "myWellSpan-inspired",
       modules: [
@@ -1056,6 +1391,7 @@ function walletPayload(wallet) {
         "messages",
         "careTeam",
         "findCare",
+        "billing",
         "consent",
         "companion",
       ],
@@ -1329,6 +1665,131 @@ const server = createServer(async (req, res) => {
       send(res, 200, walletPayload(wallet));
       return;
     }
+
+    if (method === "GET" && path === "/v1/billing/summary") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      send(res, 200, billingSummaryFor(wallet.auth.phone));
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/billing/accounts") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const summary = billingSummaryFor(wallet.auth.phone);
+      send(res, 200, { accounts: summary.accounts, currency: summary.currency });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/billing/statements") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const summary = billingSummaryFor(wallet.auth.phone);
+      send(res, 200, { statements: summary.statements, currency: summary.currency });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/billing/payments") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const summary = billingSummaryFor(wallet.auth.phone);
+      send(res, 200, { payments: summary.payments, currency: summary.currency });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/billing/pay") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      ensureBilling();
+      seedBillingForPatient(wallet.auth.phone, wallet.patient?.fullName);
+      const body = await readBody(req);
+      const accountId = String(body.accountId || "").trim();
+      const amount = money(body.amount);
+      const methodLabel = String(body.method || "card").trim().toLowerCase();
+      const last4 = String(body.last4 || "").replace(/\D/g, "").slice(-4);
+      if (!accountId) {
+        send(res, 400, { error: "Choose a visit account to pay." });
+        return;
+      }
+      if (!(amount > 0)) {
+        send(res, 400, { error: "Enter a payment amount greater than zero." });
+        return;
+      }
+      const account = store.billing.accounts.find(
+        (item) => item.id === accountId && item.patientPhone === wallet.auth.phone,
+      );
+      if (!account) {
+        send(res, 404, { error: "Visit account not found." });
+        return;
+      }
+      const balance = accountBalance(account);
+      if (balance <= 0) {
+        send(res, 409, { error: "This visit account is already paid." });
+        return;
+      }
+      if (amount > balance + 0.001) {
+        send(res, 400, {
+          error: `Amount cannot exceed the balance of ${formatXaf(balance)}.`,
+        });
+        return;
+      }
+      account.paid = money(Number(account.paid || 0) + amount);
+      const remaining = accountBalance(account);
+      if (remaining <= 0) account.status = "paid";
+      const payment = {
+        id: randomUUID(),
+        patientPhone: wallet.auth.phone,
+        accountId: account.id,
+        visitLabel: account.visitLabel,
+        facility: account.facility,
+        amount,
+        currency: "XAF",
+        method: ["card", "mobile_money", "cash"].includes(methodLabel)
+          ? methodLabel
+          : "card",
+        last4: last4 || "4242",
+        status: "completed",
+        paidAt: new Date().toISOString(),
+        confirmation: `SH-PAY-${randomUUID().replace(/-/g, "").slice(0, 8).toUpperCase()}`,
+      };
+      store.billing.payments.unshift(payment);
+      addLog(
+        wallet,
+        wallet.patient.fullName,
+        `Paid ${formatXaf(amount)} toward ${account.visitLabel}`,
+      );
+      persist();
+      send(res, 201, {
+        payment,
+        account: publicBillingAccount(account),
+        summary: billingSummaryFor(wallet.auth.phone),
+      });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/billing/preferences") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      ensureBilling();
+      const body = await readBody(req);
+      const current = store.billing.preferences[wallet.auth.phone] || {
+        paperless: true,
+        autopay: false,
+      };
+      store.billing.preferences[wallet.auth.phone] = {
+        paperless:
+          body.paperless === undefined ? Boolean(current.paperless) : Boolean(body.paperless),
+        autopay: body.autopay === undefined ? Boolean(current.autopay) : Boolean(body.autopay),
+        updatedAt: new Date().toISOString(),
+      };
+      persist();
+      send(res, 200, {
+        preferences: store.billing.preferences[wallet.auth.phone],
+        summary: billingSummaryFor(wallet.auth.phone),
+      });
+      return;
+    }
+
 
     if (method === "GET" && path === "/v1/wallet/care-team") {
       const wallet = requirePatientAuth(req, res);
@@ -2265,6 +2726,75 @@ const server = createServer(async (req, res) => {
         return;
       }
       send(res, 200, { ...walletPayload(wallet), careLink: link || null });
+      return;
+    }
+
+if (method === "PUT" && path === "/v1/patient/profile") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      const body = await readBody(req);
+      const fullName = pickText(body.fullName, wallet.patient.fullName).trim();
+      const city = pickText(body.city, wallet.patient.city).trim();
+      const birthDate = pickText(body.birthDate, wallet.patient.birthDate).trim();
+      const bloodType = pickText(body.bloodType, wallet.patient.bloodType).trim();
+      const sex = pickText(body.sex, wallet.patient.sex || "unspecified").trim() || "unspecified";
+      const emergencyContactName = pickText(
+        body.emergencyContactName,
+        wallet.patient.emergencyContactName,
+      ).trim();
+      const emergencyContactPhone = pickText(
+        body.emergencyContactPhone,
+        wallet.patient.emergencyContactPhone,
+      ).trim();
+      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name." });
+        return;
+      }
+      if (city.length < 2) {
+        send(res, 400, { error: "Enter your city." });
+        return;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+        send(res, 400, { error: "Enter a valid date of birth." });
+        return;
+      }
+      if (!allowedBlood.has(bloodType)) {
+        send(res, 400, { error: "Select a valid blood group." });
+        return;
+      }
+      let photoUrl = wallet.patient.photoUrl || "";
+      if (body.photoBase64) {
+        const saved = saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
+        if (!saved.ok) {
+          send(res, 400, { error: saved.error });
+          return;
+        }
+        photoUrl = saved.photoUrl;
+      } else if (body.clearPhoto === true) {
+        photoUrl = "";
+      }
+      wallet.patient = {
+        ...wallet.patient,
+        fullName,
+        city,
+        birthDate,
+        bloodType,
+        sex,
+        allergies: body.allergies != null ? splitList(body.allergies) : wallet.patient.allergies || [],
+        conditions:
+          body.conditions != null ? splitList(body.conditions) : wallet.patient.conditions || [],
+        emergencyContactName,
+        emergencyContactPhone,
+        photoUrl,
+      };
+      addLog(wallet, fullName, "Patient profile updated");
+      persist();
+      send(res, 200, { patient: wallet.patient, ...walletPayload(wallet) });
       return;
     }
 

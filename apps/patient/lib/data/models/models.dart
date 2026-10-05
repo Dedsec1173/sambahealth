@@ -38,6 +38,8 @@ class PatientProfile {
     required this.conditions,
     this.username = '',
     this.email = '',
+    this.heightCm,
+    this.weightKg,
     this.sex = 'unspecified',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
@@ -465,4 +467,138 @@ class MessageThread {
   final int unreadCount;
   final ThreadMessage? lastMessage;
   final DateTime? updatedAt;
+}
+
+class BillingCharge {
+  const BillingCharge({
+    required this.id,
+    required this.label,
+    required this.amount,
+  });
+
+  final String id;
+  final String label;
+  final double amount;
+}
+
+class BillingAccount {
+  const BillingAccount({
+    required this.id,
+    required this.visitLabel,
+    required this.facility,
+    required this.serviceDate,
+    required this.statementDate,
+    required this.dueDate,
+    required this.guarantorName,
+    required this.status,
+    required this.charges,
+    required this.chargesTotal,
+    required this.insurancePaid,
+    required this.adjustments,
+    required this.paid,
+    required this.balance,
+    required this.overdue,
+  });
+
+  final String id;
+  final String visitLabel;
+  final String facility;
+  final String serviceDate;
+  final String statementDate;
+  final String dueDate;
+  final String guarantorName;
+  final String status;
+  final List<BillingCharge> charges;
+  final double chargesTotal;
+  final double insurancePaid;
+  final double adjustments;
+  final double paid;
+  final double balance;
+  final bool overdue;
+}
+
+class BillingStatement {
+  const BillingStatement({
+    required this.id,
+    required this.accountId,
+    required this.visitLabel,
+    required this.facility,
+    required this.statementDate,
+    required this.dueDate,
+    required this.balance,
+    required this.status,
+    required this.overdue,
+  });
+
+  final String id;
+  final String accountId;
+  final String visitLabel;
+  final String facility;
+  final String statementDate;
+  final String dueDate;
+  final double balance;
+  final String status;
+  final bool overdue;
+}
+
+class BillingPayment {
+  const BillingPayment({
+    required this.id,
+    required this.accountId,
+    required this.visitLabel,
+    required this.facility,
+    required this.amount,
+    required this.currency,
+    required this.method,
+    required this.last4,
+    required this.status,
+    required this.paidAt,
+    required this.confirmation,
+  });
+
+  final String id;
+  final String accountId;
+  final String visitLabel;
+  final String facility;
+  final double amount;
+  final String currency;
+  final String method;
+  final String last4;
+  final String status;
+  final DateTime paidAt;
+  final String confirmation;
+}
+
+class BillingPreferences {
+  const BillingPreferences({
+    required this.paperless,
+    required this.autopay,
+  });
+
+  final bool paperless;
+  final bool autopay;
+}
+
+class BillingSummary {
+  const BillingSummary({
+    required this.currency,
+    required this.totalBalance,
+    required this.overdueBalance,
+    required this.openAccounts,
+    required this.accounts,
+    required this.statements,
+    required this.payments,
+    required this.preferences,
+    required this.policy,
+  });
+
+  final String currency;
+  final double totalBalance;
+  final double overdueBalance;
+  final int openAccounts;
+  final List<BillingAccount> accounts;
+  final List<BillingStatement> statements;
+  final List<BillingPayment> payments;
+  final BillingPreferences preferences;
+  final String policy;
 }
