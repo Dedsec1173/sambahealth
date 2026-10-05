@@ -157,6 +157,8 @@ class SambaApi {
     required String pin,
     required DateTime birthDate,
     required String bloodType,
+    String username = '',
+    String email = '',
     String city = 'Douala',
     String sex = 'unspecified',
     List<String> allergies = const [],
@@ -166,7 +168,9 @@ class SambaApi {
   }) async {
     final json = await _post('/v1/auth/register', {
       'fullName': fullName,
+      'username': username,
       'phone': phone,
+      'email': email,
       'pin': pin,
       'city': city,
       'birthDate': _ymd(birthDate),
@@ -181,43 +185,70 @@ class SambaApi {
   }
 
   Future<AuthResult> login({
-    required String phone,
+    required String identifier,
     required String pin,
   }) async {
     final json = await _post('/v1/auth/patient', {
-      'phone': phone,
+      'identifier': identifier,
+      'phone': identifier,
       'pin': pin,
     });
     return _authResult(json);
   }
 
-  Future<WalletPayload> updateProfile({
-    required String fullName,
-    required DateTime birthDate,
-    required String city,
-    required String bloodType,
-    required String sex,
-    required List<String> allergies,
-    required List<String> conditions,
-    required String emergencyContactName,
-    required String emergencyContactPhone,
-    String? photoBase64,
-    bool clearPhoto = false,
+  Future<OtpChallenge> requestOtp({
+    required String identifier,
+    String purpose = 'login',
+    String? channel,
   }) async {
-    final json = await _put('/v1/patient/profile', {
-      'fullName': fullName,
-      'birthDate': _ymd(birthDate),
-      'city': city,
-      'bloodType': bloodType,
-      'sex': sex,
-      'allergies': allergies,
-      'conditions': conditions,
-      'emergencyContactName': emergencyContactName,
-      'emergencyContactPhone': emergencyContactPhone,
-      if (photoBase64 != null) 'photoBase64': photoBase64,
-      if (clearPhoto) 'clearPhoto': true,
+    final json = await _post('/v1/auth/otp/request', {
+      'identifier': identifier,
+      'audience': 'patient',
+      'purpose': purpose,
+      if (channel != null && channel.isNotEmpty) 'channel': channel,
     });
-    return WalletPayload.fromJson(json);
+    return OtpChallenge.fromJson(json);
+  }
+
+  Future<AuthResult> verifyOtpLogin({
+    required String identifier,
+    required String code,
+  }) async {
+    final json = await _post('/v1/auth/otp/verify', {
+      'identifier': identifier,
+      'code': code,
+      'audience': 'patient',
+      'purpose': 'login',
+    });
+    return _authResult(json);
+  }
+
+  Future<String> verifyOtpReset({
+    required String identifier,
+    required String code,
+  }) async {
+    final json = await _post('/v1/auth/otp/verify', {
+      'identifier': identifier,
+      'code': code,
+      'audience': 'patient',
+      'purpose': 'reset',
+    });
+    final ticket = '${json['resetTicket'] ?? ''}';
+    if (ticket.isEmpty) {
+      throw Exception('Reset session missing. Request a new code.');
+    }
+    return ticket;
+  }
+
+  Future<AuthResult> resetPin({
+    required String resetTicket,
+    required String newPin,
+  }) async {
+    final json = await _post('/v1/auth/pin/reset', {
+      'resetTicket': resetTicket,
+      'newPin': newPin,
+    });
+    return _authResult(json);
   }
 
   AuthResult _authResult(Map<String, dynamic> json) {
@@ -480,7 +511,9 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
   return PatientProfile(
     sambaId: json['sambaId'] as String? ?? 'SH-NEW',
     fullName: json['fullName'] as String? ?? '',
+    username: json['username'] as String? ?? '',
     phone: json['phone'] as String? ?? '',
+    email: json['email'] as String? ?? '',
     birthDate: json['birthDate'] != null
         ? DateTime.tryParse('${json['birthDate']}') ?? DateTime(1990, 1, 1)
         : DateTime(1990, 1, 1),
@@ -500,6 +533,35 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
     photoUrl: json['photoUrl'] as String? ?? '',
     certifications: certifications,
   );
+}
+
+class OtpChallenge {
+  const OtpChallenge({
+    required this.channel,
+    required this.maskedDest,
+    required this.expiresInSec,
+    required this.policy,
+    this.devOtp = '',
+    this.via = '',
+  });
+
+  final String channel;
+  final String maskedDest;
+  final int expiresInSec;
+  final String policy;
+  final String devOtp;
+  final String via;
+
+  factory OtpChallenge.fromJson(Map<String, dynamic> json) {
+    return OtpChallenge(
+      channel: '${json['channel'] ?? ''}',
+      maskedDest: '${json['maskedDest'] ?? ''}',
+      expiresInSec: (json['expiresInSec'] as num?)?.toInt() ?? 600,
+      policy: '${json['policy'] ?? ''}',
+      devOtp: '${json['devOtp'] ?? ''}',
+      via: '${json['via'] ?? ''}',
+    );
+  }
 }
 
 AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {

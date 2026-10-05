@@ -27,6 +27,8 @@ class RegisterScreen extends ConsumerStatefulWidget {
 
 class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _name = TextEditingController();
+  final _username = TextEditingController();
+  final _email = TextEditingController();
   final _phone = TextEditingController();
   final _city = TextEditingController(text: 'Douala');
   final _allergies = TextEditingController();
@@ -45,6 +47,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _username.dispose();
+    _email.dispose();
     _phone.dispose();
     _city.dispose();
     _allergies.dispose();
@@ -87,14 +91,29 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
 
   Future<void> _register() async {
     final name = _name.text.trim();
+    final username = _username.text.trim().toLowerCase();
+    final email = _email.text.trim();
     final phone = _phone.text.trim();
     final city = _city.text.trim();
     final pin = _pin.text.trim();
     final confirm = _confirm.text.trim();
     final birth = _birthDate;
+    final emergencyName = _emergencyName.text.trim();
+    final emergencyPhone = _emergencyPhone.text.trim();
 
     if (name.length < 3) {
       setState(() => _error = 'Enter your full name.');
+      return;
+    }
+    if (!RegExp(r'^[a-z0-9._-]{3,32}$').hasMatch(username)) {
+      setState(
+        () => _error =
+            'Choose a username with 3 to 32 letters, numbers, dots or underscores.',
+      );
+      return;
+    }
+    if (email.isEmpty || !email.contains('@')) {
+      setState(() => _error = 'Enter a valid email address.');
       return;
     }
     if (phone.length < 9) {
@@ -111,6 +130,17 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
     if (_bloodType.isEmpty) {
       setState(() => _error = 'Select your blood group.');
+      return;
+    }
+    if (emergencyName.length < 2) {
+      setState(() => _error = 'Add an emergency contact name.');
+      return;
+    }
+    if (emergencyPhone.length < 9) {
+      setState(
+        () => _error =
+            'Add an emergency phone number. Login codes are sent there.',
+      );
       return;
     }
     if (pin.length != 6) {
@@ -133,6 +163,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     try {
       await ref.read(sessionProvider.notifier).register(
             fullName: name,
+            username: username,
+            email: email,
             phone: phone,
             pin: pin,
             city: city,
@@ -141,8 +173,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             sex: _sex,
             allergies: _splitList(_allergies.text),
             conditions: _splitList(_conditions.text),
-            emergencyContactName: _emergencyName.text.trim(),
-            emergencyContactPhone: _emergencyPhone.text.trim(),
+            emergencyContactName: emergencyName,
+            emergencyContactPhone: emergencyPhone,
           );
       if (!mounted) return;
       context.go('/wallet');
@@ -278,6 +310,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 12),
                       TextField(
+                        controller: _username,
+                        textCapitalization: TextCapitalization.none,
+                        autocorrect: false,
+                        autofillHints: const [AutofillHints.username],
+                        decoration: const InputDecoration(
+                          labelText: 'Username',
+                          hintText: 'letters, numbers, dots',
+                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        decoration: const InputDecoration(
+                          labelText: 'Email',
+                          prefixIcon: Icon(Icons.mail_outline_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextField(
                         controller: _phone,
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
@@ -389,6 +443,23 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         ),
                       ),
                       const SizedBox(height: 12),
+                      Text(
+                        'Emergency contact',
+                        style: GoogleFonts.fraunces(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Login and recovery codes are sent to this emergency number.',
+                        style: GoogleFonts.manrope(
+                          color: AppColors.muted,
+                          height: 1.45,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       TextField(
                         controller: _emergencyName,
                         textCapitalization: TextCapitalization.words,
@@ -402,7 +473,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         controller: _emergencyPhone,
                         keyboardType: TextInputType.phone,
                         decoration: const InputDecoration(
-                          labelText: 'Emergency contact phone',
+                          labelText: 'Emergency phone for login codes',
                           prefixText: '+237  ',
                           prefixIcon: Icon(Icons.call_rounded),
                         ),
@@ -418,7 +489,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Your PIN unlocks this wallet on phone and web.',
+                        'Your PIN unlocks this wallet on phone and web. Use Forgot password on sign-in if you lose it.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,

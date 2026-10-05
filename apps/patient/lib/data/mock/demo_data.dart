@@ -4,7 +4,9 @@ abstract final class DemoData {
   static final patient = PatientProfile(
     sambaId: 'SH-CM-2026-004821',
     fullName: 'Amina Fouda',
+    username: 'amina',
     phone: '+237 6 77 12 44 08',
+    email: 'amina@samba.health',
     birthDate: DateTime(1992, 3, 18),
     city: 'Douala',
     bloodType: 'O+',
@@ -12,29 +14,8 @@ abstract final class DemoData {
     weightKg: 71,
     allergies: const ['Penicillin'],
     conditions: const ['Hypertension'],
-    certifications: {
-      'bloodType': FieldCertification(
-        clinicianId: 'clin-nkomo',
-        clinicianName: 'Dr. Samuel Nkomo',
-        facility: 'Deido Health Centre',
-        certifiedAt: DateTime(2026, 8, 12, 10, 20),
-        value: 'O+',
-      ),
-      'heightCm': FieldCertification(
-        clinicianId: 'clin-nkomo',
-        clinicianName: 'Dr. Samuel Nkomo',
-        facility: 'Deido Health Centre',
-        certifiedAt: DateTime(2026, 8, 12, 10, 20),
-        value: '165',
-      ),
-      'weightKg': FieldCertification(
-        clinicianId: 'clin-nkomo',
-        clinicianName: 'Dr. Samuel Nkomo',
-        facility: 'Deido Health Centre',
-        certifiedAt: DateTime(2026, 8, 12, 10, 20),
-        value: '71',
-      ),
-    },
+    emergencyContactName: 'Paul Fouda',
+    emergencyContactPhone: '699112233',
   );
 
   static final appointment = AppointmentSlot(

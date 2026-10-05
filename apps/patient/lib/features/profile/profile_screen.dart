@@ -95,11 +95,19 @@ class ProfileScreen extends ConsumerStatefulWidget {
                 child: SambaCard(
                   child: Column(
                     children: [
-                      _Line(label: l10n.profilePhone, value: patient.phone),
-                      _Line(label: l10n.profileBirthDate, value: birth),
-                      _Line(label: l10n.profileSex, value: sexLabel),
-                      _Line(label: l10n.profileCity, value: patient.city),
-                      _Line(label: l10n.profileBloodGroup, value: patient.bloodType),
+                      _Line(
+                        label: 'Username',
+                        value: patient.username.isEmpty
+                            ? 'Not set'
+                            : patient.username,
+                      ),
+                      _Line(
+                        label: 'Email',
+                        value:
+                            patient.email.isEmpty ? 'Not set' : patient.email,
+                      ),
+                      _Line(label: 'Phone', value: patient.phone),
+                      _Line(label: 'Birth date', value: birth),
                       _Line(
                         label: l10n.profileAllergies,
                         value: patient.allergies.isEmpty
@@ -119,7 +127,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
                             : patient.emergencyContactName,
                       ),
                       _Line(
-                        label: l10n.profileEmergencyPhone,
+                        label: 'Emergency phone (login codes)',
                         value: patient.emergencyContactPhone.isEmpty
                             ? l10n.notSet
                             : patient.emergencyContactPhone,

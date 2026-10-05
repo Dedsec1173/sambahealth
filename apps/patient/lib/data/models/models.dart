@@ -36,8 +36,8 @@ class PatientProfile {
     required this.bloodType,
     required this.allergies,
     required this.conditions,
-    this.heightCm,
-    this.weightKg,
+    this.username = '',
+    this.email = '',
     this.sex = 'unspecified',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
@@ -47,7 +47,9 @@ class PatientProfile {
 
   final String sambaId;
   final String fullName;
+  final String username;
   final String phone;
+  final String email;
   final DateTime birthDate;
   final String city;
   final String bloodType;
@@ -83,7 +85,9 @@ class PatientProfile {
   Map<String, dynamic> toJson() => {
         'sambaId': sambaId,
         'fullName': fullName,
+        'username': username,
         'phone': phone,
+        'email': email,
         'birthDate': birthDate.toIso8601String(),
         'city': city,
         'bloodType': bloodType,
