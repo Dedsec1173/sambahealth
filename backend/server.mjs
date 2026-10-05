@@ -48,6 +48,7 @@ function emptyAppointment() {
     when: new Date().toISOString(),
     reason: "No appointment scheduled",
     status: "none",
+    clinicianId: "",
   };
 }
 
@@ -420,7 +421,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], otps: {} };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -472,11 +473,11 @@ function loadStore() {
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
-        otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
+        appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], otps: {} };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -499,7 +500,7 @@ function loadStore() {
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
-  if (!store.otps || typeof store.otps !== "object") store.otps = {};
+  if (!Array.isArray(store.appointments)) store.appointments = [];
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -508,7 +509,7 @@ function persist() {
         clinicians: store.clinicians,
         careLinks: store.careLinks,
         messages: store.messages,
-        otps: store.otps,
+        appointments: store.appointments,
       },
       null,
       2,
@@ -610,46 +611,17 @@ function isWithinAvailability(availability, whenDate) {
   });
 }
 
-function listOpenSlots(clinician, dayIso) {
-  const availability = normalizeAvailability(clinician.availability);
-  const day = new Date(`${dayIso}T00:00:00`);
-  if (Number.isNaN(day.getTime())) return [];
-  const weekday = day.getDay();
-  const windows = (availability.weekly || []).filter((item) => item.day === weekday);
-  const slots = [];
-  const slotMinutes = availability.slotMinutes || 30;
-  ensureAppointments();
-  const taken = new Set(
-    store.appointments
-      .filter(
-        (item) =>
-          item.clinicianId === clinician.id &&
-          ["pending", "approved"].includes(item.status) &&
-          String(item.when || "").startsWith(dayIso),
-      )
-      .map((item) => new Date(item.when).toISOString()),
-  );
-  for (const window of windows) {
-    let cursor = parseHm(window.start);
-    const end = parseHm(window.end);
-    while (cursor + slotMinutes <= end) {
-      const hour = Math.floor(cursor / 60);
-      const minute = cursor % 60;
-      const stamp = new Date(day);
-      stamp.setHours(hour, minute, 0, 0);
-      if (stamp.getTime() > Date.now()) {
-        const iso = stamp.toISOString();
-        if (!taken.has(iso)) {
-          slots.push({
-            when: iso,
-            label: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
-          });
-        }
-      }
-      cursor += slotMinutes;
-    }
-  }
-  return slots;
+function formatWhenLabel(iso) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return String(iso || "");
+  return date.toLocaleString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function syncWalletAppointment(patientPhone) {
@@ -660,13 +632,13 @@ function syncWalletAppointment(patientPhone) {
     .filter(
       (item) =>
         item.patientPhone === patientPhone &&
-        ["pending", "approved"].includes(item.status) &&
+        ["negotiating", "approved"].includes(item.status) &&
         new Date(item.when).getTime() >= Date.now() - 60 * 60 * 1000,
     )
     .sort((a, b) => String(a.when).localeCompare(String(b.when)));
   const preferred =
     upcoming.find((item) => item.status === "approved") ||
-    upcoming.find((item) => item.status === "pending") ||
+    upcoming.find((item) => item.status === "negotiating") ||
     null;
   if (!preferred) {
     wallet.appointment = emptyAppointment();
@@ -684,168 +656,65 @@ function syncWalletAppointment(patientPhone) {
     status: preferred.status,
     bookedAt: preferred.bookedAt,
     decidedAt: preferred.decidedAt || null,
+    threadId: preferred.threadId || threadIdFor(patientPhone, preferred.clinicianId),
   };
 }
 
-
-const careFacilities = [
-  {
-    id: "fac-deido",
-    name: "Deido Health Centre",
-    kind: "clinic",
-    specialty: "Primary care",
-    city: "Douala",
-    address: "Boulevard de la République, Deido",
-    phone: "677000100",
-    hours: "Mon-Sat 08:00-18:00",
-    waitMinutes: 25,
-    acceptsWalkIn: true,
-  },
-  {
-    id: "fac-bonanjo-lab",
-    name: "Bonanjo Laboratory",
-    kind: "lab",
-    specialty: "Clinical laboratory",
-    city: "Douala",
-    address: "Rue Joss, Bonanjo",
-    phone: "677000300",
-    hours: "Mon-Fri 07:30-16:00",
-    waitMinutes: 40,
-    acceptsWalkIn: true,
-  },
-  {
-    id: "fac-deido-pharm",
-    name: "Deido Pharmacy",
-    kind: "pharmacy",
-    specialty: "Community pharmacy",
-    city: "Douala",
-    address: "Marché Deido",
-    phone: "677000200",
-    hours: "Daily 08:00-21:00",
-    waitMinutes: 10,
-    acceptsWalkIn: true,
-  },
-  {
-    id: "fac-akwa-urgent",
-    name: "Akwa Urgent Care",
-    kind: "urgent",
-    specialty: "Urgent care",
-    city: "Douala",
-    address: "Avenue de la Liberté, Akwa",
-    phone: "677000500",
-    hours: "Open 24 hours",
-    waitMinutes: 55,
-    acceptsWalkIn: true,
-  },
-  {
-    id: "fac-laquintinie",
-    name: "Laquintinie Hospital",
-    kind: "hospital",
-    specialty: "Hospital",
-    city: "Douala",
-    address: "Boulevard de la Réunification",
-    phone: "677000600",
-    hours: "Open 24 hours",
-    waitMinutes: 90,
-    acceptsWalkIn: true,
-  },
-];
-
-function ensureRefills() {
-  if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+function publicMessage(item) {
+  return {
+    id: item.id,
+    threadId: item.threadId,
+    sender: item.sender,
+    body: item.body,
+    kind: item.kind || "chat",
+    meta: item.meta || null,
+    createdAt: item.createdAt,
+    readAt: item.readAt || null,
+  };
 }
 
-function buildReminders(wallet) {
-  const reminders = [];
-  const appointment = wallet.appointment;
-  if (
-    appointment &&
-    appointment.id !== "none" &&
-    !String(appointment.reason || "").toLowerCase().includes("no appointment")
-  ) {
-    reminders.push({
-      id: `rem-appt-${appointment.id}`,
-      kind: "appointment",
-      title: "Upcoming visit",
-      body: `${appointment.clinician} · ${appointment.reason}`,
-      when: appointment.when,
-      route: "/visits",
-    });
-  }
-  for (const item of wallet.records || []) {
-    if (item.kind === "prescription") {
-      reminders.push({
-        id: `rem-rx-${item.id}`,
-        kind: "medication",
-        title: "Medication",
-        body: `${item.title} · ${item.subtitle || "Follow prescribed dose"}`,
-        when: item.date,
-        route: "/medications",
-      });
-    }
-    if (item.kind === "lab") {
-      reminders.push({
-        id: `rem-lab-${item.id}`,
-        kind: "result",
-        title: "Test result ready",
-        body: item.title,
-        when: item.date,
-        route: "/results",
-      });
-    }
-  }
-  return reminders.slice(0, 6);
+function postAvailabilityMessage({
+  patientPhone,
+  clinicianId,
+  sender,
+  body,
+  appointmentId,
+  action,
+  when,
+}) {
+  ensureMessages();
+  const message = {
+    id: randomUUID(),
+    threadId: threadIdFor(patientPhone, clinicianId),
+    clinicianId,
+    patientPhone,
+    sender,
+    body,
+    kind: "availability",
+    meta: {
+      appointmentId,
+      action,
+      when: when || null,
+    },
+    createdAt: new Date().toISOString(),
+    readAt: null,
+  };
+  store.messages.unshift(message);
+  return message;
 }
 
-function patientCareTeam(patientPhone) {
-  const links = (store.careLinks || []).filter(
-    (item) => item.patientPhone === patientPhone && item.status === "active",
-  );
-  const byId = new Map();
-  for (const link of links) {
-    const clinician = findClinicianById(link.clinicianId);
-    if (!clinician) continue;
-    byId.set(clinician.id, {
-      ...clinicianPublic(clinician),
-      relationship: link.relationship,
-      linkedAt: link.linkedAt,
-      source: "careLink",
-    });
-  }
-  const wallet = walletByPhone(patientPhone);
-  if (wallet?.appointment?.clinicianId) {
-    const clinician = findClinicianById(wallet.appointment.clinicianId);
-    if (clinician && !byId.has(clinician.id)) {
-      byId.set(clinician.id, {
-        ...clinicianPublic(clinician),
-        relationship: "scheduled",
-        linkedAt: wallet.appointment.bookedAt || null,
-        source: "appointment",
-      });
-    }
-  }
-  for (const grant of wallet?.consents || []) {
-    if (grant.status !== "active") continue;
-    if (String(grant.role || "").toLowerCase() !== "doctor") continue;
-    const match = Object.values(store.clinicians || {}).find(
+function activeNegotiation(patientPhone, clinicianId) {
+  ensureAppointments();
+  return (
+    store.appointments.find(
       (item) =>
-        item.role === "doctor" &&
-        String(item.fullName || "").toLowerCase() ===
-          String(grant.providerName || "").toLowerCase(),
-    );
-    if (match && !byId.has(match.id)) {
-      byId.set(match.id, {
-        ...clinicianPublic(match),
-        relationship: "consent",
-        linkedAt: grant.grantedAt || null,
-        source: "consent",
-      });
-    }
-  }
-  return [...byId.values()].sort((a, b) =>
-    String(a.fullName).localeCompare(String(b.fullName)),
+        item.patientPhone === patientPhone &&
+        item.clinicianId === clinicianId &&
+        item.status === "negotiating",
+    ) || null
   );
 }
+
 
 function listPublicClinicians(query = "", role = "doctor") {
   const needle = String(query || "").trim().toLowerCase();
@@ -939,9 +808,8 @@ function canPatientMessageClinician(patientPhone, clinicianId) {
   if (!clinician || clinician.role !== "doctor") return false;
   if (activeCareLink(clinicianId, patientPhone)) return true;
   const wallet = walletByPhone(patientPhone);
-  if (wallet?.appointment?.clinicianId === clinicianId && wallet.appointment.status === "approved") {
-    return true;
-  }
+  if (wallet?.appointment?.clinicianId === clinicianId) return true;
+  if (activeNegotiation(patientPhone, clinicianId)) return true;
   ensureMessages();
   return store.messages.some(
     (item) => item.patientPhone === patientPhone && item.clinicianId === clinicianId,
@@ -970,6 +838,7 @@ function listThreadsForPatient(patientPhone) {
 
 function listThreadsForClinician(clinicianId) {
   ensureMessages();
+  ensureAppointments();
   const phones = new Set(
     store.messages
       .filter((item) => item.clinicianId === clinicianId)
@@ -977,6 +846,14 @@ function listThreadsForClinician(clinicianId) {
   );
   for (const link of linksForClinician(clinicianId)) {
     if (link.status === "active") phones.add(link.patientPhone);
+  }
+  for (const item of store.appointments) {
+    if (
+      item.clinicianId === clinicianId &&
+      ["negotiating", "approved"].includes(item.status)
+    ) {
+      phones.add(item.patientPhone);
+    }
   }
   return [...phones]
     .map((phone) => buildThreadSummary(phone, clinicianId, "clinician"))
@@ -1149,8 +1026,8 @@ function walletPayload(wallet) {
   const unscheduled =
     !appointment ||
     appointment.id === "none" ||
-    status === "none" ||
     status === "declined" ||
+    status === "none" ||
     String(appointment.reason || "").toLowerCase().includes("no appointment");
   const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
   ensureRefills();
@@ -1645,7 +1522,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       if (!whenDate || Number.isNaN(whenDate.getTime())) {
-        send(res, 400, { error: "Choose a valid appointment date and time." });
+        send(res, 400, { error: "Choose a preferred appointment date and time." });
         return;
       }
       if (whenDate.getTime() < Date.now() - 5 * 60 * 1000) {
@@ -1657,25 +1534,20 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "That doctor profile was not found." });
         return;
       }
-      const availability = normalizeAvailability(clinician.availability);
-      if (!isWithinAvailability(availability, whenDate)) {
+      ensureAppointments();
+      const existing = activeNegotiation(wallet.auth.phone, clinician.id);
+      if (existing) {
         send(res, 409, {
-          error: "That time is outside the doctor's availability. Pick an open slot.",
+          error: "You already have an open availability chat with this doctor. Continue negotiating there.",
+          threadId: existing.threadId || threadIdFor(wallet.auth.phone, clinician.id),
+          appointmentId: existing.id,
         });
         return;
       }
-      ensureAppointments();
-      const conflict = store.appointments.find(
-        (item) =>
-          item.clinicianId === clinician.id &&
-          ["pending", "approved"].includes(item.status) &&
-          new Date(item.when).getTime() === whenDate.getTime(),
-      );
-      if (conflict) {
-        send(res, 409, { error: "That slot was just taken. Choose another open time." });
-        return;
-      }
       const displayName = clinicianDisplayNameLocal(clinician);
+      const availability = normalizeAvailability(clinician.availability);
+      const insideHours = isWithinAvailability(availability, whenDate);
+      const threadId = threadIdFor(wallet.auth.phone, clinician.id);
       const appointment = {
         id: randomUUID(),
         patientPhone: wallet.auth.phone,
@@ -1688,22 +1560,39 @@ const server = createServer(async (req, res) => {
         city: clinician.city || "",
         when: whenDate.toISOString(),
         reason,
-        status: "pending",
+        status: "negotiating",
         bookedAt: new Date().toISOString(),
         decidedAt: null,
+        threadId,
       };
       store.appointments.unshift(appointment);
       syncWalletAppointment(wallet.auth.phone);
+      const outsideNote = insideHours
+        ? ""
+        : " This preferred time sits outside the doctor's published clinic hours, so please agree on another slot in chat.";
+      const message = postAvailabilityMessage({
+        patientPhone: wallet.auth.phone,
+        clinicianId: clinician.id,
+        sender: "patient",
+        appointmentId: appointment.id,
+        action: "propose",
+        when: appointment.when,
+        body:
+          `I would like to book a visit for ${formatWhenLabel(appointment.when)}. Reason: ${reason}.${outsideNote} Can we agree on a time that works for you?`,
+      });
       addLog(
         wallet,
         wallet.patient.fullName,
-        `Requested visit with ${displayName} (awaiting doctor validation)`,
+        `Opened availability chat with ${displayName}`,
       );
       persist();
       send(res, 201, {
         appointment: wallet.appointment,
         request: appointment,
-        policy: "The doctor must validate this request against their availability before it is confirmed.",
+        threadId,
+        message: publicMessage(message),
+        policy:
+          "Your preferred time was sent to the doctor in Messages. Confirm the visit together in that chat.",
         wallet: walletPayload(wallet),
       });
       return;
@@ -1725,74 +1614,137 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (method === "GET" && path === "/v1/provider/availability") {
-      const clinician = requireClinicianAuth(req, res);
-      if (!clinician) return;
-      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
-      return;
-    }
-
-    if (method === "PUT" && path === "/v1/provider/availability") {
-      const clinician = requireClinicianAuth(req, res);
-      if (!clinician) return;
-      if (clinician.role !== "doctor" && clinician.role !== "admin") {
-        send(res, 403, { error: "Only doctors manage visit availability." });
+    const negotiateMatch = path.match(/^\/v1\/appointments\/([^/]+)\/negotiate$/);
+    if (method === "POST" && negotiateMatch) {
+      const appointmentId = decodeURIComponent(negotiateMatch[1]);
+      ensureAppointments();
+      const appointment = store.appointments.find((item) => item.id === appointmentId);
+      if (!appointment) {
+        send(res, 404, { error: "Appointment negotiation not found." });
+        return;
+      }
+      const patient = walletByToken(bearerToken(req));
+      const clinician = clinicianByToken(bearerToken(req));
+      const asPatient = patient?.auth?.phone === appointment.patientPhone;
+      const asDoctor = clinician?.id === appointment.clinicianId;
+      if (!asPatient && !asDoctor) {
+        send(res, 403, { error: "You cannot negotiate this visit." });
+        return;
+      }
+      if (appointment.status !== "negotiating") {
+        send(res, 409, { error: "This visit is no longer open for negotiation." });
         return;
       }
       const body = await readBody(req);
-      clinician.availability = normalizeAvailability(body.availability || body);
-      persist();
-      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
-      return;
-    }
+      const action = String(body.action || "").trim().toLowerCase();
+      const note = String(body.note || "").trim();
+      const whenRaw = String(body.when || "").trim();
+      const actorLabel = asDoctor
+        ? clinicianDisplayNameLocal(clinician)
+        : patient.patient.fullName;
+      const sender = asDoctor ? "clinician" : "patient";
 
-    const decideMatch = path.match(/^\/v1\/provider\/appointments\/([^/]+)\/(approve|decline)$/);
-    if (method === "POST" && decideMatch) {
-      const clinician = requireClinicianAuth(req, res);
-      if (!clinician) return;
-      if (clinician.role !== "doctor" && clinician.role !== "admin") {
-        send(res, 403, { error: "Only doctors can validate appointments." });
+      if (action === "propose") {
+        const whenDate = whenRaw ? new Date(whenRaw) : null;
+        if (!whenDate || Number.isNaN(whenDate.getTime())) {
+          send(res, 400, { error: "Suggest a valid date and time." });
+          return;
+        }
+        if (whenDate.getTime() < Date.now() - 5 * 60 * 1000) {
+          send(res, 400, { error: "Suggest a time in the future." });
+          return;
+        }
+        appointment.when = whenDate.toISOString();
+        const message = postAvailabilityMessage({
+          patientPhone: appointment.patientPhone,
+          clinicianId: appointment.clinicianId,
+          sender,
+          appointmentId: appointment.id,
+          action: "propose",
+          when: appointment.when,
+          body:
+            `${asDoctor ? "I can offer" : "Could we try"} ${formatWhenLabel(appointment.when)} instead?` +
+            (note ? ` ${note}` : " Does that work?"),
+        });
+        syncWalletAppointment(appointment.patientPhone);
+        const wallet = walletByPhone(appointment.patientPhone);
+        if (wallet) addLog(wallet, actorLabel, `Proposed visit time ${appointment.when}`);
+        persist();
+        send(res, 200, {
+          appointment,
+          message: publicMessage(message),
+          threadId: appointment.threadId || threadIdFor(appointment.patientPhone, appointment.clinicianId),
+        });
         return;
       }
-      ensureAppointments();
-      const appointment = store.appointments.find((item) => item.id === decideMatch[1]);
-      if (!appointment || appointment.clinicianId !== clinician.id) {
-        send(res, 404, { error: "Appointment request not found." });
-        return;
-      }
-      if (appointment.status !== "pending") {
-        send(res, 409, { error: "This request was already decided." });
-        return;
-      }
-      const action = decideMatch[2];
-      if (action === "approve") {
-        const whenDate = new Date(appointment.when);
-        const availability = normalizeAvailability(clinician.availability);
-        if (!isWithinAvailability(availability, whenDate)) {
-          send(res, 409, {
-            error: "This request is outside your current availability. Update hours or decline it.",
-          });
+
+      if (action === "confirm") {
+        if (!asDoctor) {
+          send(res, 403, { error: "Only the doctor can confirm the agreed time." });
           return;
         }
         appointment.status = "approved";
-      } else {
+        appointment.decidedAt = new Date().toISOString();
+        appointment.decidedBy = clinician.id;
+        const message = postAvailabilityMessage({
+          patientPhone: appointment.patientPhone,
+          clinicianId: appointment.clinicianId,
+          sender: "clinician",
+          appointmentId: appointment.id,
+          action: "confirm",
+          when: appointment.when,
+          body:
+            `Confirmed. Your visit is set for ${formatWhenLabel(appointment.when)}.` +
+            (note ? ` ${note}` : ""),
+        });
+        syncWalletAppointment(appointment.patientPhone);
+        const wallet = walletByPhone(appointment.patientPhone);
+        if (wallet) {
+          addLog(wallet, actorLabel, `Confirmed visit for ${appointment.when}`);
+        }
+        persist();
+        send(res, 200, {
+          appointment,
+          message: publicMessage(message),
+          threadId: appointment.threadId || threadIdFor(appointment.patientPhone, appointment.clinicianId),
+        });
+        return;
+      }
+
+      if (action === "decline") {
+        if (!asDoctor) {
+          send(res, 403, { error: "Only the doctor can decline this request." });
+          return;
+        }
         appointment.status = "declined";
+        appointment.decidedAt = new Date().toISOString();
+        appointment.decidedBy = clinician.id;
+        const message = postAvailabilityMessage({
+          patientPhone: appointment.patientPhone,
+          clinicianId: appointment.clinicianId,
+          sender: "clinician",
+          appointmentId: appointment.id,
+          action: "decline",
+          when: appointment.when,
+          body:
+            `I cannot take this visit request` +
+            (note ? `: ${note}` : ". Please propose another day or doctor."),
+        });
+        syncWalletAppointment(appointment.patientPhone);
+        const wallet = walletByPhone(appointment.patientPhone);
+        if (wallet) {
+          addLog(wallet, actorLabel, `Declined visit request for ${appointment.when}`);
+        }
+        persist();
+        send(res, 200, {
+          appointment,
+          message: publicMessage(message),
+          threadId: appointment.threadId || threadIdFor(appointment.patientPhone, appointment.clinicianId),
+        });
+        return;
       }
-      appointment.decidedAt = new Date().toISOString();
-      appointment.decidedBy = clinician.id;
-      syncWalletAppointment(appointment.patientPhone);
-      const wallet = walletByPhone(appointment.patientPhone);
-      if (wallet) {
-        addLog(
-          wallet,
-          clinicianDisplayNameLocal(clinician),
-          action === "approve"
-            ? `Approved visit request for ${appointment.when}`
-            : `Declined visit request for ${appointment.when}`,
-        );
-      }
-      persist();
-      send(res, 200, { appointment });
+
+      send(res, 400, { error: "Action must be propose, confirm, or decline." });
       return;
     }
 
@@ -1841,16 +1793,11 @@ const server = createServer(async (req, res) => {
       }
       markThreadRead(threadId, viewer);
       const thread = buildThreadSummary(patientPhone, clinicianMatch.id, viewer);
+      const negotiation = activeNegotiation(patientPhone, clinicianMatch.id);
       send(res, 200, {
         thread,
-        messages: messagesForThread(threadId).map((item) => ({
-          id: item.id,
-          threadId: item.threadId,
-          sender: item.sender,
-          body: item.body,
-          createdAt: item.createdAt,
-          readAt: item.readAt || null,
-        })),
+        negotiation,
+        messages: messagesForThread(threadId).map((item) => publicMessage(item)),
       });
       return;
     }

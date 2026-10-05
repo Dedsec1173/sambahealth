@@ -130,7 +130,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       _error = null;
     });
     try {
-      await ref.read(walletProvider.notifier).bookAppointment(
+      final result = await ref.read(walletProvider.notifier).bookAppointment(
             clinicianId: doctor.id,
             when: when,
             reason: _reason.text.trim().isEmpty
@@ -138,10 +138,23 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                 : _reason.text.trim(),
           );
       if (!mounted) return;
+      final threadId = result.threadId.isNotEmpty
+          ? result.threadId
+          : result.appointment.threadId;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.visitBookedWith(doctor.displayName))),
+        SnackBar(
+          content: Text(
+            result.policy.isNotEmpty
+                ? result.policy
+                : 'Preferred time sent to ${doctor.displayName}. Continue in Messages.',
+          ),
+        ),
       );
-      context.go('/wallet');
+      if (threadId.isNotEmpty) {
+        context.go('/messages/${Uri.encodeComponent(threadId)}');
+      } else {
+        context.go('/messages');
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -189,7 +202,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                             ),
                           ),
                           Text(
-                            context.l10n.bookVisitSubtitle,
+                            'Propose a time, then negotiate availability in Messages',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontWeight: FontWeight.w700,
@@ -369,7 +382,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.event_available_rounded),
-                        label: Text(_busy ? context.l10n.booking : context.l10n.confirmAppointment),
+                        label: Text(_busy ? 'Sending…' : 'Propose time and open chat'),
                       ),
                     ],
                   ),

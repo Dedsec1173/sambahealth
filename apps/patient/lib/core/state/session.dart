@@ -816,19 +816,37 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return _api.listClinicians(query: query, role: 'doctor');
   }
 
-  Future<AppointmentSlot> bookAppointment({
+  Future<BookAppointmentResult> bookAppointment({
     required String clinicianId,
     required DateTime when,
     required String reason,
   }) async {
-    final appointment = await _api.bookAppointment(
+    final result = await _api.bookAppointment(
       clinicianId: clinicianId,
       when: when,
       reason: reason,
     );
-    _commit(state.copyWith(appointment: appointment, apiReachable: true));
+    _commit(
+      state.copyWith(appointment: result.appointment, apiReachable: true),
+    );
     await refreshFromApi();
-    return appointment;
+    return result;
+  }
+
+  Future<NegotiateAppointmentResult> negotiateAppointment({
+    required String appointmentId,
+    required String action,
+    DateTime? when,
+    String note = '',
+  }) async {
+    final result = await _api.negotiateAppointment(
+      appointmentId: appointmentId,
+      action: action,
+      when: when,
+      note: note,
+    );
+    await refreshFromApi();
+    return result;
   }
 
   Future<List<DateTime>> doctorSlots({

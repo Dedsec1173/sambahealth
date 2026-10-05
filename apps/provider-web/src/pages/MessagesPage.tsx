@@ -1,13 +1,14 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { api, MessageThread, ThreadMessage } from "../api";
+import { api, MessageThread, Negotiation, ThreadMessage } from "../api";
 
 export function MessagesPage() {
   const { t } = useTranslation();
   const [threads, setThreads] = useState<MessageThread[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
+  const [negotiation, setNegotiation] = useState<Negotiation | null>(null);
   const [draft, setDraft] = useState("");
+  const [proposeWhen, setProposeWhen] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -27,6 +28,9 @@ export function MessagesPage() {
     setError(null);
     const data = await api.messageThread(threadId);
     setMessages((data.messages as ThreadMessage[]) || []);
+    setNegotiation((data.negotiation as Negotiation) || null);
+    const preferred = (data.negotiation as Negotiation | null)?.when || "";
+    setProposeWhen(preferred ? preferred.slice(0, 16) : "");
     await refreshThreads();
   }
 
@@ -67,12 +71,36 @@ export function MessagesPage() {
     }
   }
 
+  async function onNegotiate(action: "propose" | "confirm" | "decline") {
+    if (!negotiation) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.negotiateAppointment(negotiation.id, {
+        action,
+        ...(action === "propose"
+          ? { when: new Date(proposeWhen).toISOString(), note: draft.trim() || undefined }
+          : draft.trim()
+            ? { note: draft.trim() }
+            : {}),
+      });
+      setDraft("");
+      await openThread(selectedId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update availability");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="stack">
       <section className="heroPanel">
-        <p className="kicker">{t("messages.title")}</p>
-        <h1 className="pageTitle">{t("nav.inbox")}</h1>
-        <p className="muted">{t("messages.subtitle")}</p>
+        <p className="kicker">Message center</p>
+        <h1 className="pageTitle">Patient inbox</h1>
+        <p className="muted">
+          Negotiate visit availability in chat. Confirm, suggest another time, or decline from the thread.
+        </p>
       </section>
 
       {error ? <p className="chipAlert">{error}</p> : null}
@@ -119,14 +147,65 @@ export function MessagesPage() {
                   </p>
                 </div>
               </div>
+
+              {negotiation && negotiation.status === "negotiating" ? (
+                <div className="negotiateBanner">
+                  <div>
+                    <strong>Availability negotiation</strong>
+                    <p className="muted">
+                      Preferred time: {new Date(negotiation.when).toLocaleString()} · {negotiation.reason}
+                    </p>
+                  </div>
+                  <div className="negotiateActions">
+                    <label className="fieldLabel">
+                      Suggest another time
+                      <input
+                        className="field"
+                        type="datetime-local"
+                        value={proposeWhen}
+                        onChange={(e) => setProposeWhen(e.target.value)}
+                      />
+                    </label>
+                    <div className="rowGap">
+                      <button
+                        className="btn btnPrimary"
+                        type="button"
+                        disabled={busy || !proposeWhen}
+                        onClick={() => onNegotiate("propose")}
+                      >
+                        Suggest time
+                      </button>
+                      <button
+                        className="btn"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onNegotiate("confirm")}
+                      >
+                        Confirm preferred time
+                      </button>
+                      <button
+                        className="btn btnGhost"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => onNegotiate("decline")}
+                      >
+                        Decline
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
+
               <div className="messageBubbles">
                 {messages.map((message) => {
                   const mine = message.sender === "clinician";
+                  const availability = message.kind === "availability";
                   return (
                     <div
                       key={message.id}
-                      className={`bubble${mine ? " mine" : ""}`}
+                      className={`bubble${mine ? " mine" : ""}${availability ? " availability" : ""}`}
                     >
+                      {availability ? <small className="availTag">Availability</small> : null}
                       <p>{message.body}</p>
                       <small>
                         {new Date(message.createdAt).toLocaleString()}
@@ -141,7 +220,7 @@ export function MessagesPage() {
                   rows={3}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder={t("messages.placeholder")}
+                  placeholder="Write a reply or add a note with your availability action"
                 />
                 <button className="btn btnPrimary" type="submit" disabled={busy}>
                   {busy ? t("messages.sending") : t("messages.send")}

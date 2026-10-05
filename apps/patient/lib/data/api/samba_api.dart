@@ -319,7 +319,7 @@ class SambaApi {
     ];
   }
 
-  Future<AppointmentSlot> bookAppointment({
+  Future<BookAppointmentResult> bookAppointment({
     required String clinicianId,
     required DateTime when,
     required String reason,
@@ -329,7 +329,33 @@ class SambaApi {
       'when': when.toIso8601String(),
       'reason': reason,
     });
-    return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
+    return BookAppointmentResult(
+      appointment:
+          appointmentFromJson(json['appointment'] as Map<String, dynamic>),
+      threadId: '${json['threadId'] ?? ''}',
+      policy: '${json['policy'] ?? ''}',
+    );
+  }
+
+  Future<NegotiateAppointmentResult> negotiateAppointment({
+    required String appointmentId,
+    required String action,
+    DateTime? when,
+    String note = '',
+  }) async {
+    final json = await _post('/v1/appointments/$appointmentId/negotiate', {
+      'action': action,
+      if (when != null) 'when': when.toIso8601String(),
+      if (note.isNotEmpty) 'note': note,
+    });
+    return NegotiateAppointmentResult(
+      appointment:
+          appointmentFromJson(json['appointment'] as Map<String, dynamic>),
+      threadId: '${json['threadId'] ?? ''}',
+      message: json['message'] is Map<String, dynamic>
+          ? threadMessageFromJson(json['message'] as Map<String, dynamic>)
+          : null,
+    );
   }
 
   Future<List<ClinicianProfile>> careTeam() async {
@@ -390,12 +416,16 @@ class SambaApi {
 
   Future<MessageThreadDetail> fetchMessageThread(String threadId) async {
     final json = await _get('/v1/messages/threads/${Uri.encodeComponent(threadId)}');
+    final negotiation = json['negotiation'];
     return MessageThreadDetail(
       thread: messageThreadFromJson(json['thread'] as Map<String, dynamic>),
       messages: [
         for (final item in json['messages'] as List<dynamic>? ?? const [])
           threadMessageFromJson(item as Map<String, dynamic>),
       ],
+      negotiation: negotiation is Map<String, dynamic>
+          ? appointmentFromJson(negotiation)
+          : null,
     );
   }
 
@@ -574,8 +604,33 @@ AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
     clinicianId: json['clinicianId'] as String? ?? '',
     specialty: json['specialty'] as String? ?? '',
     city: json['city'] as String? ?? '',
-    status: json['status'] as String? ?? 'none',
+    status: json['status'] as String? ?? '',
+    threadId: json['threadId'] as String? ?? '',
   );
+}
+
+class BookAppointmentResult {
+  const BookAppointmentResult({
+    required this.appointment,
+    required this.threadId,
+    required this.policy,
+  });
+
+  final AppointmentSlot appointment;
+  final String threadId;
+  final String policy;
+}
+
+class NegotiateAppointmentResult {
+  const NegotiateAppointmentResult({
+    required this.appointment,
+    required this.threadId,
+    this.message,
+  });
+
+  final AppointmentSlot appointment;
+  final String threadId;
+  final ThreadMessage? message;
 }
 
 ClinicianProfile clinicianFromJson(Map<String, dynamic> json) {
@@ -656,19 +711,29 @@ MessageThread messageThreadFromJson(Map<String, dynamic> json) {
 }
 
 ThreadMessage threadMessageFromJson(Map<String, dynamic> json) {
+  final meta = json['meta'];
   return ThreadMessage(
     id: json['id'] as String? ?? '',
     sender: json['sender'] as String? ?? '',
     body: json['body'] as String? ?? '',
     createdAt: _date(json['createdAt']),
+    kind: json['kind'] as String? ?? 'chat',
+    meta: meta is Map<String, dynamic>
+        ? Map<String, dynamic>.from(meta)
+        : const <String, dynamic>{},
   );
 }
 
 class MessageThreadDetail {
-  const MessageThreadDetail({required this.thread, required this.messages});
+  const MessageThreadDetail({
+    required this.thread,
+    required this.messages,
+    this.negotiation,
+  });
 
   final MessageThread thread;
   final List<ThreadMessage> messages;
+  final AppointmentSlot? negotiation;
 }
 
 RecordKind _kind(String value) {
