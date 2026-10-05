@@ -8,6 +8,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
+import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -25,166 +27,19 @@ class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
 
   @override
-  ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
-}
-
-class _ProfileScreenState extends ConsumerState<ProfileScreen> {
-  final _name = TextEditingController();
-  final _city = TextEditingController();
-  final _allergies = TextEditingController();
-  final _conditions = TextEditingController();
-  final _emergencyName = TextEditingController();
-  final _emergencyPhone = TextEditingController();
-  DateTime? _birthDate;
-  String _bloodType = 'O+';
-  String _sex = 'unspecified';
-  var _editing = false;
-  var _busy = false;
-  var _seeded = false;
-  var _clearPhoto = false;
-  String? _photoBase64;
-  String? _error;
-  String? _hint;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _city.dispose();
-    _allergies.dispose();
-    _conditions.dispose();
-    _emergencyName.dispose();
-    _emergencyPhone.dispose();
-    super.dispose();
-  }
-
-  void _seedFromPatient() {
-    final patient = ref.read(patientProvider);
-    _name.text = patient.fullName;
-    _city.text = patient.city;
-    _allergies.text = patient.allergies.join(', ');
-    _conditions.text = patient.conditions.join(', ');
-    _emergencyName.text = patient.emergencyContactName;
-    _emergencyPhone.text = patient.emergencyContactPhone;
-    _birthDate = patient.birthDate;
-    _bloodType = patient.bloodType.isEmpty ? 'O+' : patient.bloodType;
-    _sex = patient.sex;
-    _photoBase64 = null;
-    _clearPhoto = false;
-    _seeded = true;
-  }
-
-  List<String> _splitList(String raw) {
-    return raw
-        .split(RegExp(r'[,;\n]'))
-        .map((item) => item.trim())
-        .where((item) => item.isNotEmpty)
-        .toList();
-  }
-
-  Future<void> _pickBirthDate() async {
-    final now = DateTime.now();
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: _birthDate ?? DateTime(now.year - 25, 1, 1),
-      firstDate: DateTime(1920),
-      lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Date of birth',
-    );
-    if (picked != null && mounted) {
-      setState(() => _birthDate = picked);
-    }
-  }
-
-  Future<void> _pickPhoto() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 900,
-      maxHeight: 900,
-      imageQuality: 82,
-    );
-    if (file == null) return;
-    final bytes = await file.readAsBytes();
-    if (bytes.length > 900 * 1024) {
-      setState(() => _error = 'Choose a photo under 900 KB.');
-      return;
-    }
-    final mime = file.mimeType ??
-        (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
-    setState(() {
-      _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
-      _clearPhoto = false;
-      _error = null;
-    });
-  }
-
-  Future<void> _save() async {
-    final name = _name.text.trim();
-    final city = _city.text.trim();
-    final birth = _birthDate;
-    if (name.length < 3) {
-      setState(() => _error = 'Enter your full name.');
-      return;
-    }
-    if (city.length < 2) {
-      setState(() => _error = 'Enter your city.');
-      return;
-    }
-    if (birth == null) {
-      setState(() => _error = 'Select your date of birth.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-      _hint = null;
-    });
-    try {
-      await ref.read(sessionProvider.notifier).updateProfile(
-            fullName: name,
-            city: city,
-            birthDate: birth,
-            bloodType: _bloodType,
-            sex: _sex,
-            allergies: _splitList(_allergies.text),
-            conditions: _splitList(_conditions.text),
-            emergencyContactName: _emergencyName.text.trim(),
-            emergencyContactPhone: _emergencyPhone.text.trim(),
-            photoBase64: _photoBase64,
-            clearPhoto: _clearPhoto,
-          );
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _editing = false;
-        _photoBase64 = null;
-        _clearPhoto = false;
-        _hint = 'Profile saved.';
-        _seeded = false;
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final patient = ref.watch(patientProvider);
     final wallet = ref.watch(walletProvider);
-    if (!_seeded) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _seeded) return;
-        setState(_seedFromPatient);
-      });
-    }
+    final locale = ref.watch(localeControllerProvider);
     final birth = DateFormat('d MMMM yyyy').format(patient.birthDate);
-    final platformLabel = kIsWeb ? 'Web' : 'Mobile';
-    final previewUrl = _photoBase64 ??
-        (_clearPhoto ? '' : patient.photoUrl);
+    final platformLabel = kIsWeb ? l10n.platformWeb : l10n.platformMobile;
+    final sexLabel = switch (patient.sex) {
+      'female' => l10n.sexFemale,
+      'male' => l10n.sexMale,
+      'other' => l10n.sexOther,
+      _ => l10n.sexUnspecified,
+    };
 
     return Scaffold(
       body: SambaBackground(
@@ -238,267 +93,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               FadeSlideIn(
                 order: 1,
                 child: SambaCard(
-                  child: _editing
-                      ? Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Edit profile',
-                              style: GoogleFonts.fraunces(
-                                fontSize: 22,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Text(
-                              'Update your name, details and profile picture.',
-                              style: GoogleFonts.manrope(
-                                color: AppColors.muted,
-                                height: 1.45,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            Center(
-                              child: Column(
-                                children: [
-                                  PatientAvatar(
-                                    size: 88,
-                                    photoUrl: previewUrl,
-                                    apiBaseUrl: wallet.apiBaseUrl,
-                                  ),
-                                  const SizedBox(height: 10),
-                                  Wrap(
-                                    spacing: 8,
-                                    children: [
-                                      OutlinedButton.icon(
-                                        onPressed: _busy ? null : _pickPhoto,
-                                        icon: const Icon(Icons.photo_camera_rounded, size: 18),
-                                        label: const Text('Change photo'),
-                                      ),
-                                      TextButton(
-                                        onPressed: _busy
-                                            ? null
-                                            : () => setState(() {
-                                                  _photoBase64 = null;
-                                                  _clearPhoto = true;
-                                                }),
-                                        child: const Text('Remove photo'),
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            TextField(
-                              controller: _name,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'Full name',
-                                prefixIcon: Icon(Icons.person_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              readOnly: true,
-                              controller: TextEditingController(text: patient.phone),
-                              decoration: const InputDecoration(
-                                labelText: 'Phone',
-                                prefixIcon: Icon(Icons.smartphone_rounded),
-                                helperText: 'Phone is your sign-in id and cannot change here.',
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            InkWell(
-                              onTap: _busy ? null : _pickBirthDate,
-                              borderRadius: BorderRadius.circular(16),
-                              child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'Date of birth',
-                                  prefixIcon: Icon(Icons.cake_rounded),
-                                ),
-                                child: Text(
-                                  _birthDate == null
-                                      ? 'Select date of birth'
-                                      : DateFormat('d MMMM yyyy').format(_birthDate!),
-                                  style: GoogleFonts.manrope(
-                                    fontWeight: FontWeight.w700,
-                                    color: AppColors.ink,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              initialValue: _sex,
-                              decoration: const InputDecoration(
-                                labelText: 'Sex',
-                                prefixIcon: Icon(Icons.wc_rounded),
-                              ),
-                              items: [
-                                for (final item in _sexOptions)
-                                  DropdownMenuItem(value: item.$1, child: Text(item.$2)),
-                              ],
-                              onChanged: _busy
-                                  ? null
-                                  : (value) {
-                                      if (value != null) setState(() => _sex = value);
-                                    },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _city,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'City',
-                                prefixIcon: Icon(Icons.location_city_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            DropdownButtonFormField<String>(
-                              initialValue: _bloodType,
-                              decoration: const InputDecoration(
-                                labelText: 'Blood group',
-                                prefixIcon: Icon(Icons.water_drop_rounded),
-                              ),
-                              items: [
-                                for (final item in _bloodGroups)
-                                  DropdownMenuItem(value: item, child: Text(item)),
-                              ],
-                              onChanged: _busy
-                                  ? null
-                                  : (value) {
-                                      if (value != null) setState(() => _bloodType = value);
-                                    },
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _allergies,
-                              decoration: const InputDecoration(
-                                labelText: 'Known allergies',
-                                hintText: 'Penicillin, peanuts',
-                                prefixIcon: Icon(Icons.warning_amber_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _conditions,
-                              decoration: const InputDecoration(
-                                labelText: 'Chronic conditions',
-                                hintText: 'Hypertension',
-                                prefixIcon: Icon(Icons.monitor_heart_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _emergencyName,
-                              textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'Emergency contact name',
-                                prefixIcon: Icon(Icons.contact_emergency_rounded),
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            TextField(
-                              controller: _emergencyPhone,
-                              keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'Emergency contact phone',
-                                prefixIcon: Icon(Icons.phone_rounded),
-                              ),
-                            ),
-                            if (_error != null) ...[
-                              const SizedBox(height: 12),
-                              Text(
-                                _error!,
-                                style: GoogleFonts.manrope(
-                                  color: AppColors.danger,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            FilledButton.icon(
-                              onPressed: _busy ? null : _save,
-                              icon: _busy
-                                  ? const SizedBox(
-                                      width: 18,
-                                      height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
-                                    )
-                                  : const Icon(Icons.save_rounded, size: 20),
-                              label: Text(_busy ? 'Saving…' : 'Save profile'),
-                            ),
-                            TextButton(
-                              onPressed: _busy
-                                  ? null
-                                  : () => setState(() {
-                                        _editing = false;
-                                        _seeded = false;
-                                        _error = null;
-                                        _photoBase64 = null;
-                                        _clearPhoto = false;
-                                      }),
-                              child: const Text('Cancel'),
-                            ),
-                          ],
-                        )
-                      : Column(
-                          children: [
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: TextButton.icon(
-                                onPressed: () => setState(() {
-                                  _editing = true;
-                                  _seeded = false;
-                                  _hint = null;
-                                  _error = null;
-                                }),
-                                icon: const Icon(Icons.edit_rounded, size: 18),
-                                label: const Text('Edit profile'),
-                              ),
-                            ),
-                            _Line(label: 'Phone', value: patient.phone),
-                            _Line(label: 'Birth date', value: birth),
-                            _Line(
-                              label: 'Sex',
-                              value: switch (patient.sex) {
-                                'female' => 'Female',
-                                'male' => 'Male',
-                                'other' => 'Other',
-                                _ => 'Prefer not to say',
-                              },
-                            ),
-                            _Line(label: 'City', value: patient.city),
-                            _Line(label: 'Blood group', value: patient.bloodType),
-                            _Line(
-                              label: 'Allergies',
-                              value: patient.allergies.isEmpty
-                                  ? 'None listed'
-                                  : patient.allergies.join(', '),
-                            ),
-                            _Line(
-                              label: 'Conditions',
-                              value: patient.conditions.isEmpty
-                                  ? 'None listed'
-                                  : patient.conditions.join(', '),
-                            ),
-                            _Line(
-                              label: 'Emergency contact',
-                              value: patient.emergencyContactName.isEmpty
-                                  ? 'Not set'
-                                  : patient.emergencyContactName,
-                            ),
-                            _Line(
-                              label: 'Emergency phone',
-                              value: patient.emergencyContactPhone.isEmpty
-                                  ? 'Not set'
-                                  : patient.emergencyContactPhone,
-                              last: true,
-                            ),
-                          ],
-                        ),
+                  child: Column(
+                    children: [
+                      _Line(label: l10n.profilePhone, value: patient.phone),
+                      _Line(label: l10n.profileBirthDate, value: birth),
+                      _Line(label: l10n.profileSex, value: sexLabel),
+                      _Line(label: l10n.profileCity, value: patient.city),
+                      _Line(label: l10n.profileBloodGroup, value: patient.bloodType),
+                      _Line(
+                        label: l10n.profileAllergies,
+                        value: patient.allergies.isEmpty
+                            ? l10n.noneListed
+                            : patient.allergies.join(', '),
+                      ),
+                      _Line(
+                        label: l10n.profileConditions,
+                        value: patient.conditions.isEmpty
+                            ? l10n.noneListed
+                            : patient.conditions.join(', '),
+                      ),
+                      _Line(
+                        label: l10n.profileEmergencyContact,
+                        value: patient.emergencyContactName.isEmpty
+                            ? l10n.notSet
+                            : patient.emergencyContactName,
+                      ),
+                      _Line(
+                        label: l10n.profileEmergencyPhone,
+                        value: patient.emergencyContactPhone.isEmpty
+                            ? l10n.notSet
+                            : patient.emergencyContactPhone,
+                        last: true,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               if (_hint != null) ...[
@@ -525,38 +153,66 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         icon: Icons.devices_rounded,
                         tint: AppColors.mintSoft,
                         color: AppColors.forest,
-                        title: 'Client',
-                        subtitle:
-                            '$platformLabel patient wallet, synced through the shared Samba API.',
-                      ),
-                      const Divider(height: 1, color: AppColors.line),
-                      const _InfoTile(
-                        icon: Icons.translate_rounded,
-                        tint: AppColors.mintSoft,
-                        color: AppColors.forest,
-                        title: 'Language',
-                        subtitle: 'English',
+                        title: l10n.client,
+                        subtitle: l10n.clientSubtitle(platformLabel),
                       ),
                       const Divider(height: 1, color: AppColors.line),
                       _InfoTile(
-                        icon: Icons.cloud_rounded,
-                        tint: AppColors.infoSoft,
-                        color: AppColors.info,
-                        title: 'API',
-                        subtitle: wallet.apiBaseUrl.isEmpty
-                            ? 'Using default host'
-                            : wallet.apiBaseUrl,
-                        onTap: () => _editApiUrl(context, ref, wallet.apiBaseUrl),
+                        icon: Icons.translate_rounded,
+                        tint: AppColors.mintSoft,
+                        color: AppColors.forest,
+                        title: l10n.languagePreference,
+                        subtitle: l10n.languagePreferenceHint,
+                        trailing: FilledButton.tonal(
+                          onPressed: () =>
+                              ref.read(localeControllerProvider.notifier).toggle(),
+                          child: Text(
+                            locale.languageCode == 'fr'
+                                ? l10n.switchToEnglish
+                                : l10n.switchToFrench,
+                          ),
+                        ),
                       ),
                       const Divider(height: 1, color: AppColors.line),
-                      const _InfoTile(
-                        icon: Icons.lock_rounded,
-                        tint: AppColors.claySoft,
-                        color: AppColors.clay,
-                        title: 'Privacy',
-                        subtitle:
-                            'You control who opens your wallet with timed consent codes.',
-                        last: true,
+                      _InfoTile(
+                        icon: Icons.security_rounded,
+                        tint: AppColors.infoSoft,
+                        color: AppColors.info,
+                        title: l10n.privacy,
+                        subtitle: l10n.privacySubtitle,
+                      ),
+                      const Divider(height: 1, color: AppColors.line),
+                      _InfoTile(
+                        icon: wallet.apiReachable
+                            ? Icons.cloud_done_rounded
+                            : Icons.cloud_off_rounded,
+                        tint: wallet.apiReachable
+                            ? AppColors.mintSoft
+                            : AppColors.claySoft,
+                        color: wallet.apiReachable
+                            ? AppColors.forest
+                            : AppColors.clay,
+                        title: wallet.apiReachable
+                            ? l10n.apiConnected
+                            : l10n.apiUnreachable,
+                        subtitle: wallet.apiBaseUrl,
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              tooltip: l10n.retryConnection,
+                              onPressed: () =>
+                                  ref.read(walletProvider.notifier).probeApi(),
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                            ),
+                            IconButton(
+                              tooltip: l10n.editApiUrl,
+                              onPressed: () =>
+                                  _editApiUrl(context, ref, wallet.apiBaseUrl),
+                              icon: const Icon(Icons.edit_rounded, size: 18),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -577,7 +233,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Build v0.2.0. Mobile and web share one Railway backend.',
+                          l10n.buildInfo,
                           style: GoogleFonts.manrope(
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink,
@@ -598,7 +254,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     context.go('/login');
                   },
                   icon: const Icon(Icons.logout_rounded, size: 19),
-                  label: const Text('Sign out'),
+                  label: Text(l10n.signOut),
                 ),
               ),
             ],

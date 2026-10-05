@@ -170,6 +170,63 @@ h3,
   line-height: 1.35;
 }
 
+.sidebarLang {
+  margin-top: 18px;
+}
+
+.langSwitch {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(10, 92, 73, 0.08);
+  border: 1px solid rgba(10, 92, 73, 0.16);
+}
+
+.langSwitch button {
+  border: 0;
+  background: transparent;
+  color: var(--forest);
+  font-weight: 800;
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  padding: 6px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.langSwitch button.isActive {
+  background: var(--forest);
+  color: #fffcf7;
+}
+
+.langSwitchOnDark {
+  background: rgba(255, 252, 247, 0.12);
+  border-color: rgba(255, 252, 247, 0.22);
+}
+
+.langSwitchOnDark button {
+  color: #fffcf7;
+}
+
+.langSwitchOnDark button.isActive {
+  background: rgba(255, 252, 247, 0.92);
+  color: var(--forest);
+}
+
+.authLangRow {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+
+.topbarMeta {
+  display: flex;
+  align-items: flex-end;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .userCard {
   background: rgba(255, 252, 247, 0.08);
   border: 1px solid rgba(255, 252, 247, 0.14);

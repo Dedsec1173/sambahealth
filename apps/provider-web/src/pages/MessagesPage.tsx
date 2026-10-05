@@ -1,7 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { api, MessageThread, ThreadMessage } from "../api";
 
 export function MessagesPage() {
+  const { t } = useTranslation();
   const [threads, setThreads] = useState<MessageThread[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
@@ -35,7 +37,7 @@ export function MessagesPage() {
         setLoading(true);
         await refreshThreads();
       } catch (err) {
-        if (alive) setError(err instanceof Error ? err.message : "Could not load inbox");
+        if (alive) setError(err instanceof Error ? err.message : t("messages.empty"));
       } finally {
         if (alive) setLoading(false);
       }
@@ -59,7 +61,7 @@ export function MessagesPage() {
       setDraft("");
       await openThread(selected.id);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send message");
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
     } finally {
       setBusy(false);
     }
@@ -68,11 +70,9 @@ export function MessagesPage() {
   return (
     <div className="stack">
       <section className="heroPanel">
-        <p className="kicker">Message center</p>
-        <h1 className="pageTitle">Patient inbox</h1>
-        <p className="muted">
-          Reply to patients who booked with you, linked care, or wrote first.
-        </p>
+        <p className="kicker">{t("messages.title")}</p>
+        <h1 className="pageTitle">{t("nav.inbox")}</h1>
+        <p className="muted">{t("messages.subtitle")}</p>
       </section>
 
       {error ? <p className="chipAlert">{error}</p> : null}
@@ -80,7 +80,7 @@ export function MessagesPage() {
       <div className="messageLayout">
         <section className="card messageList">
           <h2>Conversations</h2>
-          {loading ? <p className="muted">Loading inbox…</p> : null}
+          {loading ? <p className="muted">{t("messages.loading")}</p> : null}
           {!loading && threads.length === 0 ? (
             <p className="muted">No patient messages yet.</p>
           ) : null}
@@ -99,7 +99,7 @@ export function MessagesPage() {
                   ) : null}
                 </div>
                 <span className="muted">
-                  {thread.lastMessage?.body || "No messages yet"}
+                  {thread.lastMessage?.body || t("messages.empty")}
                 </span>
               </button>
             ))}
@@ -141,10 +141,10 @@ export function MessagesPage() {
                   rows={3}
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder="Write a reply to your patient"
+                  placeholder={t("messages.placeholder")}
                 />
                 <button className="btn btnPrimary" type="submit" disabled={busy}>
-                  {busy ? "Sending…" : "Send reply"}
+                  {busy ? t("messages.sending") : t("messages.send")}
                 </button>
               </form>
             </>

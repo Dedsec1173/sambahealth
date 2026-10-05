@@ -1,0 +1,1214 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_fr.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('fr'),
+  ];
+
+  /// No description provided for @appTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Samba Health'**
+  String get appTitle;
+
+  /// No description provided for @hospitalDigitalWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Hospital digital wallet'**
+  String get hospitalDigitalWallet;
+
+  /// No description provided for @brandQuote.
+  ///
+  /// In en, this message translates to:
+  /// **'I am because we are.'**
+  String get brandQuote;
+
+  /// No description provided for @navWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Wallet'**
+  String get navWallet;
+
+  /// No description provided for @navRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'Records'**
+  String get navRecords;
+
+  /// No description provided for @navInbox.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get navInbox;
+
+  /// No description provided for @navConsent.
+  ///
+  /// In en, this message translates to:
+  /// **'Consent'**
+  String get navConsent;
+
+  /// No description provided for @navProfile.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get navProfile;
+
+  /// No description provided for @welcomeBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back'**
+  String get welcomeBack;
+
+  /// No description provided for @welcomeBackNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome back, {name}'**
+  String welcomeBackNamed(String name);
+
+  /// No description provided for @signInSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with your phone and PIN. Mobile and web share the same wallet.'**
+  String get signInSubtitle;
+
+  /// No description provided for @phoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get phoneLabel;
+
+  /// No description provided for @pinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit PIN'**
+  String get pinLabel;
+
+  /// No description provided for @signIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get signIn;
+
+  /// No description provided for @signingIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in…'**
+  String get signingIn;
+
+  /// No description provided for @createNewWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a new wallet'**
+  String get createNewWallet;
+
+  /// No description provided for @errorEnterPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your phone number.'**
+  String get errorEnterPhone;
+
+  /// No description provided for @errorEnterPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your 6-digit PIN.'**
+  String get errorEnterPin;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @languageEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEnglish;
+
+  /// No description provided for @languageFrench.
+  ///
+  /// In en, this message translates to:
+  /// **'French'**
+  String get languageFrench;
+
+  /// No description provided for @switchToFrench.
+  ///
+  /// In en, this message translates to:
+  /// **'Français'**
+  String get switchToFrench;
+
+  /// No description provided for @switchToEnglish.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get switchToEnglish;
+
+  /// No description provided for @createWalletTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Create your wallet'**
+  String get createWalletTitle;
+
+  /// No description provided for @createWalletSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Complete clinical profile for hospital use'**
+  String get createWalletSubtitle;
+
+  /// No description provided for @createWalletIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctors need accurate identity and clinical basics before they can treat you safely.'**
+  String get createWalletIntro;
+
+  /// No description provided for @identitySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get identitySection;
+
+  /// No description provided for @identityHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Who you are, so clinics can match the right wallet.'**
+  String get identityHint;
+
+  /// No description provided for @fullNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
+  String get fullNameLabel;
+
+  /// No description provided for @dateOfBirthLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth'**
+  String get dateOfBirthLabel;
+
+  /// No description provided for @selectDateOfBirth.
+  ///
+  /// In en, this message translates to:
+  /// **'Select date of birth'**
+  String get selectDateOfBirth;
+
+  /// No description provided for @sexLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sex'**
+  String get sexLabel;
+
+  /// No description provided for @sexFemale.
+  ///
+  /// In en, this message translates to:
+  /// **'Female'**
+  String get sexFemale;
+
+  /// No description provided for @sexMale.
+  ///
+  /// In en, this message translates to:
+  /// **'Male'**
+  String get sexMale;
+
+  /// No description provided for @sexOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get sexOther;
+
+  /// No description provided for @sexUnspecified.
+  ///
+  /// In en, this message translates to:
+  /// **'Prefer not to say'**
+  String get sexUnspecified;
+
+  /// No description provided for @cityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get cityLabel;
+
+  /// No description provided for @clinicalBasics.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinical basics'**
+  String get clinicalBasics;
+
+  /// No description provided for @clinicalBasicsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Shared with authorised clinicians after you grant access.'**
+  String get clinicalBasicsHint;
+
+  /// No description provided for @bloodGroupLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood group'**
+  String get bloodGroupLabel;
+
+  /// No description provided for @allergiesLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Known allergies'**
+  String get allergiesLabel;
+
+  /// No description provided for @allergiesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Penicillin, peanuts…'**
+  String get allergiesHint;
+
+  /// No description provided for @conditionsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Chronic conditions'**
+  String get conditionsLabel;
+
+  /// No description provided for @conditionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hypertension, asthma…'**
+  String get conditionsHint;
+
+  /// No description provided for @emergencySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency contact'**
+  String get emergencySection;
+
+  /// No description provided for @emergencyNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact name'**
+  String get emergencyNameLabel;
+
+  /// No description provided for @emergencyPhoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact phone'**
+  String get emergencyPhoneLabel;
+
+  /// No description provided for @securitySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get securitySection;
+
+  /// No description provided for @confirmPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm PIN'**
+  String get confirmPinLabel;
+
+  /// No description provided for @acceptTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'I accept the terms and conditions'**
+  String get acceptTerms;
+
+  /// No description provided for @readTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Read terms'**
+  String get readTerms;
+
+  /// No description provided for @createWalletCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Create wallet'**
+  String get createWalletCta;
+
+  /// No description provided for @creatingWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating…'**
+  String get creatingWallet;
+
+  /// No description provided for @alreadyHaveWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Already have a wallet? Sign in'**
+  String get alreadyHaveWallet;
+
+  /// No description provided for @errorFullName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your full name.'**
+  String get errorFullName;
+
+  /// No description provided for @errorValidPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid phone number.'**
+  String get errorValidPhone;
+
+  /// No description provided for @errorSelectBirth.
+  ///
+  /// In en, this message translates to:
+  /// **'Select your date of birth.'**
+  String get errorSelectBirth;
+
+  /// No description provided for @errorEnterCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your city.'**
+  String get errorEnterCity;
+
+  /// No description provided for @errorSelectBlood.
+  ///
+  /// In en, this message translates to:
+  /// **'Select your blood group.'**
+  String get errorSelectBlood;
+
+  /// No description provided for @errorChoosePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a 6-digit PIN.'**
+  String get errorChoosePin;
+
+  /// No description provided for @errorPinMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN codes do not match.'**
+  String get errorPinMismatch;
+
+  /// No description provided for @errorAcceptTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept the terms and conditions to continue.'**
+  String get errorAcceptTerms;
+
+  /// No description provided for @dateOfBirthHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of birth'**
+  String get dateOfBirthHelp;
+
+  /// No description provided for @termsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms and conditions'**
+  String get termsTitle;
+
+  /// No description provided for @termsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Samba Health is a digital health wallet that stores your medical visits, prescriptions, laboratory results and vaccinations. The application helps you consult your record, manage access consents and receive explanations in plain language.'**
+  String get termsBody;
+
+  /// No description provided for @termsClose.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand'**
+  String get termsClose;
+
+  /// No description provided for @helloNamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Hello {name}'**
+  String helloNamed(String name);
+
+  /// No description provided for @goOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Go online'**
+  String get goOnline;
+
+  /// No description provided for @goOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Go offline'**
+  String get goOffline;
+
+  /// No description provided for @healthSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'Health summary'**
+  String get healthSummary;
+
+  /// No description provided for @bloodGroupChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Group {type}'**
+  String bloodGroupChip(String type);
+
+  /// No description provided for @latestVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest visit'**
+  String get latestVisit;
+
+  /// No description provided for @noVisitYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No visit yet. A clinician note will appear here.'**
+  String get noVisitYet;
+
+  /// No description provided for @quickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get quickActions;
+
+  /// No description provided for @shareCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Share code'**
+  String get shareCode;
+
+  /// No description provided for @askCompanion.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask companion'**
+  String get askCompanion;
+
+  /// No description provided for @medicines.
+  ///
+  /// In en, this message translates to:
+  /// **'Medicines'**
+  String get medicines;
+
+  /// No description provided for @labs.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs'**
+  String get labs;
+
+  /// No description provided for @todayLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'TODAY'**
+  String get todayLabel;
+
+  /// No description provided for @nextAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Next appointment'**
+  String get nextAppointment;
+
+  /// No description provided for @noClinicianBooked.
+  ///
+  /// In en, this message translates to:
+  /// **'No clinician booked yet'**
+  String get noClinicianBooked;
+
+  /// No description provided for @bookVisitWithDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Book a visit with your doctor'**
+  String get bookVisitWithDoctor;
+
+  /// No description provided for @bookAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Book appointment'**
+  String get bookAppointment;
+
+  /// No description provided for @changeAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Change appointment'**
+  String get changeAppointment;
+
+  /// No description provided for @todayDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Today · {date}'**
+  String todayDate(String date);
+
+  /// No description provided for @bookVisitTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Book a visit'**
+  String get bookVisitTitle;
+
+  /// No description provided for @bookVisitSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Search the public doctor directory'**
+  String get bookVisitSubtitle;
+
+  /// No description provided for @findDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Find a doctor'**
+  String get findDoctor;
+
+  /// No description provided for @findDoctorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Profiles registered on Samba Health are public to patients.'**
+  String get findDoctorHint;
+
+  /// No description provided for @searchDoctorHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search name, specialty or facility'**
+  String get searchDoctorHint;
+
+  /// No description provided for @noDoctorsMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No doctors match that search yet. Ask a clinician to register on the doctors portal.'**
+  String get noDoctorsMatch;
+
+  /// No description provided for @whenAndWhy.
+  ///
+  /// In en, this message translates to:
+  /// **'When and why'**
+  String get whenAndWhy;
+
+  /// No description provided for @appointmentDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment day'**
+  String get appointmentDay;
+
+  /// No description provided for @appointmentTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment time'**
+  String get appointmentTime;
+
+  /// No description provided for @reasonForVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason for visit'**
+  String get reasonForVisit;
+
+  /// No description provided for @bookingWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking with {name} at {facility}'**
+  String bookingWith(String name, String facility);
+
+  /// No description provided for @confirmAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm appointment'**
+  String get confirmAppointment;
+
+  /// No description provided for @booking.
+  ///
+  /// In en, this message translates to:
+  /// **'Booking…'**
+  String get booking;
+
+  /// No description provided for @selectDoctorFirst.
+  ///
+  /// In en, this message translates to:
+  /// **'Search and select a doctor first.'**
+  String get selectDoctorFirst;
+
+  /// No description provided for @pickFutureTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick a time in the future.'**
+  String get pickFutureTime;
+
+  /// No description provided for @visitBookedWith.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit booked with {name}'**
+  String visitBookedWith(String name);
+
+  /// No description provided for @generalConsultation.
+  ///
+  /// In en, this message translates to:
+  /// **'General consultation'**
+  String get generalConsultation;
+
+  /// No description provided for @consultation.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation'**
+  String get consultation;
+
+  /// No description provided for @yearsExperience.
+  ///
+  /// In en, this message translates to:
+  /// **'{years} yrs experience'**
+  String yearsExperience(int years);
+
+  /// No description provided for @recordsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Health records'**
+  String get recordsTitle;
+
+  /// No description provided for @recordsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits, medicines, labs and more'**
+  String get recordsSubtitle;
+
+  /// No description provided for @filterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get filterAll;
+
+  /// No description provided for @filterVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits'**
+  String get filterVisits;
+
+  /// No description provided for @filterMedicines.
+  ///
+  /// In en, this message translates to:
+  /// **'Medicines'**
+  String get filterMedicines;
+
+  /// No description provided for @filterLabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs'**
+  String get filterLabs;
+
+  /// No description provided for @filterVaccines.
+  ///
+  /// In en, this message translates to:
+  /// **'Vaccines'**
+  String get filterVaccines;
+
+  /// No description provided for @noRecords.
+  ///
+  /// In en, this message translates to:
+  /// **'No records in this filter yet.'**
+  String get noRecords;
+
+  /// No description provided for @recordDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'Record detail'**
+  String get recordDetail;
+
+  /// No description provided for @integrity.
+  ///
+  /// In en, this message translates to:
+  /// **'Integrity'**
+  String get integrity;
+
+  /// No description provided for @facility.
+  ///
+  /// In en, this message translates to:
+  /// **'Facility'**
+  String get facility;
+
+  /// No description provided for @clinician.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinician'**
+  String get clinician;
+
+  /// No description provided for @summary.
+  ///
+  /// In en, this message translates to:
+  /// **'Summary'**
+  String get summary;
+
+  /// No description provided for @inboxTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Inbox'**
+  String get inboxTitle;
+
+  /// No description provided for @inboxSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Messages with your clinicians'**
+  String get inboxSubtitle;
+
+  /// No description provided for @noThreads.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations yet. Message a doctor to start.'**
+  String get noThreads;
+
+  /// No description provided for @messageDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Message a doctor'**
+  String get messageDoctor;
+
+  /// No description provided for @newMessageTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New message'**
+  String get newMessageTitle;
+
+  /// No description provided for @chooseDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a doctor'**
+  String get chooseDoctor;
+
+  /// No description provided for @messageBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your message'**
+  String get messageBody;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @sending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sending;
+
+  /// No description provided for @typeMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Type a message'**
+  String get typeMessage;
+
+  /// No description provided for @unreadCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} unread'**
+  String unreadCount(int count);
+
+  /// No description provided for @consentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Consent'**
+  String get consentTitle;
+
+  /// No description provided for @consentSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Control who can open your wallet'**
+  String get consentSubtitle;
+
+  /// No description provided for @activeGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Active grants'**
+  String get activeGrants;
+
+  /// No description provided for @noGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'No active shares. Create a share code for your doctor.'**
+  String get noGrants;
+
+  /// No description provided for @createShareCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Create share code'**
+  String get createShareCode;
+
+  /// No description provided for @revoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get revoke;
+
+  /// No description provided for @shareCodeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with a doctor'**
+  String get shareCodeTitle;
+
+  /// No description provided for @shareCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Show this code to your clinician. It expires after use or time.'**
+  String get shareCodeHint;
+
+  /// No description provided for @copyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get copyCode;
+
+  /// No description provided for @codeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Share code copied'**
+  String get codeCopied;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @companionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Health companion'**
+  String get companionTitle;
+
+  /// No description provided for @companionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain-language explanations'**
+  String get companionSubtitle;
+
+  /// No description provided for @companionHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask about a visit, medicine or lab result'**
+  String get companionHint;
+
+  /// No description provided for @ask.
+  ///
+  /// In en, this message translates to:
+  /// **'Ask'**
+  String get ask;
+
+  /// No description provided for @profilePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get profilePhone;
+
+  /// No description provided for @profileBirthDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Birth date'**
+  String get profileBirthDate;
+
+  /// No description provided for @profileSex.
+  ///
+  /// In en, this message translates to:
+  /// **'Sex'**
+  String get profileSex;
+
+  /// No description provided for @profileCity.
+  ///
+  /// In en, this message translates to:
+  /// **'City'**
+  String get profileCity;
+
+  /// No description provided for @profileBloodGroup.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood group'**
+  String get profileBloodGroup;
+
+  /// No description provided for @profileAllergies.
+  ///
+  /// In en, this message translates to:
+  /// **'Allergies'**
+  String get profileAllergies;
+
+  /// No description provided for @profileConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Conditions'**
+  String get profileConditions;
+
+  /// No description provided for @profileEmergencyContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency contact'**
+  String get profileEmergencyContact;
+
+  /// No description provided for @profileEmergencyPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency phone'**
+  String get profileEmergencyPhone;
+
+  /// No description provided for @noneListed.
+  ///
+  /// In en, this message translates to:
+  /// **'None listed'**
+  String get noneListed;
+
+  /// No description provided for @notSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get notSet;
+
+  /// No description provided for @client.
+  ///
+  /// In en, this message translates to:
+  /// **'Client'**
+  String get client;
+
+  /// No description provided for @clientSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'{platform} patient wallet, synced through the shared Samba API.'**
+  String clientSubtitle(String platform);
+
+  /// No description provided for @platformWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Web'**
+  String get platformWeb;
+
+  /// No description provided for @platformMobile.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile'**
+  String get platformMobile;
+
+  /// No description provided for @privacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get privacy;
+
+  /// No description provided for @privacySubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'GDPR-compatible architecture, off-chain data, integrity hashes.'**
+  String get privacySubtitle;
+
+  /// No description provided for @apiConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'API connected'**
+  String get apiConnected;
+
+  /// No description provided for @apiUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'API unreachable'**
+  String get apiUnreachable;
+
+  /// No description provided for @retryConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry connection'**
+  String get retryConnection;
+
+  /// No description provided for @editApiUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit API URL'**
+  String get editApiUrl;
+
+  /// No description provided for @buildInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'Build v0.2.0. Mobile and web share one Railway backend.'**
+  String get buildInfo;
+
+  /// No description provided for @signOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get signOut;
+
+  /// No description provided for @connectMobileWeb.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect mobile and web'**
+  String get connectMobileWeb;
+
+  /// No description provided for @connectMobileWebHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app'**
+  String get connectMobileWebHint;
+
+  /// No description provided for @apiBaseUrl.
+  ///
+  /// In en, this message translates to:
+  /// **'API base URL'**
+  String get apiBaseUrl;
+
+  /// No description provided for @useThisSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this site'**
+  String get useThisSite;
+
+  /// No description provided for @railwayLive.
+  ///
+  /// In en, this message translates to:
+  /// **'Railway live'**
+  String get railwayLive;
+
+  /// No description provided for @saveAndSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and sync'**
+  String get saveAndSync;
+
+  /// No description provided for @apiSetTo.
+  ///
+  /// In en, this message translates to:
+  /// **'API set to {url}'**
+  String apiSetTo(String url);
+
+  /// No description provided for @languagePreference.
+  ///
+  /// In en, this message translates to:
+  /// **'App language'**
+  String get languagePreference;
+
+  /// No description provided for @languagePreferenceHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose English or French for the patient wallet.'**
+  String get languagePreferenceHint;
+
+  /// No description provided for @onboardingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get onboardingContinue;
+
+  /// No description provided for @onboardingGetStarted.
+  ///
+  /// In en, this message translates to:
+  /// **'Get started'**
+  String get onboardingGetStarted;
+
+  /// No description provided for @onboardingSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get onboardingSkip;
+
+  /// No description provided for @splashLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Opening your wallet…'**
+  String get splashLoading;
+
+  /// No description provided for @offlineBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'You are offline. Changes will sync when you reconnect.'**
+  String get offlineBanner;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'fr'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'fr':
+      return AppLocalizationsFr();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

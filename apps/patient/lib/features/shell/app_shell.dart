@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_colors.dart';
 
 class AppShell extends StatelessWidget {
@@ -13,6 +14,7 @@ class AppShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final index = navigationShell.currentIndex;
+    final l10n = context.l10n;
 
     return Scaffold(
       extendBody: true,
@@ -54,46 +56,46 @@ class AppShell extends StatelessWidget {
                       initialLocation: next == index,
                     );
                   },
-                  destinations: const [
+                  destinations: [
                     NavigationDestination(
-                      icon: Icon(Icons.account_balance_wallet_outlined),
-                      selectedIcon: Icon(
+                      icon: const Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: const Icon(
                         Icons.account_balance_wallet_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Wallet',
+                      label: l10n.navWallet,
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.folder_open_rounded),
-                      selectedIcon: Icon(
+                      icon: const Icon(Icons.folder_open_rounded),
+                      selectedIcon: const Icon(
                         Icons.folder_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Records',
+                      label: l10n.navRecords,
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.chat_bubble_outline_rounded),
-                      selectedIcon: Icon(
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      selectedIcon: const Icon(
                         Icons.chat_bubble_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Inbox',
+                      label: l10n.navInbox,
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.verified_user_outlined),
-                      selectedIcon: Icon(
+                      icon: const Icon(Icons.verified_user_outlined),
+                      selectedIcon: const Icon(
                         Icons.verified_user_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Consent',
+                      label: l10n.navConsent,
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.person_outline_rounded),
-                      selectedIcon: Icon(
+                      icon: const Icon(Icons.person_outline_rounded),
+                      selectedIcon: const Icon(
                         Icons.person_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Profile',
+                      label: l10n.navProfile,
                     ),
                   ],
                 ),

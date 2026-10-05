@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -91,7 +92,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       initialDate: _day.isBefore(now) ? now.add(const Duration(days: 1)) : _day,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 180)),
-      helpText: 'Appointment day',
+      helpText: context.l10n.appointmentDay,
     );
     if (picked != null && mounted) {
       setState(() {
@@ -102,39 +103,14 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
     }
   }
 
-  Future<void> _loadSlots() async {
-    final doctor = _selected;
-    if (doctor == null) {
-      setState(() {
-        _slots = const [];
-        _slot = null;
-      });
-      return;
-    }
-    setState(() {
-      _slotsLoading = true;
-      _error = null;
-    });
-    try {
-      final slots = await ref.read(walletProvider.notifier).doctorSlots(
-            clinicianId: doctor.id,
-            day: _day,
-          );
-      if (!mounted) return;
-      setState(() {
-        _slots = slots;
-        _slotsLoading = false;
-        if (_slot != null && slots.every((item) => item != _slot)) {
-          _slot = null;
-        }
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _slotsLoading = false;
-        _slots = const [];
-        _error = '$error'.replaceFirst('Exception: ', '');
-      });
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time,
+      helpText: context.l10n.appointmentTime,
+    );
+    if (picked != null && mounted) {
+      setState(() => _time = picked);
     }
   }
 
@@ -142,15 +118,11 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
     final doctor = _selected;
     final when = _slot;
     if (doctor == null) {
-      setState(() => _error = 'Search and select a doctor first.');
+      setState(() => _error = context.l10n.selectDoctorFirst);
       return;
     }
-    if (when == null) {
-      setState(() => _error = 'Pick an open slot from the doctor availability.');
-      return;
-    }
-    if (when.isBefore(DateTime.now())) {
-      setState(() => _error = 'Pick a time in the future.');
+    if (_when.isBefore(DateTime.now())) {
+      setState(() => _error = context.l10n.pickFutureTime);
       return;
     }
     setState(() {
@@ -162,16 +134,12 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
             clinicianId: doctor.id,
             when: when,
             reason: _reason.text.trim().isEmpty
-                ? 'Consultation'
+                ? context.l10n.consultation
                 : _reason.text.trim(),
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Request sent to ${doctor.displayName}. Waiting for doctor validation.',
-          ),
-        ),
+        SnackBar(content: Text(context.l10n.visitBookedWith(doctor.displayName))),
       );
       context.go('/wallet');
     } catch (error) {
@@ -213,7 +181,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Request a visit',
+                            context.l10n.bookVisitTitle,
                             style: GoogleFonts.fraunces(
                               fontSize: 24,
                               fontWeight: FontWeight.w600,
@@ -221,7 +189,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                             ),
                           ),
                           Text(
-                            'Pick an open slot. The doctor validates before it is confirmed.',
+                            context.l10n.bookVisitSubtitle,
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontWeight: FontWeight.w700,
@@ -243,7 +211,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Find a doctor',
+                        context.l10n.findDoctor,
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -251,7 +219,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Profiles registered on Samba Health are public to patients. Booking is two-sided: you request, the doctor validates.',
+                        context.l10n.findDoctorHint,
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -264,7 +232,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         textInputAction: TextInputAction.search,
                         onSubmitted: _loadDoctors,
                         decoration: InputDecoration(
-                          labelText: 'Search name, specialty or facility',
+                          labelText: context.l10n.searchDoctorHint,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: IconButton(
                             onPressed: () => _loadDoctors(_search.text),
@@ -285,7 +253,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
               else if (_doctors.isEmpty)
                 SambaCard(
                   child: Text(
-                    'No doctors match that search yet. Ask a clinician to register on the doctors portal.',
+                    context.l10n.noDoctorsMatch,
                     style: GoogleFonts.manrope(
                       color: AppColors.muted,
                       height: 1.45,
@@ -315,7 +283,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'When and why',
+                        context.l10n.whenAndWhy,
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -363,15 +331,18 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                       TextField(
                         controller: _reason,
                         textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Reason for visit',
-                          prefixIcon: Icon(Icons.notes_rounded),
+                        decoration: InputDecoration(
+                          labelText: context.l10n.reasonForVisit,
+                          prefixIcon: const Icon(Icons.notes_rounded),
                         ),
                       ),
                       if (_selected != null) ...[
                         const SizedBox(height: 12),
                         Text(
-                          'Requesting ${_selected!.displayName} at ${_selected!.facility}. Confirmation needs doctor validation.',
+                          context.l10n.bookingWith(
+                            _selected!.displayName,
+                            _selected!.facility,
+                          ),
                           style: GoogleFonts.manrope(
                             color: AppColors.forest,
                             fontWeight: FontWeight.w800,
@@ -398,9 +369,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.event_available_rounded),
-                        label: Text(
-                          _busy ? 'Sending request…' : 'Request appointment',
-                        ),
+                        label: Text(_busy ? context.l10n.booking : context.l10n.confirmAppointment),
                       ),
                     ],
                   ),

@@ -1,11 +1,7 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { events as demoEvents, patient as demoPatient } from "../data/demo";
-import {
-  api,
-  type AppointmentRequest,
-  type CarePatient,
-  type DoctorAvailability,
-} from "../api";
+import { api, type CarePatient } from "../api";
+import { useTranslation } from "react-i18next";
 import { useAuth } from "../auth";
 
 type RecordItem = (typeof demoEvents)[number];
@@ -42,6 +38,7 @@ function formatWhen(value?: string) {
 
 export function DoctorHome() {
   const { user, profile } = useAuth();
+  const { t, i18n } = useTranslation();
   const [note, setNote] = useState("");
   const [savedHash, setSavedHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -138,15 +135,15 @@ export function DoctorHome() {
     setHistory(data.records || []);
     setSelectedPhone(phone);
     setSelectedLink(list.find((item) => item.patientPhone === phone) || null);
-    const status = String(data.appointment?.status || "none").toLowerCase();
-    const blank =
-      !data.appointment?.when ||
-      status === "none" ||
-      status === "declined" ||
-      String(data.appointment?.reason || "")
-        .toLowerCase()
-        .includes("no appointment");
-    if (blank) {
+    if (data.appointment?.when) {
+      const stamp = new Date(data.appointment.when);
+      const when = stamp.toLocaleString(i18n.language?.startsWith("fr") ? "fr-FR" : "en-GB", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      });
       setAppointment({
         when: "Not scheduled",
         reason: "No appointment",
@@ -164,8 +161,8 @@ export function DoctorHome() {
   }
 
   useEffect(() => {
-    Promise.all([refreshRoster(), refreshAppointments()]).catch((err) => {
-      setError(err instanceof Error ? err.message : "Could not load care roster.");
+    refreshRoster().catch((err) => {
+      setError(err instanceof Error ? err.message : t("doctor.loadRosterError"));
     });
   }, []);
 
@@ -238,11 +235,11 @@ export function DoctorHome() {
         relationship: linkForm.relationship,
         notes: linkForm.notes,
       });
-      setLinkMessage("Care relationship opened. Patient is on your roster.");
+      setLinkMessage(t("doctor.relationshipOpened"));
       setLinkForm((current) => ({ ...current, shareCode: "", notes: "" }));
       await refreshRoster(linkForm.patientPhone.replace(/\D/g, ""));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not link patient.");
+      setError(err instanceof Error ? err.message : t("doctor.linkError"));
     } finally {
       setLinkBusy(false);
     }
@@ -252,17 +249,17 @@ export function DoctorHome() {
     if (!selectedLink) return;
     try {
       await api.endCareLink(selectedLink.linkId);
-      setLinkMessage("Care relationship ended.");
+      setLinkMessage(t("doctor.relationshipEnded"));
       await refreshRoster();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not end relationship.");
+      setError(err instanceof Error ? err.message : t("doctor.endError"));
     }
   }
 
   async function saveNote() {
     if (!note.trim()) return;
     if (!selectedPhone) {
-      setError("Select a linked patient first.");
+      setError(t("doctor.selectPatientFirst"));
       return;
     }
     try {
@@ -277,7 +274,7 @@ export function DoctorHome() {
       setNote("");
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not reach the API.");
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
     }
   }
 
@@ -285,11 +282,9 @@ export function DoctorHome() {
     <div className="grid workspace">
       <section className="heroBanner">
         <div>
-          <p className="kicker">Clinic workspace</p>
-          <h1 className="pageTitle">Your care panel</h1>
-          <p className="muted">
-            Patients request visits from your open slots. You validate each request before it is confirmed.
-          </p>
+          <p className="kicker">{t("doctor.workspaceKicker")}</p>
+          <h1 className="pageTitle">{t("doctor.workspaceTitle")}</h1>
+          <p className="muted">{t("doctor.workspaceIntro")}</p>
         </div>
         <div className="doctorCard">
           <div className="avatar avatarGold">{doctorInitials}</div>
@@ -299,7 +294,7 @@ export function DoctorHome() {
               {profile?.fullName || user?.name}
             </strong>
             <p className="muted">
-              {profile?.specialty || "Doctor"} · {profile?.facility || user?.facility}
+              {profile?.specialty || t("roles.doctor")} · {profile?.facility || user?.facility}
             </p>
             <p className="muted">
               License {profile?.licenseNumber || "—"} · {profile?.city || "Cameroon"}
@@ -311,167 +306,30 @@ export function DoctorHome() {
 
       <div className="statStrip">
         <article>
-          <span>Linked patients</span>
+          <span>{t("doctor.linkedPatients")}</span>
           <strong>{roster.length}</strong>
         </article>
         <article>
-          <span>Pending requests</span>
-          <strong>{pendingRequests.length}</strong>
+          <span>{t("doctor.activeChart")}</span>
+          <strong>{selectedPhone ? "1" : "0"}</strong>
         </article>
         <article>
-          <span>Confirmed visits</span>
-          <strong>{upcomingConfirmed.length}</strong>
+          <span>{t("doctor.experience")}</span>
+          <strong>{profile?.yearsExperience != null ? t("doctor.years", { count: profile.yearsExperience }) : "—"}</strong>
         </article>
       </div>
 
       <section className="card glassCard">
         <div className="cardHead">
           <div>
-            <p className="kicker">Visit validation</p>
-            <h3>Pending appointment requests</h3>
+            <p className="kicker">{t("doctor.careKicker")}</p>
+            <h3>{t("doctor.careTitle")}</h3>
           </div>
         </div>
-        <p className="muted">
-          Approve only when the slot still fits your availability. Declined requests free the slot for other patients.
-        </p>
-        {pendingRequests.length === 0 ? (
-          <p className="chip chipSoft">No pending requests right now.</p>
-        ) : (
-          <div className="requestList">
-            {pendingRequests.map((item) => (
-              <article className="requestRow" key={item.id}>
-                <div>
-                  <strong>{item.patientName}</strong>
-                  <p className="muted">{formatWhen(item.when)}</p>
-                  <p>{item.reason}</p>
-                  <p className="muted">
-                    {item.facility}
-                    {item.patientSambaId ? ` · ${item.patientSambaId}` : ""}
-                  </p>
-                </div>
-                <div className="requestActions">
-                  <button
-                    className="btn btnPrimary"
-                    type="button"
-                    disabled={decideBusy === item.id}
-                    onClick={() => decideRequest(item.id, "approve")}
-                  >
-                    {decideBusy === item.id ? "Saving…" : "Approve"}
-                  </button>
-                  <button
-                    className="btn btnGhost"
-                    type="button"
-                    disabled={decideBusy === item.id}
-                    onClick={() => decideRequest(item.id, "decline")}
-                  >
-                    Decline
-                  </button>
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <section className="card">
-        <div className="cardHead">
-          <div>
-            <p className="kicker">Your calendar</p>
-            <h3>Weekly availability</h3>
-          </div>
-        </div>
-        <p className="muted">
-          Patients can only request open slots inside these windows. Updates apply to new requests immediately.
-        </p>
-        <form className="availabilityForm" onSubmit={saveAvailability}>
-          <label>
-            Slot length (minutes)
-            <input
-              className="field"
-              type="number"
-              min={15}
-              step={5}
-              value={availability.slotMinutes}
-              onChange={(e) =>
-                setAvailability((current) => ({
-                  ...current,
-                  slotMinutes: Number(e.target.value) || 30,
-                }))
-              }
-            />
-          </label>
-          <div className="windowList">
-            {availability.weekly.map((window, index) => (
-              <div className="windowRow" key={`${window.day}-${window.start}-${index}`}>
-                <label>
-                  Day
-                  <select
-                    className="field"
-                    value={window.day}
-                    onChange={(e) => updateWindow(index, { day: Number(e.target.value) })}
-                  >
-                    {DAY_LABELS.map((label, day) => (
-                      <option key={label} value={day}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Start
-                  <input
-                    className="field"
-                    type="time"
-                    value={window.start}
-                    onChange={(e) => updateWindow(index, { start: e.target.value })}
-                  />
-                </label>
-                <label>
-                  End
-                  <input
-                    className="field"
-                    type="time"
-                    value={window.end}
-                    onChange={(e) => updateWindow(index, { end: e.target.value })}
-                  />
-                </label>
-                <button
-                  className="btn btnGhost"
-                  type="button"
-                  onClick={() => removeWindow(index)}
-                  disabled={availability.weekly.length <= 1}
-                >
-                  Remove
-                </button>
-              </div>
-            ))}
-          </div>
-          <div className="availabilityActions">
-            <button className="btn btnGhost" type="button" onClick={addWindow}>
-              Add window
-            </button>
-            <button className="btn btnPrimary" type="submit" disabled={availBusy}>
-              {availBusy ? "Saving…" : "Save availability"}
-            </button>
-          </div>
-        </form>
-        {availMessage ? <p className="chip chipInfo">{availMessage}</p> : null}
-      </section>
-
-      <section className="card glassCard">
-        <div className="cardHead">
-          <div>
-            <p className="kicker">Care relationship</p>
-            <h3>Link a patient with consent</h3>
-          </div>
-        </div>
-        <p className="muted">
-          Ask the patient to open Access and tap Share with doctor. Paste their share code here.
-          Phone is optional when the code is unique.
-        </p>
+        <p className="muted">{t("doctor.careHint")}</p>
         <form className="linkForm" onSubmit={onLinkPatient}>
           <label className="span2">
-            Patient share code
+            {t("doctor.shareCode")}
             <input
               className="field"
               required
@@ -481,7 +339,7 @@ export function DoctorHome() {
             />
           </label>
           <label>
-            Patient phone (optional)
+            {t("doctor.patientPhone")}
             <input
               className="field"
               value={linkForm.patientPhone}
@@ -490,20 +348,20 @@ export function DoctorHome() {
             />
           </label>
           <label>
-            Relationship
+            {t("doctor.relationship")}
             <select
               className="field"
               value={linkForm.relationship}
               onChange={(e) => setLinkForm((c) => ({ ...c, relationship: e.target.value }))}
             >
-              <option value="attending">Attending</option>
-              <option value="consultant">Consultant</option>
-              <option value="followup">Follow-up</option>
-              <option value="referring">Referring</option>
+              <option value="attending">{t("doctor.attending")}</option>
+              <option value="consultant">{t("doctor.consultant")}</option>
+              <option value="followup">{t("doctor.followup")}</option>
+              <option value="referring">{t("doctor.referring")}</option>
             </select>
           </label>
           <label className="span2">
-            Clinical note on the link
+            {t("doctor.clinicalNote")}
             <input
               className="field"
               value={linkForm.notes}
@@ -512,7 +370,7 @@ export function DoctorHome() {
             />
           </label>
           <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
-            {linkBusy ? "Linking…" : "Open care relationship"}
+            {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
           </button>
         </form>
         {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
@@ -520,7 +378,7 @@ export function DoctorHome() {
 
       <section className="card">
         <label className="kicker" htmlFor="patient-select">
-          My care roster
+          {t("doctor.roster")}
         </label>
         <select
           id="patient-select"
@@ -528,12 +386,12 @@ export function DoctorHome() {
           value={selectedPhone}
           onChange={(e) => {
             loadPatient(e.target.value).catch((err) => {
-              setError(err instanceof Error ? err.message : "Could not load patient.");
+              setError(err instanceof Error ? err.message : t("doctor.loadPatientError"));
             });
           }}
         >
           {roster.length === 0 ? (
-            <option value="">No linked patients yet</option>
+            <option value="">{t("doctor.noLinked")}</option>
           ) : (
             roster.map((item) => (
               <option key={item.linkId} value={item.patientPhone}>
@@ -552,16 +410,20 @@ export function DoctorHome() {
               <h2 style={{ margin: 0 }}>{patient.fullName}</h2>
               <p className="muted">{patient.sambaId}</p>
               <p>
-                {patient.city} · Blood group {patient.bloodType}
-                {patient.birthDate ? ` · Born ${String(patient.birthDate).slice(0, 10)}` : ""}
+                {patient.city} · {t("doctor.bloodGroup", { type: patient.bloodType })}
+                {patient.birthDate
+                  ? ` · ${t("doctor.born", { date: String(patient.birthDate).slice(0, 10) })}`
+                  : ""}
               </p>
               {selectedLink ? (
-                <p className="chip">Relationship: {selectedLink.relationship}</p>
+                <p className="chip">
+                  {t("doctor.relationshipChip", { value: selectedLink.relationship })}
+                </p>
               ) : null}
               <div>
                 {patient.allergies.map((item) => (
                   <span className="chip chipAlert" key={item}>
-                    Allergy: {item}
+                    {t("doctor.allergy", { item })}
                   </span>
                 ))}
                 {patient.conditions.map((item) => (
@@ -574,18 +436,12 @@ export function DoctorHome() {
           </div>
           {selectedLink ? (
             <button className="btn btnGhost btnBlock" type="button" onClick={endLink}>
-              End care relationship
+              {t("doctor.endRelationship")}
             </button>
           ) : null}
         </section>
         <section className="card rdvCard">
-          <p className="kicker">
-            {appointment.status === "pending"
-              ? "Pending validation"
-              : appointment.status === "approved"
-                ? "Confirmed visit"
-                : "Next appointment"}
-          </p>
+          <p className="kicker">{t("doctor.nextAppointment")}</p>
           <p>
             <strong>{appointment.when}</strong>
           </p>
@@ -601,19 +457,19 @@ export function DoctorHome() {
       </div>
 
       <section className="card">
-        <h3>History</h3>
+        <h3>{t("doctor.history")}</h3>
         <table className="table">
           <thead>
             <tr>
-              <th>Date</th>
-              <th>Event</th>
-              <th>Integrity</th>
+              <th>{t("doctor.date")}</th>
+              <th>{t("doctor.event")}</th>
+              <th>{t("doctor.integrity")}</th>
             </tr>
           </thead>
           <tbody>
             {history.length === 0 ? (
               <tr>
-                <td colSpan={3}>No clinical events yet for this linked wallet.</td>
+                <td colSpan={3}>{t("doctor.noEvents")}</td>
               </tr>
             ) : (
               history.map((event) => (
@@ -634,21 +490,21 @@ export function DoctorHome() {
       </section>
 
       <section className="card">
-        <h3>Add a visit note</h3>
+        <h3>{t("doctor.addVisit")}</h3>
         <textarea
           className="field"
           rows={4}
           value={note}
           onChange={(e) => setNote(e.target.value)}
-          placeholder="Visit summary, hashed on the API"
+          placeholder={t("doctor.visitPlaceholder")}
         />
         <button className="btn btnPrimary btnBlock" type="button" onClick={saveNote}>
-          Save summary
+          {t("doctor.saveSummary")}
         </button>
         {error ? <p className="chipAlert">{error}</p> : null}
         {savedHash ? (
           <p className="chip" style={{ marginTop: 12 }}>
-            Summary saved. Integrity {savedHash}
+            {t("doctor.summarySaved", { hash: savedHash })}
           </p>
         ) : null}
       </section>

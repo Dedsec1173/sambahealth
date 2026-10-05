@@ -1,0 +1,247 @@
+{
+  "@@locale": "en",
+  "appTitle": "Samba Health",
+  "hospitalDigitalWallet": "Hospital digital wallet",
+  "brandQuote": "I am because we are.",
+
+  "navWallet": "Wallet",
+  "navRecords": "Records",
+  "navInbox": "Inbox",
+  "navConsent": "Consent",
+  "navProfile": "Profile",
+
+  "welcomeBack": "Welcome back",
+  "welcomeBackNamed": "Welcome back, {name}",
+  "@welcomeBackNamed": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "signInSubtitle": "Sign in with your phone and PIN. Mobile and web share the same wallet.",
+  "phoneLabel": "Phone",
+  "pinLabel": "6-digit PIN",
+  "signIn": "Sign in",
+  "signingIn": "Signing in…",
+  "createNewWallet": "Create a new wallet",
+  "errorEnterPhone": "Enter your phone number.",
+  "errorEnterPin": "Enter your 6-digit PIN.",
+  "language": "Language",
+  "languageEnglish": "English",
+  "languageFrench": "French",
+  "switchToFrench": "Français",
+  "switchToEnglish": "English",
+
+  "createWalletTitle": "Create your wallet",
+  "createWalletSubtitle": "Complete clinical profile for hospital use",
+  "createWalletIntro": "Doctors need accurate identity and clinical basics before they can treat you safely.",
+  "identitySection": "Identity",
+  "identityHint": "Who you are, so clinics can match the right wallet.",
+  "fullNameLabel": "Full name",
+  "dateOfBirthLabel": "Date of birth",
+  "selectDateOfBirth": "Select date of birth",
+  "sexLabel": "Sex",
+  "sexFemale": "Female",
+  "sexMale": "Male",
+  "sexOther": "Other",
+  "sexUnspecified": "Prefer not to say",
+  "cityLabel": "City",
+  "clinicalBasics": "Clinical basics",
+  "clinicalBasicsHint": "Shared with authorised clinicians after you grant access.",
+  "bloodGroupLabel": "Blood group",
+  "allergiesLabel": "Known allergies",
+  "allergiesHint": "Penicillin, peanuts…",
+  "conditionsLabel": "Chronic conditions",
+  "conditionsHint": "Hypertension, asthma…",
+  "emergencySection": "Emergency contact",
+  "emergencyNameLabel": "Contact name",
+  "emergencyPhoneLabel": "Contact phone",
+  "securitySection": "Security",
+  "confirmPinLabel": "Confirm PIN",
+  "acceptTerms": "I accept the terms and conditions",
+  "readTerms": "Read terms",
+  "createWalletCta": "Create wallet",
+  "creatingWallet": "Creating…",
+  "alreadyHaveWallet": "Already have a wallet? Sign in",
+  "errorFullName": "Enter your full name.",
+  "errorValidPhone": "Enter a valid phone number.",
+  "errorSelectBirth": "Select your date of birth.",
+  "errorEnterCity": "Enter your city.",
+  "errorSelectBlood": "Select your blood group.",
+  "errorChoosePin": "Choose a 6-digit PIN.",
+  "errorPinMismatch": "PIN codes do not match.",
+  "errorAcceptTerms": "Accept the terms and conditions to continue.",
+  "dateOfBirthHelp": "Date of birth",
+
+  "termsTitle": "Terms and conditions",
+  "termsBody": "Samba Health is a digital health wallet that stores your medical visits, prescriptions, laboratory results and vaccinations. The application helps you consult your record, manage access consents and receive explanations in plain language.",
+  "termsClose": "I understand",
+
+  "helloNamed": "Hello {name}",
+  "@helloNamed": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "goOnline": "Go online",
+  "goOffline": "Go offline",
+  "healthSummary": "Health summary",
+  "bloodGroupChip": "Group {type}",
+  "@bloodGroupChip": {
+    "placeholders": {
+      "type": { "type": "String" }
+    }
+  },
+  "latestVisit": "Latest visit",
+  "noVisitYet": "No visit yet. A clinician note will appear here.",
+  "quickActions": "Quick actions",
+  "shareCode": "Share code",
+  "askCompanion": "Ask companion",
+  "medicines": "Medicines",
+  "labs": "Labs",
+  "todayLabel": "TODAY",
+  "nextAppointment": "Next appointment",
+  "noClinicianBooked": "No clinician booked yet",
+  "bookVisitWithDoctor": "Book a visit with your doctor",
+  "bookAppointment": "Book appointment",
+  "changeAppointment": "Change appointment",
+  "todayDate": "Today · {date}",
+  "@todayDate": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+
+  "bookVisitTitle": "Book a visit",
+  "bookVisitSubtitle": "Search the public doctor directory",
+  "findDoctor": "Find a doctor",
+  "findDoctorHint": "Profiles registered on Samba Health are public to patients.",
+  "searchDoctorHint": "Search name, specialty or facility",
+  "noDoctorsMatch": "No doctors match that search yet. Ask a clinician to register on the doctors portal.",
+  "whenAndWhy": "When and why",
+  "appointmentDay": "Appointment day",
+  "appointmentTime": "Appointment time",
+  "reasonForVisit": "Reason for visit",
+  "bookingWith": "Booking with {name} at {facility}",
+  "@bookingWith": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "facility": { "type": "String" }
+    }
+  },
+  "confirmAppointment": "Confirm appointment",
+  "booking": "Booking…",
+  "selectDoctorFirst": "Search and select a doctor first.",
+  "pickFutureTime": "Pick a time in the future.",
+  "visitBookedWith": "Visit booked with {name}",
+  "@visitBookedWith": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "generalConsultation": "General consultation",
+  "consultation": "Consultation",
+  "yearsExperience": "{years} yrs experience",
+  "@yearsExperience": {
+    "placeholders": {
+      "years": { "type": "int" }
+    }
+  },
+
+  "recordsTitle": "Health records",
+  "recordsSubtitle": "Visits, medicines, labs and more",
+  "filterAll": "All",
+  "filterVisits": "Visits",
+  "filterMedicines": "Medicines",
+  "filterLabs": "Labs",
+  "filterVaccines": "Vaccines",
+  "noRecords": "No records in this filter yet.",
+  "recordDetail": "Record detail",
+  "integrity": "Integrity",
+  "facility": "Facility",
+  "clinician": "Clinician",
+  "summary": "Summary",
+
+  "inboxTitle": "Inbox",
+  "inboxSubtitle": "Messages with your clinicians",
+  "noThreads": "No conversations yet. Message a doctor to start.",
+  "messageDoctor": "Message a doctor",
+  "newMessageTitle": "New message",
+  "chooseDoctor": "Choose a doctor",
+  "messageBody": "Your message",
+  "send": "Send",
+  "sending": "Sending…",
+  "typeMessage": "Type a message",
+  "unreadCount": "{count} unread",
+  "@unreadCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "consentTitle": "Consent",
+  "consentSubtitle": "Control who can open your wallet",
+  "activeGrants": "Active grants",
+  "noGrants": "No active shares. Create a share code for your doctor.",
+  "createShareCode": "Create share code",
+  "revoke": "Revoke",
+  "shareCodeTitle": "Share with a doctor",
+  "shareCodeHint": "Show this code to your clinician. It expires after use or time.",
+  "copyCode": "Copy code",
+  "codeCopied": "Share code copied",
+  "close": "Close",
+
+  "companionTitle": "Health companion",
+  "companionSubtitle": "Plain-language explanations",
+  "companionHint": "Ask about a visit, medicine or lab result",
+  "ask": "Ask",
+
+  "profilePhone": "Phone",
+  "profileBirthDate": "Birth date",
+  "profileSex": "Sex",
+  "profileCity": "City",
+  "profileBloodGroup": "Blood group",
+  "profileAllergies": "Allergies",
+  "profileConditions": "Conditions",
+  "profileEmergencyContact": "Emergency contact",
+  "profileEmergencyPhone": "Emergency phone",
+  "noneListed": "None listed",
+  "notSet": "Not set",
+  "client": "Client",
+  "clientSubtitle": "{platform} patient wallet, synced through the shared Samba API.",
+  "@clientSubtitle": {
+    "placeholders": {
+      "platform": { "type": "String" }
+    }
+  },
+  "platformWeb": "Web",
+  "platformMobile": "Mobile",
+  "privacy": "Privacy",
+  "privacySubtitle": "GDPR-compatible architecture, off-chain data, integrity hashes.",
+  "apiConnected": "API connected",
+  "apiUnreachable": "API unreachable",
+  "retryConnection": "Retry connection",
+  "editApiUrl": "Edit API URL",
+  "buildInfo": "Build v0.2.0. Mobile and web share one Railway backend.",
+  "signOut": "Sign out",
+  "connectMobileWeb": "Connect mobile and web",
+  "connectMobileWebHint": "Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app",
+  "apiBaseUrl": "API base URL",
+  "useThisSite": "Use this site",
+  "railwayLive": "Railway live",
+  "saveAndSync": "Save and sync",
+  "apiSetTo": "API set to {url}",
+  "@apiSetTo": {
+    "placeholders": {
+      "url": { "type": "String" }
+    }
+  },
+  "languagePreference": "App language",
+  "languagePreferenceHint": "Choose English or French for the patient wallet.",
+
+  "onboardingContinue": "Continue",
+  "onboardingGetStarted": "Get started",
+  "onboardingSkip": "Skip",
+  "splashLoading": "Opening your wallet…",
+
+  "offlineBanner": "You are offline. Changes will sync when you reconnect."
+}
