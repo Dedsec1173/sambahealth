@@ -515,25 +515,25 @@ h3,
 }
 
 .btnSecondary {
-  background: #e7f6ef;
+  background: #ffffff;
   color: var(--forest-deep);
-  border-color: rgba(10, 92, 73, 0.35);
+  border-color: rgba(10, 92, 73, 0.55);
   box-shadow: 0 10px 22px rgba(10, 92, 73, 0.12);
 }
 
 .btnSecondary:hover {
-  background: #d7f0e4;
+  background: #f3fbf7;
 }
 
 .btnGhost {
-  background: rgba(10, 92, 73, 0.08);
+  background: #ffffff;
   color: var(--forest-deep);
-  border: 1.5px solid rgba(10, 92, 73, 0.42);
+  border: 1.5px solid rgba(10, 92, 73, 0.5);
   box-shadow: none;
 }
 
 .btnGhost:hover {
-  background: rgba(10, 92, 73, 0.14);
+  background: #eef8f3;
 }
 
 .btnBlock {
