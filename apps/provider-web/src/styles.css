@@ -1,19 +1,25 @@
 :root {
-  --ink: #071612;
-  --forest: #0a5c49;
-  --forest-deep: #06382d;
-  --mint: #8ef0c8;
-  --mint-soft: #d4f7e8;
-  --gold: #e0a24a;
-  --gold-soft: #f4d7a4;
-  --sand: #f3efe6;
-  --paper: rgba(255, 253, 248, 0.82);
-  --line: rgba(7, 22, 18, 0.1);
-  --muted: #5d726b;
-  --danger: #c0392b;
-  --info: #1f6f8b;
-  --radius: 24px;
-  --shadow: 0 24px 60px rgba(6, 34, 28, 0.16);
+  --ink: #1a2b3c;
+  --forest: #1565c0;
+  --forest-deep: #0d47a1;
+  --forest-light: #42a5f5;
+  --mint: #e0f7fa;
+  --mint-soft: #f0fafb;
+  --gold: #81d4fa;
+  --gold-deep: #0d47a1;
+  --gold-soft: #e3f2fd;
+  --sand: #f4f8fb;
+  --paper: rgba(255, 255, 255, 0.92);
+  --line: #d8e4ed;
+  --muted: #6b7c8f;
+  --danger: #c62828;
+  --danger-soft: #ffebee;
+  --info: #1565c0;
+  --info-soft: #e3f2fd;
+  --cream: #ffffff;
+  --clay: #00838f;
+  --radius: 22px;
+  --shadow: 0 10px 24px rgba(21, 101, 192, 0.08);
   --font-display: "Fraunces", Georgia, serif;
   --font-body: "Manrope", "Segoe UI", sans-serif;
   font-family: var(--font-body);
@@ -43,9 +49,9 @@ html {
 
 body {
   background:
-    radial-gradient(900px 520px at 0% -10%, rgba(142, 240, 200, 0.35), transparent 55%),
-    radial-gradient(700px 420px at 100% 0%, rgba(224, 162, 74, 0.22), transparent 50%),
-    linear-gradient(180deg, #f7f3ea 0%, #ebe4d6 100%);
+    radial-gradient(900px 520px at 0% -10%, rgba(66, 165, 245, 0.22), transparent 55%),
+    radial-gradient(700px 420px at 100% 0%, rgba(0, 137, 123, 0.12), transparent 50%),
+    linear-gradient(180deg, #f8fbfe 0%, #f4f8fb 100%);
   overflow-x: hidden;
 }
 
@@ -56,8 +62,8 @@ body::before {
   pointer-events: none;
   opacity: 0.35;
   background-image:
-    linear-gradient(rgba(7, 22, 18, 0.03) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(7, 22, 18, 0.03) 1px, transparent 1px);
+    linear-gradient(rgba(26, 43, 60, 0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(26, 43, 60, 0.03) 1px, transparent 1px);
   background-size: 28px 28px;
   mask-image: radial-gradient(circle at 50% 20%, black, transparent 75%);
 }
@@ -102,7 +108,7 @@ h3,
   aspect-ratio: 1 / 1;
   object-fit: cover;
   border-radius: 18px;
-  box-shadow: 0 16px 34px rgba(6, 56, 45, 0.35);
+  box-shadow: 0 12px 28px rgba(13, 71, 161, 0.28);
 }
 
 .brand {
@@ -125,7 +131,7 @@ h3,
 }
 
 .brandInverted .brandName {
-  color: #fffcf7;
+  color: #fff;
 }
 
 .brandInverted .brandSub,
@@ -149,8 +155,8 @@ h3,
   top: 0;
   height: 100dvh;
   background:
-    radial-gradient(circle at 20% 0%, rgba(224, 162, 74, 0.28), transparent 40%),
-    linear-gradient(185deg, #0d7058 0%, #0a5c49 42%, #052820 100%);
+    radial-gradient(circle at 20% 0%, rgba(129, 212, 250, 0.35), transparent 40%),
+    linear-gradient(185deg, #42a5f5 0%, #1565c0 42%, #0d47a1 100%);
   color: #fff;
   padding: 28px 20px;
   display: flex;
@@ -179,8 +185,8 @@ h3,
   gap: 4px;
   padding: 3px;
   border-radius: 999px;
-  background: rgba(10, 92, 73, 0.08);
-  border: 1px solid rgba(10, 92, 73, 0.16);
+  background: rgba(21, 101, 192, 0.08);
+  border: 1px solid rgba(21, 101, 192, 0.16);
 }
 
 .langSwitch button {
@@ -197,7 +203,7 @@ h3,
 
 .langSwitch button.isActive {
   background: var(--forest);
-  color: #fffcf7;
+  color: #fff;
 }
 
 .langSwitchOnDark {
@@ -206,7 +212,7 @@ h3,
 }
 
 .langSwitchOnDark button {
-  color: #fffcf7;
+  color: #fff;
 }
 
 .langSwitchOnDark button.isActive {
@@ -346,7 +352,7 @@ h3,
   padding: 18px;
   align-items: flex-start;
   background:
-    linear-gradient(145deg, rgba(255, 253, 248, 0.92), rgba(212, 247, 232, 0.55));
+    linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(227, 242, 253, 0.75));
 }
 
 .doctorBio {
@@ -390,12 +396,12 @@ h3,
 
 .card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 28px 70px rgba(6, 34, 28, 0.18);
+  box-shadow: 0 28px 70px rgba(21, 101, 192, 0.12);
 }
 
 .glassCard {
   background:
-    linear-gradient(160deg, rgba(255, 253, 248, 0.9), rgba(142, 240, 200, 0.12));
+    linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(129, 212, 250, 0.18));
 }
 
 .cardHead {
@@ -426,7 +432,7 @@ h3,
 }
 
 .chipAlert {
-  background: #fcebea;
+  background: #ffebee;
   color: var(--danger);
 }
 
@@ -457,7 +463,7 @@ h3,
 }
 
 .chipInfo {
-  background: #e5f3f8;
+  background: #e3f2fd;
   color: var(--info);
   font-variant-numeric: tabular-nums;
 }
@@ -480,15 +486,15 @@ h3,
 }
 
 .btn {
-  border: 1.5px solid rgba(10, 92, 73, 0.22);
+  border: 1.5px solid rgba(21, 101, 192, 0.22);
   border-radius: 16px;
   padding: 14px 18px;
   font-weight: 800;
   cursor: pointer;
   min-height: 48px;
   color: var(--forest-deep);
-  background: #fffdf8;
-  box-shadow: 0 8px 18px rgba(6, 34, 28, 0.08);
+  background: #ffffff;
+  box-shadow: 0 8px 18px rgba(21, 101, 192, 0.08);
   transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease,
     border-color 160ms ease;
 }
@@ -498,14 +504,14 @@ h3,
 }
 
 .btnPrimary {
-  background: linear-gradient(180deg, #0d7058, var(--forest));
+  background: linear-gradient(180deg, #42a5f5, var(--forest));
   color: #fff;
   border-color: transparent;
-  box-shadow: 0 14px 28px rgba(10, 92, 73, 0.28);
+  box-shadow: 0 14px 28px rgba(21, 101, 192, 0.28);
 }
 
 .btnPrimary:hover {
-  background: linear-gradient(180deg, #0f7d63, var(--forest-deep));
+  background: linear-gradient(180deg, #1e88e5, var(--forest-deep));
 }
 
 .btnPrimary:disabled {
@@ -517,23 +523,23 @@ h3,
 .btnSecondary {
   background: #ffffff;
   color: var(--forest-deep);
-  border-color: rgba(10, 92, 73, 0.55);
-  box-shadow: 0 10px 22px rgba(10, 92, 73, 0.12);
+  border-color: rgba(21, 101, 192, 0.55);
+  box-shadow: 0 10px 22px rgba(21, 101, 192, 0.12);
 }
 
 .btnSecondary:hover {
-  background: #f3fbf7;
+  background: #f0fafb;
 }
 
 .btnGhost {
   background: #ffffff;
   color: var(--forest-deep);
-  border: 1.5px solid rgba(10, 92, 73, 0.5);
+  border: 1.5px solid rgba(21, 101, 192, 0.5);
   box-shadow: none;
 }
 
 .btnGhost:hover {
-  background: #eef8f3;
+  background: #e3f2fd;
 }
 
 .btnBlock {
@@ -552,7 +558,7 @@ h3,
   width: 100%;
   padding: 14px 14px;
   border-radius: 14px;
-  border: 1.5px solid rgba(7, 22, 18, 0.22);
+  border: 1.5px solid rgba(26, 43, 60, 0.18);
   background: #fff;
   margin: 8px 0 16px;
   font-size: 16px;
@@ -569,14 +575,14 @@ textarea.field {
 .field:focus {
   outline: none;
   border-color: var(--forest);
-  box-shadow: 0 0 0 4px rgba(10, 92, 73, 0.12);
+  box-shadow: 0 0 0 4px rgba(21, 101, 192, 0.12);
 }
 
 label {
   display: block;
   font-size: 13px;
   font-weight: 800;
-  color: #3d524c;
+  color: #6b7c8f;
 }
 
 .linkForm {
@@ -604,7 +610,7 @@ label {
   padding: 14px 16px;
   border-radius: 16px;
   background: rgba(255, 252, 247, 0.72);
-  border: 1px solid rgba(7, 22, 18, 0.08);
+  border: 1px solid rgba(26, 43, 60, 0.08);
 }
 
 .requestRow .btn + .btn {
@@ -634,7 +640,7 @@ label {
 .table td {
   text-align: left;
   padding: 12px 8px;
-  border-bottom: 1px solid rgba(7, 22, 18, 0.08);
+  border-bottom: 1px solid rgba(26, 43, 60, 0.08);
   vertical-align: top;
 }
 
@@ -648,14 +654,14 @@ label {
   width: 58px;
   height: 58px;
   border-radius: 18px;
-  background: linear-gradient(160deg, #0d7058, #052820);
-  color: #fffcf7;
+  background: linear-gradient(160deg, #42a5f5, #0d47a1);
+  color: #fff;
   display: grid;
   place-items: center;
   font-family: var(--font-display);
   font-size: 22px;
   flex-shrink: 0;
-  box-shadow: 0 12px 24px rgba(5, 40, 32, 0.28);
+  box-shadow: 0 12px 24px rgba(13, 71, 161, 0.22);
 }
 
 .avatarPhoto {
@@ -665,14 +671,14 @@ label {
 }
 
 .avatarGold {
-  background: linear-gradient(160deg, #e0a24a, #a96a1f);
+  background: linear-gradient(160deg, #81d4fa, #1565c0);
 }
 
 .rdvCard {
   background:
-    radial-gradient(circle at 90% 0%, rgba(224, 162, 74, 0.34), transparent 46%),
-    linear-gradient(160deg, #0d7058, #052820);
-  color: #fffcf7;
+    radial-gradient(circle at 90% 0%, rgba(129, 212, 250, 0.35), transparent 46%),
+    linear-gradient(160deg, #42a5f5, #0d47a1);
+  color: #fff;
   border: 0;
 }
 
@@ -686,20 +692,20 @@ label {
 }
 
 .rdvCard strong {
-  color: #fffcf7;
+  color: #fff;
   font-size: clamp(20px, 4vw, 24px);
   font-family: var(--font-display);
 }
 
 .rdvCard .chipSoft {
   background: rgba(255, 252, 247, 0.16);
-  color: #fffcf7;
+  color: #fff;
   border: 1px solid rgba(255, 252, 247, 0.28);
 }
 
 .rdvCard .chipSoft.ok {
-  background: rgba(142, 240, 200, 0.22);
-  color: #eafff5;
+  background: rgba(129, 212, 250, 0.28);
+  color: #e3f2fd;
 }
 
 .patientPanel .btnGhost {
@@ -716,10 +722,10 @@ label {
 .authAside {
   position: relative;
   overflow: hidden;
-  color: #fffcf7;
+  color: #fff;
   background:
-    radial-gradient(circle at 80% 10%, rgba(224, 162, 74, 0.35), transparent 35%),
-    linear-gradient(165deg, #0d7058 0%, #0a5c49 45%, #031c16 100%);
+    radial-gradient(circle at 80% 10%, rgba(129, 212, 250, 0.4), transparent 35%),
+    linear-gradient(165deg, #42a5f5 0%, #1565c0 45%, #0d47a1 100%);
   padding: 48px;
   display: flex;
   flex-direction: column;
@@ -733,7 +739,7 @@ label {
   border-radius: 50%;
   right: -40px;
   top: 12%;
-  background: rgba(142, 240, 200, 0.18);
+  background: rgba(129, 212, 250, 0.28);
   filter: blur(10px);
   animation: floatGlow 7s ease-in-out infinite alternate;
 }
@@ -823,7 +829,7 @@ label {
 .formSection {
   margin-top: 22px;
   padding-top: 8px;
-  border-top: 1px solid rgba(7, 22, 18, 0.08);
+  border-top: 1px solid rgba(26, 43, 60, 0.08);
 }
 
 .formSection h3 {
@@ -855,7 +861,7 @@ label {
   margin-top: 12px;
   overflow: hidden;
   border-radius: 16px;
-  background: #12241f;
+  background: #0d47a1;
 }
 
 .qrBox video {
@@ -900,10 +906,10 @@ label {
     z-index: 20;
     padding: calc(12px + env(safe-area-inset-top)) 16px 12px;
     background:
-      radial-gradient(circle at 90% 0%, rgba(224, 162, 74, 0.22), transparent 48%),
-      linear-gradient(180deg, #0d7058, #0a5c49);
-    color: #fffcf7;
-    box-shadow: 0 10px 24px rgba(7, 63, 50, 0.18);
+      radial-gradient(circle at 90% 0%, rgba(129, 212, 250, 0.28), transparent 48%),
+      linear-gradient(180deg, #42a5f5, #1565c0);
+    color: #fff;
+    box-shadow: 0 10px 24px rgba(13, 71, 161, 0.18);
   }
 
   .topbar .logoMark {
@@ -927,7 +933,7 @@ label {
   }
 
   .topbarName {
-    color: #fffcf7;
+    color: #fff;
     font-weight: 800;
     font-size: 13px;
   }
@@ -977,7 +983,7 @@ label {
     right: 0;
     bottom: 0;
     z-index: 30;
-    background: rgba(255, 253, 248, 0.96);
+    background: rgba(255, 255, 255, 0.96);
     border-top: 1px solid var(--line);
     padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
     backdrop-filter: blur(16px);
@@ -1001,7 +1007,7 @@ label {
 
   .dockItem.isActive {
     color: var(--forest);
-    background: rgba(10, 92, 73, 0.08);
+    background: rgba(21, 101, 192, 0.08);
     border-radius: 14px;
   }
 
@@ -1066,7 +1072,7 @@ label {
     gap: 8px;
     padding: 8px 0;
     border: 0;
-    border-bottom: 1px solid rgba(7, 22, 18, 0.06);
+    border-bottom: 1px solid rgba(26, 43, 60, 0.06);
   }
 
   .table td:last-child {
@@ -1157,8 +1163,8 @@ label {
   margin-bottom: 14px;
   padding: 14px;
   border-radius: 16px;
-  background: #eef7f3;
-  border: 1px solid rgba(24, 84, 66, 0.16);
+  background: #e3f2fd;
+  border: 1px solid rgba(21, 101, 192, 0.16);
 }
 
 .negotiateActions {
@@ -1171,7 +1177,7 @@ label {
   gap: 6px;
   font-size: 13px;
   font-weight: 700;
-  color: var(--muted, #5b6b63);
+  color: var(--muted, #6b7c8f);
 }
 
 .rowGap {
@@ -1181,12 +1187,12 @@ label {
 }
 
 .bubble.availability {
-  background: #e7f4ee;
-  border: 1px solid rgba(24, 84, 66, 0.18);
+  background: #e3f2fd;
+  border: 1px solid rgba(21, 101, 192, 0.18);
 }
 
 .bubble.mine.availability {
-  background: #1f6b52;
+  background: #0d47a1;
 }
 
 .availTag {
@@ -1209,7 +1215,7 @@ label {
 .bubble {
   justify-self: start;
   max-width: 85%;
-  background: #f3f7f5;
+  background: #f4f8fb;
   border-radius: 16px;
   padding: 10px 12px;
 }
