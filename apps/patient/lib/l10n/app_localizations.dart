@@ -722,6 +722,78 @@ abstract class AppLocalizations {
   /// **'{years} yrs experience'**
   String yearsExperience(int years);
 
+  /// No description provided for @bookVisitNegotiateHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose an open slot or propose another time, then continue in Messages.'**
+  String get bookVisitNegotiateHint;
+
+  /// No description provided for @selectDoctorForSlots.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a doctor to see open slots.'**
+  String get selectDoctorForSlots;
+
+  /// No description provided for @noOpenSlotsForDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'No open slots on this day for {name}. Propose another time or try another day.'**
+  String noOpenSlotsForDoctor(String name);
+
+  /// No description provided for @pickOpenSlot.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick an open slot or propose another time.'**
+  String get pickOpenSlot;
+
+  /// No description provided for @proposeAnotherTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose another time'**
+  String get proposeAnotherTime;
+
+  /// No description provided for @selectedPreferredTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred time · {when}'**
+  String selectedPreferredTime(String when);
+
+  /// No description provided for @openSlotsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Open slots'**
+  String get openSlotsLabel;
+
+  /// No description provided for @proposeTimeCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Propose time and open chat'**
+  String get proposeTimeCta;
+
+  /// No description provided for @sendingProposal.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get sendingProposal;
+
+  /// No description provided for @preferredTimeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred time sent to {name}. Continue in Messages.'**
+  String preferredTimeSent(String name);
+
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// No description provided for @errorBannerHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the details below, then try again.'**
+  String get errorBannerHint;
+
   /// No description provided for @recordsTitle.
   ///
   /// In en, this message translates to:
@@ -821,7 +893,7 @@ abstract class AppLocalizations {
   /// No description provided for @messageDoctor.
   ///
   /// In en, this message translates to:
-  /// **'Message a doctor'**
+  /// **'Message'**
   String get messageDoctor;
 
   /// No description provided for @newMessageTitle.
@@ -1393,6 +1465,306 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Quick actions'**
   String get sectionQuickActions;
+
+  /// No description provided for @hubVisitsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule and past visit summaries'**
+  String get hubVisitsSubtitle;
+
+  /// No description provided for @upcomingAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming appointment'**
+  String get upcomingAppointment;
+
+  /// No description provided for @noVisitScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'No visit scheduled yet.'**
+  String get noVisitScheduled;
+
+  /// No description provided for @scheduleAVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Schedule a visit'**
+  String get scheduleAVisit;
+
+  /// No description provided for @bookAnotherVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Book another visit'**
+  String get bookAnotherVisit;
+
+  /// No description provided for @pastVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'Past visits'**
+  String get pastVisits;
+
+  /// No description provided for @pastVisitsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit notes from your clinicians will appear here.'**
+  String get pastVisitsEmpty;
+
+  /// No description provided for @hubMedsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'View medicines and request refills'**
+  String get hubMedsSubtitle;
+
+  /// No description provided for @refillRequests.
+  ///
+  /// In en, this message translates to:
+  /// **'Refill requests'**
+  String get refillRequests;
+
+  /// No description provided for @activeMedicines.
+  ///
+  /// In en, this message translates to:
+  /// **'Active medicines'**
+  String get activeMedicines;
+
+  /// No description provided for @medsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Prescriptions written by your care team will appear here.'**
+  String get medsEmpty;
+
+  /// No description provided for @details.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get details;
+
+  /// No description provided for @requestRefill.
+  ///
+  /// In en, this message translates to:
+  /// **'Request refill'**
+  String get requestRefill;
+
+  /// No description provided for @refillRequestedFor.
+  ///
+  /// In en, this message translates to:
+  /// **'Refill requested for {name}. Pharmacy will review it.'**
+  String refillRequestedFor(String name);
+
+  /// No description provided for @hubResultsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Laboratory reports from your care network'**
+  String get hubResultsSubtitle;
+
+  /// No description provided for @resultsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No lab results yet. When a laboratory posts a result with your consent, it shows here.'**
+  String get resultsEmpty;
+
+  /// No description provided for @hubCareTeamSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinicians connected through consent or booking'**
+  String get hubCareTeamSubtitle;
+
+  /// No description provided for @noCareTeamYet.
+  ///
+  /// In en, this message translates to:
+  /// **'No care team members yet.'**
+  String get noCareTeamYet;
+
+  /// No description provided for @noCareTeamHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Share a consent code with your doctor, or book a visit from Find care.'**
+  String get noCareTeamHint;
+
+  /// No description provided for @bookVisitShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Book visit'**
+  String get bookVisitShort;
+
+  /// No description provided for @relationshipLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Relationship: {value}'**
+  String relationshipLabel(String value);
+
+  /// No description provided for @hubFindCareSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Locations and doctors in your Samba network'**
+  String get hubFindCareSubtitle;
+
+  /// No description provided for @searchCareHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search specialty, place or doctor'**
+  String get searchCareHint;
+
+  /// No description provided for @kindAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get kindAll;
+
+  /// No description provided for @kindClinics.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinics'**
+  String get kindClinics;
+
+  /// No description provided for @kindUrgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent'**
+  String get kindUrgent;
+
+  /// No description provided for @kindHospitals.
+  ///
+  /// In en, this message translates to:
+  /// **'Hospitals'**
+  String get kindHospitals;
+
+  /// No description provided for @kindPharmacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Pharmacy'**
+  String get kindPharmacy;
+
+  /// No description provided for @kindLabs.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs'**
+  String get kindLabs;
+
+  /// No description provided for @locationsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Locations'**
+  String get locationsLabel;
+
+  /// No description provided for @doctorsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctors'**
+  String get doctorsLabel;
+
+  /// No description provided for @noLocationsMatch.
+  ///
+  /// In en, this message translates to:
+  /// **'No locations match that search.'**
+  String get noLocationsMatch;
+
+  /// No description provided for @walkInWait.
+  ///
+  /// In en, this message translates to:
+  /// **'Walk-in · ~{minutes} min'**
+  String walkInWait(int minutes);
+
+  /// No description provided for @byAppointment.
+  ///
+  /// In en, this message translates to:
+  /// **'By appointment'**
+  String get byAppointment;
+
+  /// No description provided for @bookWithDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Book with a doctor'**
+  String get bookWithDoctor;
+
+  /// No description provided for @hubBillingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Statements, balances and secure payments'**
+  String get hubBillingSubtitle;
+
+  /// No description provided for @payABill.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay a bill'**
+  String get payABill;
+
+  /// No description provided for @payThisAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Pay this account'**
+  String get payThisAccount;
+
+  /// No description provided for @payMethodCard.
+  ///
+  /// In en, this message translates to:
+  /// **'Card'**
+  String get payMethodCard;
+
+  /// No description provided for @payMethodMobileMoney.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile money'**
+  String get payMethodMobileMoney;
+
+  /// No description provided for @payMethodCash.
+  ///
+  /// In en, this message translates to:
+  /// **'Cash at desk'**
+  String get payMethodCash;
+
+  /// No description provided for @specialtyInternalMedicine.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal medicine'**
+  String get specialtyInternalMedicine;
+
+  /// No description provided for @specialtyPharmacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Pharmacy'**
+  String get specialtyPharmacy;
+
+  /// No description provided for @specialtyClinicalLaboratory.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinical laboratory'**
+  String get specialtyClinicalLaboratory;
+
+  /// No description provided for @specialtyOperations.
+  ///
+  /// In en, this message translates to:
+  /// **'Operations'**
+  String get specialtyOperations;
+
+  /// No description provided for @specialtyPrimaryCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Primary care'**
+  String get specialtyPrimaryCare;
+
+  /// No description provided for @specialtyCommunityPharmacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Community pharmacy'**
+  String get specialtyCommunityPharmacy;
+
+  /// No description provided for @specialtyUrgentCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent care'**
+  String get specialtyUrgentCare;
+
+  /// No description provided for @specialtyHospital.
+  ///
+  /// In en, this message translates to:
+  /// **'Hospital'**
+  String get specialtyHospital;
+
+  /// No description provided for @genericRequestFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong while handling that request. Please try again.'**
+  String get genericRequestFailed;
 }
 
 class _AppLocalizationsDelegate

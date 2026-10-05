@@ -92,7 +92,7 @@ const seedProviders = {
     email: "nkomo@deido.health",
     yearsExperience: 12,
     languages: ["French", "English"],
-    bio: "Hypertension and chronic care at Deido Health Centre.",
+    bio: "Hypertension et suivi chronique au Deido Health Centre.",
   },
   deido: {
     name: "Deido Pharmacy",
@@ -617,16 +617,110 @@ function clinicianDisplayNameLocal(clinician) {
   return rawName || title || "Doctor";
 }
 
+const CLINIC_TZ = "Africa/Douala";
+
+function pad2(value) {
+  return String(value).padStart(2, "0");
+}
+
+function clinicWallParts(whenDate) {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: CLINIC_TZ,
+      weekday: "short",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(whenDate)
+      .filter((part) => part.type !== "literal")
+      .map((part) => [part.type, part.value]),
+  );
+  const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    day: dayMap[parts.weekday] ?? whenDate.getUTCDay(),
+    year: Number(parts.year),
+    month: Number(parts.month),
+    date: Number(parts.day),
+    hour: Number(parts.hour),
+    minute: Number(parts.minute),
+    minutes: Number(parts.hour) * 60 + Number(parts.minute),
+  };
+}
+
+function weekdayFromYmd(dayYmd) {
+  const parts = String(dayYmd || "").split("-").map((part) => Number(part));
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+    return -1;
+  }
+  const [year, month, day] = parts;
+  // Noon UTC avoids DST edge cases when deriving weekday for Cameroon.
+  const stamp = new Date(Date.UTC(year, month - 1, day, 11, 0, 0));
+  return clinicWallParts(stamp).day;
+}
+
 function isWithinAvailability(availability, whenDate) {
-  const day = whenDate.getDay();
-  const minutes = whenDate.getHours() * 60 + whenDate.getMinutes();
-  const windows = (availability.weekly || []).filter((item) => item.day === day);
+  const wall = clinicWallParts(whenDate);
+  const windows = (availability.weekly || []).filter((item) => item.day === wall.day);
   if (!windows.length) return false;
   return windows.some((item) => {
     const start = parseHm(item.start);
     const end = parseHm(item.end);
-    return minutes >= start && minutes < end;
+    return wall.minutes >= start && wall.minutes < end;
   });
+}
+
+function listOpenSlots(clinician, dayYmd) {
+  const availability = normalizeAvailability(clinician.availability);
+  const parts = String(dayYmd || "").split("-").map((part) => Number(part));
+  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
+    return [];
+  }
+  const [year, month, day] = parts;
+  const weekday = weekdayFromYmd(dayYmd);
+  if (weekday < 0) return [];
+  const windows = (availability.weekly || []).filter((item) => item.day === weekday);
+  const step = availability.slotMinutes || 30;
+  ensureAppointments();
+  const taken = new Set(
+    (store.appointments || [])
+      .filter(
+        (item) =>
+          item.clinicianId === clinician.id &&
+          ["negotiating", "approved", "pending"].includes(item.status),
+      )
+      .map((item) => {
+        const stamp = new Date(item.when);
+        if (Number.isNaN(stamp.getTime())) return "";
+        const wall = clinicWallParts(stamp);
+        return `${wall.year}-${pad2(wall.month)}-${pad2(wall.date)}T${pad2(wall.hour)}:${pad2(wall.minute)}`;
+      })
+      .filter(Boolean),
+  );
+  const slots = [];
+  const now = Date.now();
+  for (const window of windows) {
+    const start = parseHm(window.start);
+    const end = parseHm(window.end);
+    for (let minutes = start; minutes + step <= end; minutes += step) {
+      const hours = Math.floor(minutes / 60);
+      const mins = minutes % 60;
+      // Wall-clock Cameroon time without Z so clients keep the clinic hour.
+      const whenLocal = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hours)}:${pad2(mins)}:00`;
+      const probe = new Date(`${whenLocal}+01:00`);
+      if (Number.isNaN(probe.getTime()) || probe.getTime() < now) continue;
+      const key = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hours)}:${pad2(mins)}`;
+      if (taken.has(key)) continue;
+      slots.push({
+        when: whenLocal,
+        label: `${pad2(hours)}:${pad2(mins)}`,
+      });
+    }
+  }
+  return slots;
 }
 
 function formatWhenLabel(iso) {
@@ -3304,8 +3398,11 @@ if (method === "PUT" && path === "/v1/patient/profile") {
     }
 
     send(res, 404, { error: "Not found." });
-  } catch {
-    send(res, 400, { error: "Bad request." });
+  } catch (error) {
+    process.stderr.write(`API error: ${error?.stack || error}\n`);
+    send(res, 500, {
+      error: "Something went wrong while handling that request. Please try again.",
+    });
   }
 });
 

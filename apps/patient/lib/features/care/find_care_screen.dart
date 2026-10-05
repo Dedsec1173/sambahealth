@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -60,20 +61,21 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final kinds = const [
-      ('', 'All'),
-      ('clinic', 'Clinics'),
-      ('urgent', 'Urgent'),
-      ('hospital', 'Hospitals'),
-      ('pharmacy', 'Pharmacy'),
-      ('lab', 'Labs'),
+    final l10n = context.l10n;
+    final kinds = [
+      ('', l10n.kindAll),
+      ('clinic', l10n.kindClinics),
+      ('urgent', l10n.kindUrgent),
+      ('hospital', l10n.kindHospitals),
+      ('pharmacy', l10n.kindPharmacy),
+      ('lab', l10n.kindLabs),
     ];
 
     return Scaffold(
@@ -84,36 +86,12 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
             children: [
               FadeSlideIn(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => context.canPop()
-                          ? context.pop()
-                          : context.go('/wallet'),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Find care',
-                            style: GoogleFonts.fraunces(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Locations and doctors in your Samba network',
-                            style: GoogleFonts.manrope(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.menuFindCareTitle,
+                  subtitle: l10n.hubFindCareSubtitle,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/wallet'),
                 ),
               ),
               const SizedBox(height: 12),
@@ -127,7 +105,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                         textInputAction: TextInputAction.search,
                         onSubmitted: (_) => _load(),
                         decoration: InputDecoration(
-                          labelText: 'Search specialty, place or doctor',
+                          labelText: l10n.searchCareHint,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: IconButton(
                             onPressed: _load,
@@ -157,10 +135,13 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
               ),
               if (_error != null) ...[
                 const SizedBox(height: 10),
-                Text(_error!, style: GoogleFonts.manrope(color: AppColors.danger)),
+                ErrorBanner(message: _error!, hint: l10n.errorBannerHint),
               ],
               const SizedBox(height: 16),
-              const FadeSlideIn(order: 2, child: SectionLabel('Locations')),
+              FadeSlideIn(
+                order: 2,
+                child: SectionLabel(l10n.locationsLabel),
+              ),
               const SizedBox(height: 8),
               if (_loading)
                 const Padding(
@@ -170,7 +151,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
               else if (_facilities.isEmpty)
                 SambaCard(
                   child: Text(
-                    'No locations match that search.',
+                    l10n.noLocationsMatch,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 )
@@ -193,7 +174,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${_facilities[i].specialty} · ${_facilities[i].city}',
+                              '${l10n.specialtyLabel(_facilities[i].specialty)} · ${_facilities[i].city}',
                               style: GoogleFonts.manrope(color: AppColors.muted),
                             ),
                             const SizedBox(height: 4),
@@ -209,8 +190,10 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                                 Chip(
                                   label: Text(
                                     _facilities[i].acceptsWalkIn
-                                        ? 'Walk-in · ~${_facilities[i].waitMinutes} min'
-                                        : 'By appointment',
+                                        ? l10n.walkInWait(
+                                            _facilities[i].waitMinutes,
+                                          )
+                                        : l10n.byAppointment,
                                   ),
                                 ),
                                 Chip(label: Text(_facilities[i].hours)),
@@ -222,7 +205,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                               const SizedBox(height: 8),
                               FilledButton.tonal(
                                 onPressed: () => context.push('/wallet/book'),
-                                child: const Text('Book with a doctor'),
+                                child: Text(l10n.bookWithDoctor),
                               ),
                             ],
                           ],
@@ -231,12 +214,12 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                     ),
                   ),
               const SizedBox(height: 12),
-              const SectionLabel('Doctors'),
+              SectionLabel(l10n.doctorsLabel),
               const SizedBox(height: 8),
               if (!_loading && _doctors.isEmpty)
                 SambaCard(
                   child: Text(
-                    'No doctors match that search.',
+                    l10n.noDoctorsMatch,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 )
@@ -246,6 +229,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: SambaCard(
                       onTap: () => context.push('/wallet/book'),
+                      accent: AppColors.forest,
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -257,7 +241,7 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${doctor.specialty} · ${doctor.facility}',
+                            '${l10n.specialtyLabel(doctor.specialty)} · ${doctor.facility}',
                             style: GoogleFonts.manrope(color: AppColors.muted),
                           ),
                         ],

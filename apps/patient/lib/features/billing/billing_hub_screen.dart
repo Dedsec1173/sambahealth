@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -51,7 +52,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
@@ -71,13 +72,14 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final summary = _summary;
     return Scaffold(
       body: SambaBackground(
@@ -90,46 +92,12 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                     children: [
                       FadeSlideIn(
-                        child: Row(
-                          children: [
-                            Pressable(
-                              onTap: () => context.go('/menu'),
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  color: AppColors.cream,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: AppColors.line),
-                                ),
-                                child: const Icon(Icons.arrow_back_rounded, size: 20),
-                              ),
-                            ),
-                            const SizedBox(width: 14),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Billing',
-                                    style: GoogleFonts.fraunces(
-                                      fontSize: 26,
-                                      fontWeight: FontWeight.w600,
-                                      color: AppColors.ink,
-                                    ),
-                                  ),
-                                  Text(
-                                    'Statements, balances and secure payments',
-                                    style: GoogleFonts.manrope(
-                                      color: AppColors.muted,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                        child: ScreenHeader(
+                          title: l10n.hubBilling,
+                          subtitle: l10n.hubBillingSubtitle,
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go('/menu'),
                         ),
                       ),
                       if (_error != null) ...[
@@ -194,7 +162,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                       ? null
                                       : () => context.push('/billing/pay'),
                                   icon: const Icon(Icons.payments_rounded),
-                                  label: const Text('Pay a bill'),
+                                  label: Text(l10n.payABill),
                                 ),
                               ],
                             ),
@@ -294,7 +262,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                         '/billing/pay',
                                         extra: account.id,
                                       ),
-                                      child: const Text('Pay this account'),
+                                      child: Text(l10n.payThisAccount),
                                     ),
                                   ],
                                 ],
@@ -438,7 +406,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
@@ -491,13 +459,14 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final openAccounts =
         _summary?.accounts.where((item) => item.balance > 0).toList() ?? const [];
 
@@ -510,33 +479,10 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
                   children: [
                     FadeSlideIn(
-                      child: Row(
-                        children: [
-                          Pressable(
-                            onTap: () => context.go('/billing'),
-                            child: Container(
-                              width: 42,
-                              height: 42,
-                              decoration: BoxDecoration(
-                                color: AppColors.cream,
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(color: AppColors.line),
-                              ),
-                              child: const Icon(Icons.arrow_back_rounded, size: 20),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              'Pay a bill',
-                              style: GoogleFonts.fraunces(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: ScreenHeader(
+                        title: l10n.payABill,
+                        subtitle: l10n.hubBillingSubtitle,
+                        onBack: () => context.go('/billing'),
                       ),
                     ),
                     const SizedBox(height: 18),
@@ -612,18 +558,18 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                               decoration: const InputDecoration(
                                 labelText: 'Payment method',
                               ),
-                              items: const [
+                              items: [
                                 DropdownMenuItem(
                                   value: 'card',
-                                  child: Text('Card'),
+                                  child: Text(l10n.payMethodCard),
                                 ),
                                 DropdownMenuItem(
                                   value: 'mobile_money',
-                                  child: Text('Mobile money'),
+                                  child: Text(l10n.payMethodMobileMoney),
                                 ),
                                 DropdownMenuItem(
                                   value: 'cash',
-                                  child: Text('Cash at desk'),
+                                  child: Text(l10n.payMethodCash),
                                 ),
                               ],
                               onChanged: (value) {

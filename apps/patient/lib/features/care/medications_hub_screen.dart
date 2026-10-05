@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -23,6 +24,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
   String? _message;
 
   Future<void> _requestRefill(HealthEvent med) async {
+    final l10n = context.l10n;
     setState(() {
       _busyId = med.id;
       _message = null;
@@ -35,19 +37,21 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
       if (!mounted) return;
       setState(() {
         _busyId = null;
-        _message = 'Refill requested for ${med.title}. Pharmacy will review it.';
+        _message = l10n.refillRequestedFor(med.title);
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _busyId = null;
-        _message = '$error'.replaceFirst('Exception: ', '');
+        _message = l10n.friendlyError(error);
       });
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
     final wallet = ref.watch(walletProvider);
     final meds = wallet.records
         .where((item) => item.kind == RecordKind.prescription)
@@ -63,36 +67,12 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
             children: [
               FadeSlideIn(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => context.canPop()
-                          ? context.pop()
-                          : context.go('/wallet'),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Medications',
-                            style: GoogleFonts.fraunces(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'View medicines and request refills',
-                            style: GoogleFonts.manrope(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.menuMedsTitle,
+                  subtitle: l10n.hubMedsSubtitle,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/wallet'),
                 ),
               ),
               if (_message != null) ...[
@@ -106,7 +86,10 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
               ],
               const SizedBox(height: 14),
               if (refills.isNotEmpty) ...[
-                const FadeSlideIn(order: 1, child: SectionLabel('Refill requests')),
+                FadeSlideIn(
+                  order: 1,
+                  child: SectionLabel(l10n.refillRequests),
+                ),
                 const SizedBox(height: 8),
                 for (final item in refills.take(5))
                   Padding(
@@ -124,7 +107,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                             ),
                           ),
                           Text(
-                            DateFormat('d MMM').format(item.requestedAt),
+                            DateFormat.MMMd(locale).format(item.requestedAt),
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontSize: 12,
@@ -136,12 +119,15 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                   ),
                 const SizedBox(height: 10),
               ],
-              const FadeSlideIn(order: 2, child: SectionLabel('Active medicines')),
+              FadeSlideIn(
+                order: 2,
+                child: SectionLabel(l10n.activeMedicines),
+              ),
               const SizedBox(height: 10),
               if (meds.isEmpty)
                 SambaCard(
                   child: Text(
-                    'Prescriptions written by your care team will appear here.',
+                    l10n.medsEmpty,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 )
@@ -169,7 +155,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '${meds[i].facility} · ${DateFormat('d MMM yyyy').format(meds[i].date)}',
+                              '${meds[i].facility} · ${DateFormat.yMMMd(locale).format(meds[i].date)}',
                               style: GoogleFonts.manrope(
                                 fontSize: 12.5,
                                 color: AppColors.muted,
@@ -182,7 +168,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                                   child: OutlinedButton(
                                     onPressed: () =>
                                         context.push('/records/${meds[i].id}'),
-                                    child: const Text('Details'),
+                                    child: Text(l10n.details),
                                   ),
                                 ),
                                 const SizedBox(width: 10),
@@ -193,8 +179,8 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                                         : () => _requestRefill(meds[i]),
                                     child: Text(
                                       _busyId == meds[i].id
-                                          ? 'Sending…'
-                                          : 'Request refill',
+                                          ? l10n.sendingProposal
+                                          : l10n.requestRefill,
                                     ),
                                   ),
                                 ),

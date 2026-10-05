@@ -21,7 +21,7 @@ class BookAppointmentScreen extends ConsumerStatefulWidget {
 
 class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   final _search = TextEditingController();
-  final _reason = TextEditingController(text: 'General consultation');
+  final _reason = TextEditingController();
   List<ClinicianProfile> _doctors = const [];
   List<DateTime> _slots = const [];
   ClinicianProfile? _selected;
@@ -30,6 +30,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   var _loading = true;
   var _slotsLoading = false;
   var _busy = false;
+  var _seededReason = false;
   String? _error;
 
   @override
@@ -39,10 +40,27 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_seededReason) {
+      _reason.text = context.l10n.generalConsultation;
+      _seededReason = true;
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     _reason.dispose();
     super.dispose();
+  }
+
+  void _goBack() {
+    if (context.canPop()) {
+      context.pop();
+    } else {
+      context.go('/wallet');
+    }
   }
 
   Future<void> _loadDoctors([String query = '']) async {
@@ -71,7 +89,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
@@ -89,6 +107,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
     final now = DateTime.now();
     final picked = await showDatePicker(
       context: context,
+      locale: Localizations.localeOf(context),
       initialDate: _day.isBefore(now) ? now.add(const Duration(days: 1)) : _day,
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 180)),
@@ -98,9 +117,33 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       setState(() {
         _day = picked;
         _slot = null;
+        _error = null;
       });
       await _loadSlots();
     }
+  }
+
+  Future<void> _pickCustomTime() async {
+    final initial = _slot != null
+        ? TimeOfDay.fromDateTime(_slot!)
+        : const TimeOfDay(hour: 9, minute: 30);
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: initial,
+      helpText: context.l10n.appointmentTime,
+    );
+    if (picked == null || !mounted) return;
+    final when = DateTime(
+      _day.year,
+      _day.month,
+      _day.day,
+      picked.hour,
+      picked.minute,
+    );
+    setState(() {
+      _slot = when;
+      _error = null;
+    });
   }
 
   Future<void> _loadSlots() async {
@@ -125,33 +168,38 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       setState(() {
         _slots = slots;
         _slotsLoading = false;
-        if (_slot != null && slots.every((item) => item != _slot)) {
-          _slot = null;
-        }
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
         _slotsLoading = false;
         _slots = const [];
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
 
+  bool _sameMinute(DateTime a, DateTime b) =>
+      a.year == b.year &&
+      a.month == b.month &&
+      a.day == b.day &&
+      a.hour == b.hour &&
+      a.minute == b.minute;
+
   Future<void> _book() async {
+    final l10n = context.l10n;
     final doctor = _selected;
     final when = _slot;
     if (doctor == null) {
-      setState(() => _error = context.l10n.selectDoctorFirst);
+      setState(() => _error = l10n.selectDoctorFirst);
       return;
     }
     if (when == null) {
-      setState(() => _error = 'Pick an open slot from the doctor availability.');
+      setState(() => _error = l10n.pickOpenSlot);
       return;
     }
     if (when.isBefore(DateTime.now())) {
-      setState(() => _error = context.l10n.pickFutureTime);
+      setState(() => _error = l10n.pickFutureTime);
       return;
     }
     setState(() {
@@ -163,7 +211,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
             clinicianId: doctor.id,
             when: when,
             reason: _reason.text.trim().isEmpty
-                ? context.l10n.consultation
+                ? l10n.consultation
                 : _reason.text.trim(),
           );
       if (!mounted) return;
@@ -175,7 +223,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
           content: Text(
             result.policy.isNotEmpty
                 ? result.policy
-                : 'Preferred time sent to ${doctor.displayName}. Continue in Messages.',
+                : l10n.preferredTimeSent(doctor.displayName),
           ),
         ),
       );
@@ -188,13 +236,23 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }
 
+  bool get _canSubmit =>
+      !_busy && _selected != null && _slot != null && !_slotsLoading;
+
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
+    final dayLabel = DateFormat.yMMMd(locale).format(_day);
+    final preferredLabel = _slot == null
+        ? null
+        : DateFormat.yMMMd(locale).add_Hm().format(_slot!);
+
     return Scaffold(
       body: SambaBackground(
         child: SafeArea(
@@ -202,46 +260,10 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
             children: [
               FadeSlideIn(
-                child: Row(
-                  children: [
-                    Pressable(
-                      onTap: () => context.go('/wallet'),
-                      child: Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: AppColors.cream,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: AppColors.line),
-                        ),
-                        child: const Icon(Icons.arrow_back_rounded, size: 20),
-                      ),
-                    ),
-                    const SizedBox(width: 14),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            context.l10n.bookVisitTitle,
-                            style: GoogleFonts.fraunces(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.ink,
-                            ),
-                          ),
-                          Text(
-                            'Propose a time, then negotiate availability in Messages',
-                            style: GoogleFonts.manrope(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.bookVisitTitle,
+                  subtitle: l10n.bookVisitNegotiateHint,
+                  onBack: _goBack,
                 ),
               ),
               const SizedBox(height: 18),
@@ -253,15 +275,16 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        context.l10n.findDoctor,
+                        l10n.findDoctor,
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
                         ),
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        context.l10n.findDoctorHint,
+                        l10n.findDoctorHint,
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -274,9 +297,10 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         textInputAction: TextInputAction.search,
                         onSubmitted: _loadDoctors,
                         decoration: InputDecoration(
-                          labelText: context.l10n.searchDoctorHint,
+                          labelText: l10n.searchDoctorHint,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: IconButton(
+                            tooltip: l10n.findDoctor,
                             onPressed: () => _loadDoctors(_search.text),
                             icon: const Icon(Icons.arrow_forward_rounded),
                           ),
@@ -295,7 +319,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
               else if (_doctors.isEmpty)
                 SambaCard(
                   child: Text(
-                    context.l10n.noDoctorsMatch,
+                    l10n.noDoctorsMatch,
                     style: GoogleFonts.manrope(
                       color: AppColors.muted,
                       height: 1.45,
@@ -325,63 +349,106 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        context.l10n.whenAndWhy,
+                        l10n.whenAndWhy,
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
+                          color: AppColors.ink,
                         ),
                       ),
                       const SizedBox(height: 14),
-                      OutlinedButton.icon(
-                        onPressed: _pickDay,
-                        icon: const Icon(Icons.calendar_today_rounded),
-                        label: Text(DateFormat('d MMM yyyy').format(_day)),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          onPressed: _pickDay,
+                          icon: const Icon(Icons.calendar_today_rounded),
+                          label: Text(dayLabel),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       if (_selected == null)
                         Text(
-                          'Select a doctor to see open slots.',
-                          style: GoogleFonts.manrope(color: AppColors.muted),
+                          l10n.selectDoctorForSlots,
+                          style: GoogleFonts.manrope(
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                          ),
                         )
                       else if (_slotsLoading)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 8),
                           child: LinearProgressIndicator(),
                         )
-                      else if (_slots.isEmpty)
+                      else ...[
                         Text(
-                          'No open slots on this day for ${_selected!.displayName}. Try another day.',
+                          l10n.openSlotsLabel,
                           style: GoogleFonts.manrope(
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.ink,
+                            fontSize: 13,
                           ),
-                        )
-                      else
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            for (final slot in _slots)
-                              ChoiceChip(
-                                label: Text(DateFormat('HH:mm').format(slot)),
-                                selected: _slot == slot,
-                                onSelected: (_) => setState(() => _slot = slot),
-                              ),
-                          ],
                         ),
+                        const SizedBox(height: 8),
+                        if (_slots.isEmpty)
+                          Text(
+                            l10n.noOpenSlotsForDoctor(_selected!.displayName),
+                            style: GoogleFonts.manrope(
+                              color: AppColors.muted,
+                              fontWeight: FontWeight.w700,
+                              height: 1.4,
+                            ),
+                          )
+                        else
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final slot in _slots)
+                                ChoiceChip(
+                                  label: Text(DateFormat.Hm(locale).format(slot)),
+                                  selected: _slot != null &&
+                                      _sameMinute(_slot!, slot),
+                                  onSelected: (_) => setState(() {
+                                    _slot = slot;
+                                    _error = null;
+                                  }),
+                                ),
+                            ],
+                          ),
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          width: double.infinity,
+                          child: OutlinedButton.icon(
+                            onPressed: _pickCustomTime,
+                            icon: const Icon(Icons.schedule_rounded),
+                            label: Text(l10n.proposeAnotherTime),
+                          ),
+                        ),
+                        if (preferredLabel != null) ...[
+                          const SizedBox(height: 10),
+                          Text(
+                            l10n.selectedPreferredTime(preferredLabel),
+                            style: GoogleFonts.manrope(
+                              color: AppColors.forestDeep,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ],
+                      ],
                       const SizedBox(height: 12),
                       TextField(
                         controller: _reason,
                         textCapitalization: TextCapitalization.sentences,
                         decoration: InputDecoration(
-                          labelText: context.l10n.reasonForVisit,
+                          labelText: l10n.reasonForVisit,
                           prefixIcon: const Icon(Icons.notes_rounded),
                         ),
                       ),
                       if (_selected != null) ...[
                         const SizedBox(height: 12),
                         Text(
-                          context.l10n.bookingWith(
+                          l10n.bookingWith(
                             _selected!.displayName,
                             _selected!.facility,
                           ),
@@ -392,26 +459,31 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         ),
                       ],
                       if (_error != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          _error!,
-                          style: GoogleFonts.manrope(
-                            color: AppColors.danger,
-                            fontWeight: FontWeight.w700,
-                          ),
+                        const SizedBox(height: 14),
+                        ErrorBanner(
+                          message: _error!,
+                          hint: l10n.errorBannerHint,
                         ),
                       ],
                       const SizedBox(height: 16),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _book,
-                        icon: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.event_available_rounded),
-                        label: Text(_busy ? 'Sending…' : 'Propose time and open chat'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _canSubmit ? _book : null,
+                          icon: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : const Icon(Icons.event_available_rounded),
+                          label: Text(
+                            _busy ? l10n.sendingProposal : l10n.proposeTimeCta,
+                          ),
+                        ),
                       ),
                     ],
                   ),
@@ -438,6 +510,7 @@ class _DoctorTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return SambaCard(
       onTap: onTap,
       accent: selected ? AppColors.forest : null,
@@ -466,7 +539,7 @@ class _DoctorTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  doctor.specialty,
+                  l10n.specialtyLabel(doctor.specialty),
                   style: GoogleFonts.manrope(
                     color: AppColors.forest,
                     fontWeight: FontWeight.w700,
@@ -498,7 +571,7 @@ class _DoctorTile extends StatelessWidget {
                 if (doctor.yearsExperience > 0) ...[
                   const SizedBox(height: 6),
                   Text(
-                    '${doctor.yearsExperience} years experience',
+                    l10n.yearsExperience(doctor.yearsExperience),
                     style: GoogleFonts.manrope(
                       color: AppColors.ink,
                       fontWeight: FontWeight.w700,

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -15,6 +16,8 @@ class VisitsHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
     final wallet = ref.watch(walletProvider);
     final visits = wallet.records
         .where((item) => item.kind == RecordKind.visit)
@@ -32,36 +35,12 @@ class VisitsHubScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
             children: [
               FadeSlideIn(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => context.canPop()
-                          ? context.pop()
-                          : context.go('/wallet'),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Visits',
-                            style: GoogleFonts.fraunces(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Schedule and past visit summaries',
-                            style: GoogleFonts.manrope(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.hubVisits,
+                  subtitle: l10n.hubVisitsSubtitle,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/wallet'),
                 ),
               ),
               const SizedBox(height: 14),
@@ -72,7 +51,7 @@ class VisitsHubScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Upcoming appointment',
+                        l10n.upcomingAppointment,
                         style: GoogleFonts.fraunces(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
@@ -81,12 +60,12 @@ class VisitsHubScreen extends ConsumerWidget {
                       const SizedBox(height: 10),
                       if (!scheduled)
                         Text(
-                          'No visit scheduled yet.',
+                          l10n.noVisitScheduled,
                           style: GoogleFonts.manrope(color: AppColors.muted),
                         )
                       else ...[
                         Text(
-                          DateFormat('EEEE d MMMM yyyy · HH:mm').format(slot.when),
+                          DateFormat.yMMMEd(locale).add_Hm().format(slot.when),
                           style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 4),
@@ -102,7 +81,7 @@ class VisitsHubScreen extends ConsumerWidget {
                         onPressed: () => context.push('/wallet/book'),
                         icon: const Icon(Icons.event_available_rounded),
                         label: Text(
-                          scheduled ? 'Book another visit' : 'Schedule a visit',
+                          scheduled ? l10n.bookAnotherVisit : l10n.scheduleAVisit,
                         ),
                       ),
                     ],
@@ -110,12 +89,15 @@ class VisitsHubScreen extends ConsumerWidget {
                 ),
               ),
               const SizedBox(height: 18),
-              const FadeSlideIn(order: 2, child: SectionLabel('Past visits')),
+              FadeSlideIn(
+                order: 2,
+                child: SectionLabel(l10n.pastVisits),
+              ),
               const SizedBox(height: 10),
               if (visits.isEmpty)
                 SambaCard(
                   child: Text(
-                    'Visit notes from your clinicians will appear here.',
+                    l10n.pastVisitsEmpty,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 )
@@ -139,7 +121,7 @@ class VisitsHubScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${DateFormat('d MMM yyyy').format(visits[i].date)} · ${visits[i].facility}',
+                              '${DateFormat.yMMMd(locale).format(visits[i].date)} · ${visits[i].facility}',
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 fontSize: 13,

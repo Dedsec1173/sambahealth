@@ -347,6 +347,52 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String get bookVisitNegotiateHint =>
+      'Choisissez un créneau libre ou proposez une autre heure, puis continuez dans Messages.';
+
+  @override
+  String get selectDoctorForSlots =>
+      'Sélectionnez un médecin pour voir les créneaux.';
+
+  @override
+  String noOpenSlotsForDoctor(String name) {
+    return 'Aucun créneau libre ce jour pour $name. Proposez une autre heure ou changez de jour.';
+  }
+
+  @override
+  String get pickOpenSlot =>
+      'Choisissez un créneau libre ou proposez une autre heure.';
+
+  @override
+  String get proposeAnotherTime => 'Proposer une autre heure';
+
+  @override
+  String selectedPreferredTime(String when) {
+    return 'Horaire proposé · $when';
+  }
+
+  @override
+  String get openSlotsLabel => 'Créneaux libres';
+
+  @override
+  String get proposeTimeCta => 'Proposer l’horaire et ouvrir le chat';
+
+  @override
+  String get sendingProposal => 'Envoi…';
+
+  @override
+  String preferredTimeSent(String name) {
+    return 'Horaire proposé à $name. Continuez dans Messages.';
+  }
+
+  @override
+  String get back => 'Retour';
+
+  @override
+  String get errorBannerHint =>
+      'Vérifiez les détails ci-dessous, puis réessayez.';
+
+  @override
   String get recordsTitle => 'Dossier de santé';
 
   @override
@@ -396,7 +442,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucune conversation. Écrivez à un médecin pour commencer.';
 
   @override
-  String get messageDoctor => 'Écrire à un médecin';
+  String get messageDoctor => 'Message';
 
   @override
   String get newMessageTitle => 'Nouveau message';
@@ -703,4 +749,169 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get sectionQuickActions => 'Actions rapides';
+
+  @override
+  String get hubVisitsSubtitle => 'Agenda et comptes rendus de visites';
+
+  @override
+  String get upcomingAppointment => 'Prochain rendez-vous';
+
+  @override
+  String get noVisitScheduled => 'Aucune visite planifiée pour le moment.';
+
+  @override
+  String get scheduleAVisit => 'Planifier une visite';
+
+  @override
+  String get bookAnotherVisit => 'Réserver une autre visite';
+
+  @override
+  String get pastVisits => 'Visites passées';
+
+  @override
+  String get pastVisitsEmpty =>
+      'Les notes de visite de vos cliniciens apparaîtront ici.';
+
+  @override
+  String get hubMedsSubtitle =>
+      'Voir les traitements et demander un renouvellement';
+
+  @override
+  String get refillRequests => 'Demandes de renouvellement';
+
+  @override
+  String get activeMedicines => 'Traitements actifs';
+
+  @override
+  String get medsEmpty =>
+      'Les ordonnances de votre équipe de soins apparaîtront ici.';
+
+  @override
+  String get details => 'Détails';
+
+  @override
+  String get requestRefill => 'Demander un renouvellement';
+
+  @override
+  String refillRequestedFor(String name) {
+    return 'Renouvellement demandé pour $name. La pharmacie va l’examiner.';
+  }
+
+  @override
+  String get hubResultsSubtitle =>
+      'Rapports de laboratoire de votre réseau de soins';
+
+  @override
+  String get resultsEmpty =>
+      'Aucun résultat pour le moment. Lorsqu’un laboratoire publie un résultat avec votre consentement, il s’affiche ici.';
+
+  @override
+  String get hubCareTeamSubtitle =>
+      'Cliniciens liés par consentement ou réservation';
+
+  @override
+  String get noCareTeamYet =>
+      'Aucun membre de l’équipe de soins pour le moment.';
+
+  @override
+  String get noCareTeamHint =>
+      'Partagez un code de consentement avec votre médecin, ou réservez depuis Trouver des soins.';
+
+  @override
+  String get bookVisitShort => 'Réserver';
+
+  @override
+  String relationshipLabel(String value) {
+    return 'Lien : $value';
+  }
+
+  @override
+  String get hubFindCareSubtitle => 'Lieux et médecins de votre réseau Samba';
+
+  @override
+  String get searchCareHint => 'Rechercher spécialité, lieu ou médecin';
+
+  @override
+  String get kindAll => 'Tous';
+
+  @override
+  String get kindClinics => 'Cliniques';
+
+  @override
+  String get kindUrgent => 'Urgences';
+
+  @override
+  String get kindHospitals => 'Hôpitaux';
+
+  @override
+  String get kindPharmacy => 'Pharmacie';
+
+  @override
+  String get kindLabs => 'Labos';
+
+  @override
+  String get locationsLabel => 'Lieux';
+
+  @override
+  String get doctorsLabel => 'Médecins';
+
+  @override
+  String get noLocationsMatch => 'Aucun lieu ne correspond à cette recherche.';
+
+  @override
+  String walkInWait(int minutes) {
+    return 'Sans RDV · ~$minutes min';
+  }
+
+  @override
+  String get byAppointment => 'Sur rendez-vous';
+
+  @override
+  String get bookWithDoctor => 'Réserver avec un médecin';
+
+  @override
+  String get hubBillingSubtitle => 'Relevés, soldes et paiements sécurisés';
+
+  @override
+  String get payABill => 'Payer une facture';
+
+  @override
+  String get payThisAccount => 'Payer ce compte';
+
+  @override
+  String get payMethodCard => 'Carte';
+
+  @override
+  String get payMethodMobileMoney => 'Mobile money';
+
+  @override
+  String get payMethodCash => 'Espèces au guichet';
+
+  @override
+  String get specialtyInternalMedicine => 'Médecine interne';
+
+  @override
+  String get specialtyPharmacy => 'Pharmacie';
+
+  @override
+  String get specialtyClinicalLaboratory => 'Laboratoire clinique';
+
+  @override
+  String get specialtyOperations => 'Opérations';
+
+  @override
+  String get specialtyPrimaryCare => 'Soins primaires';
+
+  @override
+  String get specialtyCommunityPharmacy => 'Pharmacie communautaire';
+
+  @override
+  String get specialtyUrgentCare => 'Urgences';
+
+  @override
+  String get specialtyHospital => 'Hôpital';
+
+  @override
+  String get genericRequestFailed =>
+      'Une erreur est survenue lors de cette demande. Veuillez réessayer.';
 }

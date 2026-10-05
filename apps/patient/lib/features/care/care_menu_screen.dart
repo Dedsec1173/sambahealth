@@ -96,27 +96,12 @@ class CareMenuScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
             children: [
               FadeSlideIn(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.careMenuTitle,
-                      style: GoogleFonts.fraunces(
-                        fontSize: 28,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.ink,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      l10n.careMenuSubtitle,
-                      style: GoogleFonts.manrope(
-                        color: AppColors.muted,
-                        height: 1.45,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.careMenuTitle,
+                  subtitle: l10n.careMenuSubtitle,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/wallet'),
                 ),
               ),
               const SizedBox(height: 18),

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -15,6 +16,8 @@ class ResultsHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
     final labs = ref
         .watch(walletProvider)
         .records
@@ -30,43 +33,19 @@ class ResultsHubScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 110),
             children: [
               FadeSlideIn(
-                child: Row(
-                  children: [
-                    IconButton(
-                      onPressed: () => context.canPop()
-                          ? context.pop()
-                          : context.go('/wallet'),
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Test results',
-                            style: GoogleFonts.fraunces(
-                              fontSize: 26,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            'Laboratory reports from your care network',
-                            style: GoogleFonts.manrope(
-                              color: AppColors.muted,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                child: ScreenHeader(
+                  title: l10n.menuResultsTitle,
+                  subtitle: l10n.hubResultsSubtitle,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go('/wallet'),
                 ),
               ),
               const SizedBox(height: 14),
               if (labs.isEmpty)
                 SambaCard(
                   child: Text(
-                    'No lab results yet. When a laboratory posts a result with your consent, it shows here.',
+                    l10n.resultsEmpty,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 )
@@ -90,7 +69,7 @@ class ResultsHubScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${DateFormat('d MMM yyyy').format(labs[i].date)} · ${labs[i].facility}',
+                              '${DateFormat.yMMMd(locale).format(labs[i].date)} · ${labs[i].facility}',
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 fontSize: 13,

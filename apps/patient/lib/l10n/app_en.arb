@@ -146,6 +146,33 @@
       "years": { "type": "int" }
     }
   },
+  "bookVisitNegotiateHint": "Choose an open slot or propose another time, then continue in Messages.",
+  "selectDoctorForSlots": "Select a doctor to see open slots.",
+  "noOpenSlotsForDoctor": "No open slots on this day for {name}. Propose another time or try another day.",
+  "@noOpenSlotsForDoctor": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "pickOpenSlot": "Pick an open slot or propose another time.",
+  "proposeAnotherTime": "Propose another time",
+  "selectedPreferredTime": "Preferred time · {when}",
+  "@selectedPreferredTime": {
+    "placeholders": {
+      "when": { "type": "String" }
+    }
+  },
+  "openSlotsLabel": "Open slots",
+  "proposeTimeCta": "Propose time and open chat",
+  "sendingProposal": "Sending…",
+  "preferredTimeSent": "Preferred time sent to {name}. Continue in Messages.",
+  "@preferredTimeSent": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "back": "Back",
+  "errorBannerHint": "Check the details below, then try again.",
 
   "recordsTitle": "Health records",
   "recordsSubtitle": "Visits, medicines, labs and more",
@@ -286,5 +313,79 @@
   "sectionYourCare": "Your care",
   "sectionReminders": "Reminders",
   "sectionLatestVisit": "Latest visit",
-  "sectionQuickActions": "Quick actions"
+  "sectionQuickActions": "Quick actions",
+
+  "hubVisitsSubtitle": "Schedule and past visit summaries",
+  "upcomingAppointment": "Upcoming appointment",
+  "noVisitScheduled": "No visit scheduled yet.",
+  "scheduleAVisit": "Schedule a visit",
+  "bookAnotherVisit": "Book another visit",
+  "pastVisits": "Past visits",
+  "pastVisitsEmpty": "Visit notes from your clinicians will appear here.",
+
+  "hubMedsSubtitle": "View medicines and request refills",
+  "refillRequests": "Refill requests",
+  "activeMedicines": "Active medicines",
+  "medsEmpty": "Prescriptions written by your care team will appear here.",
+  "details": "Details",
+  "requestRefill": "Request refill",
+  "refillRequestedFor": "Refill requested for {name}. Pharmacy will review it.",
+  "@refillRequestedFor": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+
+  "hubResultsSubtitle": "Laboratory reports from your care network",
+  "resultsEmpty": "No lab results yet. When a laboratory posts a result with your consent, it shows here.",
+
+  "hubCareTeamSubtitle": "Clinicians connected through consent or booking",
+  "noCareTeamYet": "No care team members yet.",
+  "noCareTeamHint": "Share a consent code with your doctor, or book a visit from Find care.",
+  "messageDoctor": "Message",
+  "bookVisitShort": "Book visit",
+  "relationshipLabel": "Relationship: {value}",
+  "@relationshipLabel": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+
+  "hubFindCareSubtitle": "Locations and doctors in your Samba network",
+  "searchCareHint": "Search specialty, place or doctor",
+  "kindAll": "All",
+  "kindClinics": "Clinics",
+  "kindUrgent": "Urgent",
+  "kindHospitals": "Hospitals",
+  "kindPharmacy": "Pharmacy",
+  "kindLabs": "Labs",
+  "locationsLabel": "Locations",
+  "doctorsLabel": "Doctors",
+  "noLocationsMatch": "No locations match that search.",
+  "walkInWait": "Walk-in · ~{minutes} min",
+  "@walkInWait": {
+    "placeholders": {
+      "minutes": { "type": "int" }
+    }
+  },
+  "byAppointment": "By appointment",
+  "bookWithDoctor": "Book with a doctor",
+
+  "hubBillingSubtitle": "Statements, balances and secure payments",
+  "payABill": "Pay a bill",
+  "payThisAccount": "Pay this account",
+  "payMethodCard": "Card",
+  "payMethodMobileMoney": "Mobile money",
+  "payMethodCash": "Cash at desk",
+
+  "specialtyInternalMedicine": "Internal medicine",
+  "specialtyPharmacy": "Pharmacy",
+  "specialtyClinicalLaboratory": "Clinical laboratory",
+  "specialtyOperations": "Operations",
+  "specialtyPrimaryCare": "Primary care",
+  "specialtyCommunityPharmacy": "Community pharmacy",
+  "specialtyUrgentCare": "Urgent care",
+  "specialtyHospital": "Hospital",
+
+  "genericRequestFailed": "Something went wrong while handling that request. Please try again."
 }
