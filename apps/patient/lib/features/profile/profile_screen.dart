@@ -71,6 +71,17 @@ class ProfileScreen extends ConsumerWidget {
                 child: SambaCard(
                   child: Column(
                     children: [
+                      _Line(
+                        label: 'Username',
+                        value: patient.username.isEmpty
+                            ? 'Not set'
+                            : patient.username,
+                      ),
+                      _Line(
+                        label: 'Email',
+                        value:
+                            patient.email.isEmpty ? 'Not set' : patient.email,
+                      ),
                       _Line(label: 'Phone', value: patient.phone),
                       _Line(label: 'Birth date', value: birth),
                       _Line(
@@ -103,7 +114,7 @@ class ProfileScreen extends ConsumerWidget {
                             : patient.emergencyContactName,
                       ),
                       _Line(
-                        label: 'Emergency phone',
+                        label: 'Emergency phone (login codes)',
                         value: patient.emergencyContactPhone.isEmpty
                             ? 'Not set'
                             : patient.emergencyContactPhone,

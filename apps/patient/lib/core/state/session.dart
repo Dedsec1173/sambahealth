@@ -111,6 +111,8 @@ class SessionNotifier extends StateNotifier<SessionState> {
     required String pin,
     required DateTime birthDate,
     required String bloodType,
+    String username = '',
+    String email = '',
     String city = 'Douala',
     String sex = 'unspecified',
     List<String> allergies = const [],
@@ -121,6 +123,8 @@ class SessionNotifier extends StateNotifier<SessionState> {
     final result = await _wallet.registerOnApi(
       fullName: fullName,
       phone: phone,
+      username: username,
+      email: email,
       pin: pin,
       city: city,
       birthDate: birthDate,
@@ -143,15 +147,84 @@ class SessionNotifier extends StateNotifier<SessionState> {
     await _persist();
   }
 
-  Future<void> signIn({required String phone, required String pin}) async {
-    final result = await _wallet.loginOnApi(phone: phone, pin: pin);
+  Future<void> signIn({required String identifier, required String pin}) async {
+    final result = await _wallet.loginOnApi(identifier: identifier, pin: pin);
     state = state.copyWith(
       signedIn: true,
       onboarded: true,
       registered: true,
       offline: false,
       fullName: result.patient.fullName,
-      phone: phone,
+      phone: result.patient.phone,
+      token: result.token,
+    );
+    await _persist();
+  }
+
+  Future<OtpChallenge> requestLoginCode({
+    required String identifier,
+    String? channel,
+  }) {
+    return _wallet.requestOtp(
+      identifier: identifier,
+      purpose: 'login',
+      channel: channel,
+    );
+  }
+
+  Future<void> signInWithCode({
+    required String identifier,
+    required String code,
+  }) async {
+    final result = await _wallet.verifyOtpLogin(
+      identifier: identifier,
+      code: code,
+    );
+    state = state.copyWith(
+      signedIn: true,
+      onboarded: true,
+      registered: true,
+      offline: false,
+      fullName: result.patient.fullName,
+      phone: result.patient.phone,
+      token: result.token,
+    );
+    await _persist();
+  }
+
+  Future<OtpChallenge> requestResetCode({
+    required String identifier,
+    String? channel,
+  }) {
+    return _wallet.requestOtp(
+      identifier: identifier,
+      purpose: 'reset',
+      channel: channel,
+    );
+  }
+
+  Future<String> verifyResetCode({
+    required String identifier,
+    required String code,
+  }) {
+    return _wallet.verifyOtpReset(identifier: identifier, code: code);
+  }
+
+  Future<void> completePinReset({
+    required String resetTicket,
+    required String newPin,
+  }) async {
+    final result = await _wallet.resetPin(
+      resetTicket: resetTicket,
+      newPin: newPin,
+    );
+    state = state.copyWith(
+      signedIn: true,
+      onboarded: true,
+      registered: true,
+      offline: false,
+      fullName: result.patient.fullName,
+      phone: result.patient.phone,
       token: result.token,
     );
     await _persist();
@@ -313,6 +386,8 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     required String pin,
     required DateTime birthDate,
     required String bloodType,
+    String username = '',
+    String email = '',
     String city = 'Douala',
     String sex = 'unspecified',
     List<String> allergies = const [],
@@ -323,6 +398,8 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     final result = await _api.register(
       fullName: fullName,
       phone: phone,
+      username: username,
+      email: email,
       pin: pin,
       city: city,
       birthDate: birthDate,
@@ -339,10 +416,55 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   }
 
   Future<AuthResult> loginOnApi({
-    required String phone,
+    required String identifier,
     required String pin,
   }) async {
-    final result = await _api.login(phone: phone, pin: pin);
+    final result = await _api.login(identifier: identifier, pin: pin);
+    setAuthToken(result.token);
+    _applyAuthWallet(result);
+    return result;
+  }
+
+  Future<OtpChallenge> requestOtp({
+    required String identifier,
+    String purpose = 'login',
+    String? channel,
+  }) {
+    return _api.requestOtp(
+      identifier: identifier,
+      purpose: purpose,
+      channel: channel,
+    );
+  }
+
+  Future<AuthResult> verifyOtpLogin({
+    required String identifier,
+    required String code,
+  }) async {
+    final result = await _api.verifyOtpLogin(
+      identifier: identifier,
+      code: code,
+    );
+    setAuthToken(result.token);
+    _applyAuthWallet(result);
+    return result;
+  }
+
+  Future<String> verifyOtpReset({
+    required String identifier,
+    required String code,
+  }) {
+    return _api.verifyOtpReset(identifier: identifier, code: code);
+  }
+
+  Future<AuthResult> resetPin({
+    required String resetTicket,
+    required String newPin,
+  }) async {
+    final result = await _api.resetPin(
+      resetTicket: resetTicket,
+      newPin: newPin,
+    );
     setAuthToken(result.token);
     _applyAuthWallet(result);
     return result;

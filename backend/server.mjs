@@ -15,6 +15,8 @@ const PROVIDER_WEB_ROOT = process.env.SAMBA_PROVIDER_WEB_ROOT
   : join(__dirname, "..", "apps", "provider-web", "dist");
 const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
+const AUTH_OTP_ECHO = String(process.env.AUTH_OTP_ECHO || "true").toLowerCase() === "true";
+const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -62,12 +64,16 @@ function emptyWalletSlot() {
 const demoPatient = {
   sambaId: "SH-CM-2026-004821",
   fullName: "Amina Fouda",
+  username: "amina",
   phone: "+237 6 77 12 44 08",
+  email: "amina@samba.health",
   birthDate: "1992-03-18",
   city: "Douala",
   bloodType: "O+",
   allergies: ["Penicillin"],
   conditions: ["Hypertension"],
+  emergencyContactName: "Paul Fouda",
+  emergencyContactPhone: "699112233",
 };
 
 const seedProviders = {
@@ -152,13 +158,268 @@ function hashPin(pin) {
   return createHash("sha256").update(`${PIN_PEPPER}:${String(pin)}`).digest("hex");
 }
 
+function normalizeEmail(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function normalizeUsername(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function maskDest(channel, dest) {
+  const value = String(dest || "");
+  if (channel === "email") {
+    const [user, domain] = value.split("@");
+    if (!domain) return "***";
+    const safeUser = user.length <= 2 ? `${user[0] || "*"}*` : `${user.slice(0, 2)}***`;
+    return `${safeUser}@${domain}`;
+  }
+  if (value.length < 4) return "***";
+  return `***${value.slice(-4)}`;
+}
+
+function makeOtpCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+function otpKey(audience, accountId, purpose) {
+  return `${audience}:${accountId}:${purpose}`;
+}
+
+function deliverOtp({ channel, dest, purpose, code, audience }) {
+  process.stdout.write(
+    `[AUTH_OTP] audience=${audience} purpose=${purpose} channel=${channel} dest=${dest} code=${code}\n`,
+  );
+  return {
+    channel,
+    maskedDest: maskDest(channel, dest),
+    delivered: true,
+    ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
+  };
+}
+
+function patientChannels(wallet) {
+  const emergency = normalizePhone(wallet?.patient?.emergencyContactPhone);
+  return {
+    emergency: emergency.length >= 8 ? emergency : "",
+    phone: wallet?.auth?.phone || normalizePhone(wallet?.patient?.phone),
+    email: normalizeEmail(wallet?.patient?.email || ""),
+  };
+}
+
+function resolvePatientAccount(identifier) {
+  const raw = String(identifier || "").trim();
+  if (!raw) return null;
+  const email = normalizeEmail(raw);
+  if (email.includes("@")) {
+    const wallet = allWallets().find(
+      (item) => normalizeEmail(item.patient?.email) === email && item.auth?.pinHash,
+    );
+    if (!wallet?.patient) return null;
+    return {
+      audience: "patient",
+      accountId: wallet.auth.phone,
+      wallet,
+      channels: patientChannels(wallet),
+    };
+  }
+  if (/^SH-CM-/i.test(raw) || /^SH-/i.test(raw)) {
+    const wallet = findWalletBySambaId(raw.toUpperCase());
+    if (!wallet?.auth?.pinHash || !wallet.patient) return null;
+    return {
+      audience: "patient",
+      accountId: wallet.auth.phone,
+      wallet,
+      channels: patientChannels(wallet),
+    };
+  }
+  const phone = normalizePhone(raw);
+  if (phone.length >= 8 && /^\d+$/.test(raw.replace(/[\s+()-]/g, ""))) {
+    const wallet = walletByPhone(phone);
+    if (!wallet?.auth?.pinHash || !wallet.patient) return null;
+    return {
+      audience: "patient",
+      accountId: wallet.auth.phone,
+      wallet,
+      channels: patientChannels(wallet),
+    };
+  }
+  const username = normalizeUsername(raw);
+  if (/^[a-z0-9._-]{3,32}$/.test(username)) {
+    const wallet = allWallets().find(
+      (item) => normalizeUsername(item.patient?.username) === username && item.auth?.pinHash,
+    );
+    if (!wallet?.patient) return null;
+    return {
+      audience: "patient",
+      accountId: wallet.auth.phone,
+      wallet,
+      channels: patientChannels(wallet),
+    };
+  }
+  if (phone.length >= 8) {
+    const wallet = walletByPhone(phone);
+    if (!wallet?.auth?.pinHash || !wallet.patient) return null;
+    return {
+      audience: "patient",
+      accountId: wallet.auth.phone,
+      wallet,
+      channels: patientChannels(wallet),
+    };
+  }
+  return null;
+}
+
+function resolveProviderAccount(identifier) {
+  const raw = String(identifier || "").trim();
+  if (!raw) return null;
+  const email = normalizeEmail(raw);
+  const clinicians = Object.values(store.clinicians || {});
+  if (email.includes("@")) {
+    const clinician = clinicians.find((item) => normalizeEmail(item.email) === email);
+    if (!clinician?.pinHash) return null;
+    return {
+      audience: "provider",
+      accountId: clinician.username,
+      clinician,
+      channels: {
+        emergency: "",
+        phone: normalizePhone(clinician.phone),
+        email: normalizeEmail(clinician.email || ""),
+      },
+    };
+  }
+  const phone = normalizePhone(raw);
+  if (phone.length >= 8 && !/^[a-z]/.test(raw.toLowerCase())) {
+    const clinician = clinicians.find((item) => normalizePhone(item.phone) === phone);
+    if (!clinician?.pinHash) return null;
+    return {
+      audience: "provider",
+      accountId: clinician.username,
+      clinician,
+      channels: {
+        emergency: "",
+        phone: normalizePhone(clinician.phone),
+        email: normalizeEmail(clinician.email || ""),
+      },
+    };
+  }
+  const username = normalizeUsername(raw);
+  const clinician = store.clinicians?.[username];
+  if (!clinician?.pinHash) return null;
+  return {
+    audience: "provider",
+    accountId: clinician.username,
+    clinician,
+    channels: {
+      emergency: "",
+      phone: normalizePhone(clinician.phone),
+      email: normalizeEmail(clinician.email || ""),
+    },
+  };
+}
+
+function resolveAccount(identifier, audience) {
+  if (audience === "provider") return resolveProviderAccount(identifier);
+  if (audience === "patient") return resolvePatientAccount(identifier);
+  return resolvePatientAccount(identifier) || resolveProviderAccount(identifier);
+}
+
+function chooseOtpChannel(account, preferred) {
+  const want = String(preferred || "").toLowerCase();
+  // Patient login codes go to the emergency number first when on file.
+  if (account.audience === "patient" && account.channels.emergency) {
+    if (!want || want === "phone" || want === "emergency") {
+      return { channel: "phone", dest: account.channels.emergency, via: "emergency" };
+    }
+  }
+  if (want === "email" && account.channels.email) {
+    return { channel: "email", dest: account.channels.email };
+  }
+  if (want === "phone" && account.channels.phone) {
+    return { channel: "phone", dest: account.channels.phone };
+  }
+  if (account.channels.emergency) {
+    return { channel: "phone", dest: account.channels.emergency, via: "emergency" };
+  }
+  if (account.channels.phone) return { channel: "phone", dest: account.channels.phone };
+  if (account.channels.email) return { channel: "email", dest: account.channels.email };
+  return null;
+}
+
+function issueOtp({ audience, accountId, purpose, channel, dest }) {
+  if (!store.otps || typeof store.otps !== "object") store.otps = {};
+  const code = makeOtpCode();
+  const key = otpKey(audience, accountId, purpose);
+  store.otps[key] = {
+    codeHash: hashPin(code),
+    channel,
+    dest,
+    purpose,
+    audience,
+    accountId,
+    attempts: 0,
+    expiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
+    createdAt: new Date().toISOString(),
+  };
+  persist();
+  return { code, key, delivery: deliverOtp({ channel, dest, purpose, code, audience }) };
+}
+
+function consumeOtp({ audience, accountId, purpose, code }) {
+  if (!store.otps || typeof store.otps !== "object") store.otps = {};
+  const key = otpKey(audience, accountId, purpose);
+  const entry = store.otps[key];
+  if (!entry) return { ok: false, error: "No active code. Request a new one." };
+  if (new Date(entry.expiresAt).getTime() < Date.now()) {
+    delete store.otps[key];
+    persist();
+    return { ok: false, error: "That code expired. Request a new one." };
+  }
+  entry.attempts = Number(entry.attempts || 0) + 1;
+  if (entry.attempts > 5) {
+    delete store.otps[key];
+    persist();
+    return { ok: false, error: "Too many attempts. Request a new code." };
+  }
+  if (entry.codeHash !== hashPin(String(code || "").trim())) {
+    persist();
+    return { ok: false, error: "Incorrect code." };
+  }
+  delete store.otps[key];
+  persist();
+  return { ok: true };
+}
+
+function issuePatientSession(wallet) {
+  wallet.auth.token = randomUUID();
+  persist();
+  return {
+    token: wallet.auth.token,
+    patient: wallet.patient,
+    ...walletPayload(wallet),
+  };
+}
+
+function issueProviderSession(clinician) {
+  clinician.token = randomUUID();
+  persist();
+  return {
+    token: clinician.token,
+    name: clinician.fullName,
+    role: clinician.role,
+    facility: clinician.facility,
+    profile: clinicianPublic(clinician),
+  };
+}
+
 function newSambaId() {
   const stamp = Date.now().toString().slice(-6);
   return `SH-CM-${new Date().getFullYear()}-${stamp}`;
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], otps: {} };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -186,10 +447,11 @@ function loadStore() {
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
+        otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], otps: {} };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -212,6 +474,7 @@ function loadStore() {
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
+  if (!store.otps || typeof store.otps !== "object") store.otps = {};
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -220,6 +483,7 @@ function persist() {
         clinicians: store.clinicians,
         careLinks: store.careLinks,
         messages: store.messages,
+        otps: store.otps,
       },
       null,
       2,
@@ -1418,14 +1682,16 @@ const server = createServer(async (req, res) => {
     if (method === "POST" && path === "/v1/auth/register") {
       const body = await readBody(req);
       const fullName = String(body.fullName || "").trim();
+      const username = normalizeUsername(body.username);
       const phone = normalizePhone(body.phone);
+      const email = normalizeEmail(body.email);
       const pin = String(body.pin || "").trim();
       const city = String(body.city || "").trim();
       const birthDate = String(body.birthDate || "").trim();
       const bloodType = String(body.bloodType || "").trim();
       const sex = String(body.sex || "unspecified").trim() || "unspecified";
       const emergencyContactName = String(body.emergencyContactName || "").trim();
-      const emergencyContactPhone = String(body.emergencyContactPhone || "").trim();
+      const emergencyContactPhone = normalizePhone(body.emergencyContactPhone);
       const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
       if (
         fullName.length < 3 ||
@@ -1440,11 +1706,45 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
+      if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
+        send(res, 400, {
+          error: "Choose a username with 3 to 32 letters, numbers, dots or underscores.",
+        });
+        return;
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        send(res, 400, { error: "Enter a valid email address." });
+        return;
+      }
+      if (emergencyContactPhone.length < 8) {
+        send(res, 400, {
+          error: "Add an emergency phone number. Login codes are sent there.",
+        });
+        return;
+      }
+      if (emergencyContactName.length < 2) {
+        send(res, 400, { error: "Add an emergency contact name." });
+        return;
+      }
       const existing = walletByPhone(phone);
       if (existing?.auth?.pinHash) {
         send(res, 409, {
-          error: "This phone already has a wallet. Sign in with your PIN.",
+          error: "This phone already has a wallet. Sign in instead.",
         });
+        return;
+      }
+      const usernameTaken = allWallets().some(
+        (item) => normalizeUsername(item.patient?.username) === username && item.auth?.pinHash,
+      );
+      if (usernameTaken) {
+        send(res, 409, { error: "That username is already taken. Choose another." });
+        return;
+      }
+      const emailTaken = allWallets().some(
+        (item) => normalizeEmail(item.patient?.email) === email && item.auth?.pinHash,
+      );
+      if (emailTaken) {
+        send(res, 409, { error: "That email already has a wallet. Sign in instead." });
         return;
       }
       const token = randomUUID();
@@ -1452,7 +1752,9 @@ const server = createServer(async (req, res) => {
       wallet.patient = {
         sambaId: wallet.patient?.sambaId || newSambaId(),
         fullName,
+        username,
         phone: `+237 ${phone}`,
+        email,
         birthDate: birthDate,
         city,
         bloodType,
@@ -1483,24 +1785,171 @@ const server = createServer(async (req, res) => {
 
     if (method === "POST" && path === "/v1/auth/patient") {
       const body = await readBody(req);
-      const phone = normalizePhone(body.phone);
+      const identifier = String(body.identifier || body.phone || body.email || body.username || "").trim();
       const pin = String(body.pin || "").trim();
-      const wallet = walletByPhone(phone);
-      if (!wallet?.auth?.pinHash || !wallet.patient) {
+      const account = resolvePatientAccount(identifier);
+      if (!account?.wallet?.auth?.pinHash || !account.wallet.patient) {
         send(res, 404, { error: "No wallet found. Create one first." });
         return;
       }
-      if (wallet.auth.phone !== phone || wallet.auth.pinHash !== hashPin(pin)) {
-        send(res, 401, { error: "Incorrect phone or PIN." });
+      if (account.wallet.auth.pinHash !== hashPin(pin) || !/^\d{6}$/.test(pin)) {
+        send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
       }
-      wallet.auth.token = randomUUID();
+      send(res, 200, issuePatientSession(account.wallet));
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/otp/request") {
+      const body = await readBody(req);
+      const identifier = String(body.identifier || "").trim();
+      const audience = String(body.audience || "patient").trim().toLowerCase();
+      const purpose = String(body.purpose || "login").trim().toLowerCase();
+      if (!["patient", "provider"].includes(audience)) {
+        send(res, 400, { error: "Audience must be patient or provider." });
+        return;
+      }
+      if (!["login", "reset"].includes(purpose)) {
+        send(res, 400, { error: "Purpose must be login or reset." });
+        return;
+      }
+      const account = resolveAccount(identifier, audience);
+      if (!account) {
+        send(res, 404, {
+          error: "No account matches that username, email, phone or Samba ID.",
+        });
+        return;
+      }
+      const channelPick = chooseOtpChannel(account, body.channel);
+      if (!channelPick) {
+        send(res, 400, {
+          error:
+            audience === "patient"
+              ? "Add an emergency phone number on your profile so we can send a login code."
+              : "This account has no phone or email on file for a verification code.",
+        });
+        return;
+      }
+      const issued = issueOtp({
+        audience: account.audience,
+        accountId: account.accountId,
+        purpose,
+        channel: channelPick.channel,
+        dest: channelPick.dest,
+      });
+      const viaEmergency = channelPick.via === "emergency";
+      send(res, 200, {
+        ok: true,
+        audience: account.audience,
+        purpose,
+        channel: issued.delivery.channel,
+        via: channelPick.via || channelPick.channel,
+        maskedDest: issued.delivery.maskedDest,
+        expiresInSec: Math.round(OTP_TTL_MS / 1000),
+        ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
+        policy:
+          purpose === "reset"
+            ? viaEmergency
+              ? "Enter the 6-digit code sent to your emergency number, then choose a new PIN. Codes expire in 10 minutes and allow 5 attempts."
+              : "Enter the 6-digit code, then choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts."
+            : viaEmergency
+              ? "Enter the 6-digit code sent to your emergency number. Codes expire in 10 minutes and allow 5 attempts."
+              : "Enter the 6-digit code sent to your phone or email. Codes expire in 10 minutes and allow 5 attempts.",
+      });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/otp/verify") {
+      const body = await readBody(req);
+      const identifier = String(body.identifier || "").trim();
+      const code = String(body.code || "").trim();
+      const audience = String(body.audience || "patient").trim().toLowerCase();
+      const purpose = String(body.purpose || "login").trim().toLowerCase();
+      const account = resolveAccount(identifier, audience);
+      if (!account) {
+        send(res, 404, {
+          error: "No account matches that username, email, phone or Samba ID.",
+        });
+        return;
+      }
+      const checked = consumeOtp({
+        audience: account.audience,
+        accountId: account.accountId,
+        purpose,
+        code,
+      });
+      if (!checked.ok) {
+        send(res, 401, { error: checked.error });
+        return;
+      }
+      if (purpose === "login") {
+        if (account.audience === "patient") {
+          send(res, 200, issuePatientSession(account.wallet));
+          return;
+        }
+        send(res, 200, issueProviderSession(account.clinician));
+        return;
+      }
+      const ticket = randomUUID();
+      if (!store.otps || typeof store.otps !== "object") store.otps = {};
+      store.otps[`reset:${ticket}`] = {
+        audience: account.audience,
+        accountId: account.accountId,
+        purpose: "reset-ticket",
+        attempts: 0,
+        expiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
+      };
       persist();
       send(res, 200, {
-        token: wallet.auth.token,
-        patient: wallet.patient,
-        ...walletPayload(wallet),
+        ok: true,
+        resetTicket: ticket,
+        expiresInSec: Math.round(OTP_TTL_MS / 1000),
+        policy: "Use this ticket once to set a new 6-digit PIN.",
       });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/pin/reset") {
+      const body = await readBody(req);
+      const ticket = String(body.resetTicket || "").trim();
+      const newPin = String(body.newPin || body.pin || "").trim();
+      if (!/^\d{6}$/.test(newPin)) {
+        send(res, 400, { error: "Choose a new 6-digit PIN." });
+        return;
+      }
+      if (!store.otps || typeof store.otps !== "object") store.otps = {};
+      const entry = store.otps[`reset:${ticket}`];
+      if (!entry || entry.purpose !== "reset-ticket") {
+        send(res, 401, { error: "Reset session expired. Request a new code." });
+        return;
+      }
+      if (new Date(entry.expiresAt).getTime() < Date.now()) {
+        delete store.otps[`reset:${ticket}`];
+        persist();
+        send(res, 401, { error: "Reset session expired. Request a new code." });
+        return;
+      }
+      if (entry.audience === "patient") {
+        const wallet = walletByPhone(entry.accountId);
+        if (!wallet?.auth) {
+          send(res, 404, { error: "Wallet not found." });
+          return;
+        }
+        wallet.auth.pinHash = hashPin(newPin);
+        delete store.otps[`reset:${ticket}`];
+        const session = issuePatientSession(wallet);
+        send(res, 200, { ok: true, ...session });
+        return;
+      }
+      const clinician = store.clinicians?.[entry.accountId];
+      if (!clinician) {
+        send(res, 404, { error: "Clinician not found." });
+        return;
+      }
+      clinician.pinHash = hashPin(newPin);
+      delete store.otps[`reset:${ticket}`];
+      const session = issueProviderSession(clinician);
+      send(res, 200, { ok: true, ...session });
       return;
     }
 

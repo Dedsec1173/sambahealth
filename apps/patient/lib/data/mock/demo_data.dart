@@ -4,12 +4,16 @@ abstract final class DemoData {
   static final patient = PatientProfile(
     sambaId: 'SH-CM-2026-004821',
     fullName: 'Amina Fouda',
+    username: 'amina',
     phone: '+237 6 77 12 44 08',
+    email: 'amina@samba.health',
     birthDate: DateTime(1992, 3, 18),
     city: 'Douala',
     bloodType: 'O+',
     allergies: const ['Penicillin'],
     conditions: const ['Hypertension'],
+    emergencyContactName: 'Paul Fouda',
+    emergencyContactPhone: '699112233',
   );
 
   static final appointment = AppointmentSlot(
