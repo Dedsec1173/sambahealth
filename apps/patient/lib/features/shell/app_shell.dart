@@ -58,20 +58,20 @@ class AppShell extends StatelessWidget {
                   },
                   destinations: [
                     NavigationDestination(
-                      icon: const Icon(Icons.account_balance_wallet_outlined),
-                      selectedIcon: const Icon(
-                        Icons.account_balance_wallet_rounded,
+                      icon: Icon(Icons.home_outlined),
+                      selectedIcon: Icon(
+                        Icons.home_rounded,
                         color: AppColors.forest,
                       ),
-                      label: l10n.navWallet,
+                      label: 'Home',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.folder_open_rounded),
-                      selectedIcon: const Icon(
-                        Icons.folder_rounded,
+                      icon: Icon(Icons.calendar_month_outlined),
+                      selectedIcon: Icon(
+                        Icons.calendar_month_rounded,
                         color: AppColors.forest,
                       ),
-                      label: l10n.navRecords,
+                      label: 'Visits',
                     ),
                     NavigationDestination(
                       icon: const Icon(Icons.chat_bubble_outline_rounded),
@@ -82,20 +82,20 @@ class AppShell extends StatelessWidget {
                       label: l10n.navInbox,
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.verified_user_outlined),
-                      selectedIcon: const Icon(
-                        Icons.verified_user_rounded,
+                      icon: Icon(Icons.medication_outlined),
+                      selectedIcon: Icon(
+                        Icons.medication_rounded,
                         color: AppColors.forest,
                       ),
-                      label: l10n.navConsent,
+                      label: 'Meds',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.person_outline_rounded),
-                      selectedIcon: const Icon(
-                        Icons.person_rounded,
+                      icon: Icon(Icons.grid_view_rounded),
+                      selectedIcon: Icon(
+                        Icons.grid_view_rounded,
                         color: AppColors.forest,
                       ),
-                      label: l10n.navProfile,
+                      label: 'Menu',
                     ),
                   ],
                 ),

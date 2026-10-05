@@ -319,6 +319,8 @@ class ClinicianProfile {
     required this.yearsExperience,
     required this.languages,
     required this.bio,
+    this.relationship = '',
+    this.source = '',
   });
 
   final String id;
@@ -332,6 +334,8 @@ class ClinicianProfile {
   final int yearsExperience;
   final List<String> languages;
   final String bio;
+  final String relationship;
+  final String source;
 
   String get displayName {
     final named = fullName.trim();
@@ -340,6 +344,76 @@ class ClinicianProfile {
     if (named.toLowerCase().startsWith(prefix.toLowerCase())) return named;
     return '$prefix $named'.trim();
   }
+}
+
+class CareReminder {
+  const CareReminder({
+    required this.id,
+    required this.kind,
+    required this.title,
+    required this.body,
+    required this.when,
+    this.route = '',
+  });
+
+  final String id;
+  final String kind;
+  final String title;
+  final String body;
+  final DateTime when;
+  final String route;
+}
+
+class RefillRequest {
+  const RefillRequest({
+    required this.id,
+    required this.recordId,
+    required this.medication,
+    required this.dose,
+    required this.status,
+    required this.requestedAt,
+    this.facility = '',
+    this.prescribedBy = '',
+    this.note = '',
+  });
+
+  final String id;
+  final String recordId;
+  final String medication;
+  final String dose;
+  final String status;
+  final DateTime requestedAt;
+  final String facility;
+  final String prescribedBy;
+  final String note;
+
+  bool get isPending => status == 'pending';
+}
+
+class CareFacility {
+  const CareFacility({
+    required this.id,
+    required this.name,
+    required this.kind,
+    required this.specialty,
+    required this.city,
+    required this.address,
+    required this.phone,
+    required this.hours,
+    required this.waitMinutes,
+    required this.acceptsWalkIn,
+  });
+
+  final String id;
+  final String name;
+  final String kind;
+  final String specialty;
+  final String city;
+  final String address;
+  final String phone;
+  final String hours;
+  final int waitMinutes;
+  final bool acceptsWalkIn;
 }
 
 class ThreadMessage {

@@ -301,19 +301,52 @@ class SambaApi {
     return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
   }
 
-  Future<List<String>> doctorSlots({
-    required String clinicianId,
-    required DateTime day,
-  }) async {
-    final date =
-        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
-    final json = await _get(
-      '/v1/clinicians/${Uri.encodeComponent(clinicianId)}/slots?date=$date',
-    );
+  Future<List<ClinicianProfile>> careTeam() async {
+    final json = await _get('/v1/wallet/care-team');
     return [
-      for (final item in json['slots'] as List<dynamic>? ?? const [])
-        '${(item as Map)['when'] ?? ''}',
-    ].where((item) => item.isNotEmpty).toList();
+      for (final item in json['careTeam'] as List<dynamic>? ?? const [])
+        clinicianFromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<List<CareFacility>> listFacilities({
+    String query = '',
+    String kind = '',
+  }) async {
+    final params = <String, String>{
+      if (query.trim().isNotEmpty) 'q': query.trim(),
+      if (kind.trim().isNotEmpty) 'kind': kind.trim(),
+    };
+    final uri = Uri.parse('$baseUrl/v1/care/facilities').replace(
+      queryParameters: params.isEmpty ? null : params,
+    );
+    final response = await http
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    final json = _decode(response);
+    return [
+      for (final item in json['facilities'] as List<dynamic>? ?? const [])
+        careFacilityFromJson(item as Map<String, dynamic>),
+    ];
+  }
+
+  Future<RefillRequest> requestRefill({
+    required String recordId,
+    String note = '',
+  }) async {
+    final json = await _post('/v1/refills', {
+      'recordId': recordId,
+      if (note.trim().isNotEmpty) 'note': note.trim(),
+    });
+    return refillRequestFromJson(json['refillRequest'] as Map<String, dynamic>);
+  }
+
+  Future<List<RefillRequest>> listRefills() async {
+    final json = await _get('/v1/refills');
+    return [
+      for (final item in json['refillRequests'] as List<dynamic>? ?? const [])
+        refillRequestFromJson(item as Map<String, dynamic>),
+    ];
   }
 
   Future<List<MessageThread>> listMessageThreads() async {
@@ -358,6 +391,9 @@ class WalletPayload {
     required this.logs,
     required this.appointment,
     this.patient,
+    this.reminders = const [],
+    this.careTeam = const [],
+    this.refillRequests = const [],
   });
 
   final List<HealthEvent> records;
@@ -365,6 +401,9 @@ class WalletPayload {
   final List<AccessLog> logs;
   final AppointmentSlot appointment;
   final PatientProfile? patient;
+  final List<CareReminder> reminders;
+  final List<ClinicianProfile> careTeam;
+  final List<RefillRequest> refillRequests;
 
   factory WalletPayload.fromJson(Map<String, dynamic> json) {
     final rawAppointment = json['appointment'];
@@ -394,6 +433,18 @@ class WalletPayload {
               when: DateTime.now(),
               reason: 'No appointment scheduled',
             ),
+      reminders: [
+        for (final item in json['reminders'] as List<dynamic>? ?? const [])
+          careReminderFromJson(item as Map<String, dynamic>),
+      ],
+      careTeam: [
+        for (final item in json['careTeam'] as List<dynamic>? ?? const [])
+          clinicianFromJson(item as Map<String, dynamic>),
+      ],
+      refillRequests: [
+        for (final item in json['refillRequests'] as List<dynamic>? ?? const [])
+          refillRequestFromJson(item as Map<String, dynamic>),
+      ],
     );
   }
 }
@@ -481,6 +532,48 @@ ClinicianProfile clinicianFromJson(Map<String, dynamic> json) {
         ? [for (final item in languages) '$item']
         : const <String>[],
     bio: json['bio'] as String? ?? '',
+    relationship: json['relationship'] as String? ?? '',
+    source: json['source'] as String? ?? '',
+  );
+}
+
+CareReminder careReminderFromJson(Map<String, dynamic> json) {
+  return CareReminder(
+    id: json['id'] as String? ?? '',
+    kind: json['kind'] as String? ?? '',
+    title: json['title'] as String? ?? '',
+    body: json['body'] as String? ?? '',
+    when: _date(json['when'] ?? DateTime.now().toIso8601String()),
+    route: json['route'] as String? ?? '',
+  );
+}
+
+RefillRequest refillRequestFromJson(Map<String, dynamic> json) {
+  return RefillRequest(
+    id: json['id'] as String? ?? '',
+    recordId: json['recordId'] as String? ?? '',
+    medication: json['medication'] as String? ?? '',
+    dose: json['dose'] as String? ?? '',
+    status: json['status'] as String? ?? 'pending',
+    requestedAt: _date(json['requestedAt'] ?? DateTime.now().toIso8601String()),
+    facility: json['facility'] as String? ?? '',
+    prescribedBy: json['prescribedBy'] as String? ?? '',
+    note: json['note'] as String? ?? '',
+  );
+}
+
+CareFacility careFacilityFromJson(Map<String, dynamic> json) {
+  return CareFacility(
+    id: json['id'] as String? ?? '',
+    name: json['name'] as String? ?? '',
+    kind: json['kind'] as String? ?? 'clinic',
+    specialty: json['specialty'] as String? ?? '',
+    city: json['city'] as String? ?? '',
+    address: json['address'] as String? ?? '',
+    phone: json['phone'] as String? ?? '',
+    hours: json['hours'] as String? ?? '',
+    waitMinutes: (json['waitMinutes'] as num?)?.toInt() ?? 0,
+    acceptsWalkIn: json['acceptsWalkIn'] as bool? ?? false,
   );
 }
 

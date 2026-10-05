@@ -256,6 +256,9 @@ class WalletSnapshot {
     required this.apiBaseUrl,
     this.patient,
     this.apiReachable = false,
+    this.reminders = const [],
+    this.careTeam = const [],
+    this.refillRequests = const [],
   });
 
   final List<HealthEvent> records;
@@ -266,6 +269,9 @@ class WalletSnapshot {
   final String apiBaseUrl;
   final PatientProfile? patient;
   final bool apiReachable;
+  final List<CareReminder> reminders;
+  final List<ClinicianProfile> careTeam;
+  final List<RefillRequest> refillRequests;
 
   WalletSnapshot copyWith({
     List<HealthEvent>? records,
@@ -277,6 +283,9 @@ class WalletSnapshot {
     PatientProfile? patient,
     bool? apiReachable,
     bool clearPatient = false,
+    List<CareReminder>? reminders,
+    List<ClinicianProfile>? careTeam,
+    List<RefillRequest>? refillRequests,
   }) {
     return WalletSnapshot(
       records: records ?? this.records,
@@ -287,6 +296,9 @@ class WalletSnapshot {
       apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
       patient: clearPatient ? null : (patient ?? this.patient),
       apiReachable: apiReachable ?? this.apiReachable,
+      reminders: reminders ?? this.reminders,
+      careTeam: careTeam ?? this.careTeam,
+      refillRequests: refillRequests ?? this.refillRequests,
     );
   }
 }
@@ -727,6 +739,26 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     );
   }
 
+  Future<List<ClinicianProfile>> fetchCareTeam() {
+    return _api.careTeam();
+  }
+
+  Future<List<CareFacility>> searchFacilities({
+    String query = '',
+    String kind = '',
+  }) {
+    return _api.listFacilities(query: query, kind: kind);
+  }
+
+  Future<RefillRequest> requestRefill({
+    required String recordId,
+    String note = '',
+  }) async {
+    final request = await _api.requestRefill(recordId: recordId, note: note);
+    await refreshFromApi();
+    return request;
+  }
+
   Future<void> refreshFromApi() async {
     try {
       final payload = await _api.fetchWallet();
@@ -737,6 +769,9 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           grants: payload.grants,
           logs: payload.logs,
           appointment: payload.appointment,
+          reminders: payload.reminders,
+          careTeam: payload.careTeam,
+          refillRequests: payload.refillRequests,
           queue: const [],
           apiReachable: true,
         ),

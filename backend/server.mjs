@@ -159,7 +159,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], refillRequests: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -211,11 +211,11 @@ function loadStore() {
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
-        appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
+        refillRequests: Array.isArray(raw.refillRequests) ? raw.refillRequests : [],
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], refillRequests: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -238,7 +238,7 @@ function loadStore() {
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
-  if (!Array.isArray(store.appointments)) store.appointments = [];
+  if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -247,7 +247,7 @@ function persist() {
         clinicians: store.clinicians,
         careLinks: store.careLinks,
         messages: store.messages,
-        appointments: store.appointments,
+        refillRequests: store.refillRequests,
       },
       null,
       2,
@@ -424,6 +424,166 @@ function syncWalletAppointment(patientPhone) {
     bookedAt: preferred.bookedAt,
     decidedAt: preferred.decidedAt || null,
   };
+}
+
+
+const careFacilities = [
+  {
+    id: "fac-deido",
+    name: "Deido Health Centre",
+    kind: "clinic",
+    specialty: "Primary care",
+    city: "Douala",
+    address: "Boulevard de la République, Deido",
+    phone: "677000100",
+    hours: "Mon-Sat 08:00-18:00",
+    waitMinutes: 25,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-bonanjo-lab",
+    name: "Bonanjo Laboratory",
+    kind: "lab",
+    specialty: "Clinical laboratory",
+    city: "Douala",
+    address: "Rue Joss, Bonanjo",
+    phone: "677000300",
+    hours: "Mon-Fri 07:30-16:00",
+    waitMinutes: 40,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-deido-pharm",
+    name: "Deido Pharmacy",
+    kind: "pharmacy",
+    specialty: "Community pharmacy",
+    city: "Douala",
+    address: "Marché Deido",
+    phone: "677000200",
+    hours: "Daily 08:00-21:00",
+    waitMinutes: 10,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-akwa-urgent",
+    name: "Akwa Urgent Care",
+    kind: "urgent",
+    specialty: "Urgent care",
+    city: "Douala",
+    address: "Avenue de la Liberté, Akwa",
+    phone: "677000500",
+    hours: "Open 24 hours",
+    waitMinutes: 55,
+    acceptsWalkIn: true,
+  },
+  {
+    id: "fac-laquintinie",
+    name: "Laquintinie Hospital",
+    kind: "hospital",
+    specialty: "Hospital",
+    city: "Douala",
+    address: "Boulevard de la Réunification",
+    phone: "677000600",
+    hours: "Open 24 hours",
+    waitMinutes: 90,
+    acceptsWalkIn: true,
+  },
+];
+
+function ensureRefills() {
+  if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+}
+
+function buildReminders(wallet) {
+  const reminders = [];
+  const appointment = wallet.appointment;
+  if (
+    appointment &&
+    appointment.id !== "none" &&
+    !String(appointment.reason || "").toLowerCase().includes("no appointment")
+  ) {
+    reminders.push({
+      id: `rem-appt-${appointment.id}`,
+      kind: "appointment",
+      title: "Upcoming visit",
+      body: `${appointment.clinician} · ${appointment.reason}`,
+      when: appointment.when,
+      route: "/visits",
+    });
+  }
+  for (const item of wallet.records || []) {
+    if (item.kind === "prescription") {
+      reminders.push({
+        id: `rem-rx-${item.id}`,
+        kind: "medication",
+        title: "Medication",
+        body: `${item.title} · ${item.subtitle || "Follow prescribed dose"}`,
+        when: item.date,
+        route: "/medications",
+      });
+    }
+    if (item.kind === "lab") {
+      reminders.push({
+        id: `rem-lab-${item.id}`,
+        kind: "result",
+        title: "Test result ready",
+        body: item.title,
+        when: item.date,
+        route: "/results",
+      });
+    }
+  }
+  return reminders.slice(0, 6);
+}
+
+function patientCareTeam(patientPhone) {
+  const links = (store.careLinks || []).filter(
+    (item) => item.patientPhone === patientPhone && item.status === "active",
+  );
+  const byId = new Map();
+  for (const link of links) {
+    const clinician = findClinicianById(link.clinicianId);
+    if (!clinician) continue;
+    byId.set(clinician.id, {
+      ...clinicianPublic(clinician),
+      relationship: link.relationship,
+      linkedAt: link.linkedAt,
+      source: "careLink",
+    });
+  }
+  const wallet = walletByPhone(patientPhone);
+  if (wallet?.appointment?.clinicianId) {
+    const clinician = findClinicianById(wallet.appointment.clinicianId);
+    if (clinician && !byId.has(clinician.id)) {
+      byId.set(clinician.id, {
+        ...clinicianPublic(clinician),
+        relationship: "scheduled",
+        linkedAt: wallet.appointment.bookedAt || null,
+        source: "appointment",
+      });
+    }
+  }
+  for (const grant of wallet?.consents || []) {
+    if (grant.status !== "active") continue;
+    if (String(grant.role || "").toLowerCase() !== "doctor") continue;
+    const match = Object.values(store.clinicians || {}).find(
+      (item) =>
+        item.role === "doctor" &&
+        String(item.fullName || "").toLowerCase() ===
+          String(grant.providerName || "").toLowerCase(),
+    );
+    if (match && !byId.has(match.id)) {
+      byId.set(match.id, {
+        ...clinicianPublic(match),
+        relationship: "consent",
+        linkedAt: grant.grantedAt || null,
+        source: "consent",
+      });
+    }
+  }
+  return [...byId.values()].sort((a, b) =>
+    String(a.fullName).localeCompare(String(b.fullName)),
+  );
 }
 
 function listPublicClinicians(query = "", role = "doctor") {
@@ -731,14 +891,37 @@ function walletPayload(wallet) {
     status === "none" ||
     status === "declined" ||
     String(appointment.reason || "").toLowerCase().includes("no appointment");
+  const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+  ensureRefills();
+  const refills = store.refillRequests
+    .filter((item) => item.patientPhone === phone)
+    .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
   return {
     patient: wallet.patient,
     appointment: unscheduled
       ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
       : appointment,
+    appointments: unscheduled ? [] : [appointment],
     records: wallet.records || [],
     consents: wallet.consents || [],
     logs: wallet.logs || [],
+    reminders: buildReminders(wallet),
+    careTeam: phone ? patientCareTeam(phone) : [],
+    refillRequests: refills,
+    ecosystem: {
+      style: "myWellSpan-inspired",
+      modules: [
+        "home",
+        "visits",
+        "medications",
+        "results",
+        "messages",
+        "careTeam",
+        "findCare",
+        "consent",
+        "companion",
+      ],
+    },
   };
 }
 
@@ -1006,6 +1189,142 @@ const server = createServer(async (req, res) => {
         return;
       }
       send(res, 200, walletPayload(wallet));
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/wallet/care-team") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const phone = wallet.auth?.phone;
+      send(res, 200, { careTeam: patientCareTeam(phone) });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/care/facilities") {
+      const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
+      const kind = String(url.searchParams.get("kind") || "").trim().toLowerCase();
+      const items = careFacilities.filter((item) => {
+        if (kind && item.kind !== kind) return false;
+        if (!q) return true;
+        const haystack = [item.name, item.specialty, item.city, item.address, item.kind]
+          .join(" ")
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+      send(res, 200, { facilities: items });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/refills") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      ensureRefills();
+      const items = store.refillRequests
+        .filter((item) => item.patientPhone === wallet.auth.phone)
+        .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+      send(res, 200, { refillRequests: items });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/refills") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet. Register first." });
+        return;
+      }
+      const body = await readBody(req);
+      const recordId = String(body.recordId || "").trim();
+      const note = String(body.note || "").trim();
+      const record = (wallet.records || []).find((item) => item.id === recordId);
+      if (!record || record.kind !== "prescription") {
+        send(res, 404, { error: "Choose a medication from your wallet to refill." });
+        return;
+      }
+      ensureRefills();
+      const pending = store.refillRequests.find(
+        (item) =>
+          item.patientPhone === wallet.auth.phone &&
+          item.recordId === recordId &&
+          item.status === "pending",
+      );
+      if (pending) {
+        send(res, 409, { error: "A refill request for this medicine is already pending." });
+        return;
+      }
+      const request = {
+        id: randomUUID(),
+        patientPhone: wallet.auth.phone,
+        patientName: wallet.patient.fullName,
+        patientSambaId: wallet.patient.sambaId,
+        recordId: record.id,
+        medication: record.title,
+        dose: record.subtitle || record.details?.Dose || "",
+        facility: record.facility || "",
+        prescribedBy: record.actor || "",
+        note,
+        status: "pending",
+        requestedAt: new Date().toISOString(),
+        decidedAt: null,
+        decidedBy: null,
+      };
+      store.refillRequests.unshift(request);
+      addLog(wallet, wallet.patient.fullName, `Requested refill for ${record.title}`);
+      persist();
+      send(res, 201, { refillRequest: request, wallet: walletPayload(wallet) });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/refills") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "pharmacist" && clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only pharmacy or doctor roles manage refill requests." });
+        return;
+      }
+      ensureRefills();
+      const status = String(url.searchParams.get("status") || "pending").trim().toLowerCase();
+      const items = store.refillRequests
+        .filter((item) => (status === "all" ? true : item.status === status))
+        .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+      send(res, 200, { refillRequests: items });
+      return;
+    }
+
+    const refillDecide = path.match(/^\/v1\/provider\/refills\/([^/]+)\/(fulfill|decline)$/);
+    if (method === "POST" && refillDecide) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "pharmacist" && clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only pharmacy or doctor roles manage refill requests." });
+        return;
+      }
+      ensureRefills();
+      const request = store.refillRequests.find((item) => item.id === refillDecide[1]);
+      if (!request) {
+        send(res, 404, { error: "Refill request not found." });
+        return;
+      }
+      if (request.status !== "pending") {
+        send(res, 409, { error: "This refill request was already decided." });
+        return;
+      }
+      const action = refillDecide[2];
+      request.status = action === "fulfill" ? "fulfilled" : "declined";
+      request.decidedAt = new Date().toISOString();
+      request.decidedBy = clinician.id;
+      const wallet = walletByPhone(request.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinician.fullName,
+          action === "fulfill"
+            ? `Fulfilled refill for ${request.medication}`
+            : `Declined refill for ${request.medication}`,
+        );
+      }
+      persist();
+      send(res, 200, { refillRequest: request });
       return;
     }
 

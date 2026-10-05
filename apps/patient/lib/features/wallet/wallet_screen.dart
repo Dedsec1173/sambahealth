@@ -74,10 +74,76 @@ class WalletScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
-                FadeSlideIn(order: 5, child: SectionLabel(l10n.latestVisit)),
+                const FadeSlideIn(order: 5, child: SectionLabel('Your care')),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 6,
+                  child: _CareEcosystemGrid(
+                    reminders: wallet.reminders.length,
+                    onVisits: () => context.go('/visits'),
+                    onMeds: () => context.go('/medications'),
+                    onResults: () => context.push('/results'),
+                    onCareTeam: () => context.push('/care-team'),
+                    onFindCare: () => context.push('/find-care'),
+                    onMessages: () => context.go('/messages'),
+                  ),
+                ),
+                if (wallet.reminders.isNotEmpty) ...[
+                  const SizedBox(height: 18),
+                  const FadeSlideIn(order: 7, child: SectionLabel('Reminders')),
+                  const SizedBox(height: 8),
+                  FadeSlideIn(
+                    order: 8,
+                    child: SambaCard(
+                      child: Column(
+                        children: [
+                          for (var i = 0; i < wallet.reminders.take(3).length; i++) ...[
+                            if (i > 0) const Divider(height: 18),
+                            Builder(
+                              builder: (context) {
+                                final reminder = wallet.reminders[i];
+                                return ListTile(
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(
+                                    reminder.kind == 'appointment'
+                                        ? Icons.event_rounded
+                                        : reminder.kind == 'medication'
+                                            ? Icons.medication_rounded
+                                            : Icons.biotech_rounded,
+                                    color: AppColors.forest,
+                                  ),
+                                  title: Text(
+                                    reminder.title,
+                                    style: GoogleFonts.manrope(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  subtitle: Text(reminder.body),
+                                  onTap: () {
+                                    final route = reminder.route;
+                                    if (route.isEmpty) return;
+                                    if (route.startsWith('/visits') ||
+                                        route.startsWith('/medications') ||
+                                        route.startsWith('/messages')) {
+                                      context.go(route);
+                                    } else {
+                                      context.push(route);
+                                    }
+                                  },
+                                );
+                              },
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 22),
+                const FadeSlideIn(order: 9, child: SectionLabel('Latest visit')),
+                const SizedBox(height: 10),
+                FadeSlideIn(
+                  order: 10,
                   child: visit == null
                       ? SambaCard(
                           child: Text(
@@ -91,11 +157,11 @@ class WalletScreen extends ConsumerWidget {
                         ),
                 ),
                 const SizedBox(height: 22),
-                FadeSlideIn(order: 7, child: SectionLabel(l10n.quickActions)),
+                const FadeSlideIn(order: 11, child: SectionLabel('Quick actions')),
                 const SizedBox(height: 10),
                 FadeSlideIn(
-                  order: 8,
-                  child: Column(
+                  order: 12,
+                  child: Row(
                     children: [
                       Expanded(
                         child: _QuickAction(
@@ -103,7 +169,7 @@ class WalletScreen extends ConsumerWidget {
                           label: l10n.shareCode,
                           tint: AppColors.mintSoft,
                           color: AppColors.forest,
-                          onTap: () => context.go('/consent'),
+                          onTap: () => context.push('/consent'),
                         ),
                       ),
                       const SizedBox(width: 10),
@@ -113,17 +179,17 @@ class WalletScreen extends ConsumerWidget {
                           label: l10n.askCompanion,
                           tint: AppColors.infoSoft,
                           color: AppColors.info,
-                          onTap: () => context.go('/companion'),
+                          onTap: () => context.push('/companion'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: _QuickAction(
-                          icon: Icons.folder_rounded,
-                          label: l10n.navRecords,
+                          icon: Icons.grid_view_rounded,
+                          label: 'Menu',
                           tint: AppColors.claySoft,
                           color: AppColors.clay,
-                          onTap: () => context.go('/records'),
+                          onTap: () => context.go('/menu'),
                         ),
                       ),
                     ],
@@ -133,6 +199,95 @@ class WalletScreen extends ConsumerWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _CareEcosystemGrid extends StatelessWidget {
+  const _CareEcosystemGrid({
+    required this.reminders,
+    required this.onVisits,
+    required this.onMeds,
+    required this.onResults,
+    required this.onCareTeam,
+    required this.onFindCare,
+    required this.onMessages,
+  });
+
+  final int reminders;
+  final VoidCallback onVisits;
+  final VoidCallback onMeds;
+  final VoidCallback onResults;
+  final VoidCallback onCareTeam;
+  final VoidCallback onFindCare;
+  final VoidCallback onMessages;
+
+  @override
+  Widget build(BuildContext context) {
+    final tiles = [
+      (Icons.event_available_rounded, 'Visits', onVisits, AppColors.mintSoft, AppColors.forest),
+      (Icons.medication_rounded, 'Meds', onMeds, AppColors.infoSoft, AppColors.info),
+      (Icons.biotech_rounded, 'Results', onResults, AppColors.claySoft, AppColors.clay),
+      (Icons.groups_rounded, 'Care team', onCareTeam, AppColors.mintSoft, AppColors.forest),
+      (Icons.travel_explore_rounded, 'Find care', onFindCare, AppColors.gold.withValues(alpha: 0.18), AppColors.gold),
+      (Icons.chat_bubble_rounded, 'Messages', onMessages, AppColors.infoSoft, AppColors.info),
+    ];
+    return SambaCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            reminders > 0
+                ? 'Care hubs · $reminders reminder${reminders == 1 ? '' : 's'}'
+                : 'Care hubs inspired by myWellSpan',
+            style: GoogleFonts.manrope(
+              fontWeight: FontWeight.w800,
+              color: AppColors.muted,
+              fontSize: 12.5,
+            ),
+          ),
+          const SizedBox(height: 12),
+          GridView.count(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 3,
+            mainAxisSpacing: 10,
+            crossAxisSpacing: 10,
+            childAspectRatio: 1.05,
+            children: [
+              for (final tile in tiles)
+                Material(
+                  color: tile.$4,
+                  borderRadius: BorderRadius.circular(18),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: tile.$3,
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(tile.$1, color: tile.$5, size: 22),
+                          const SizedBox(height: 8),
+                          Text(
+                            tile.$2,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.manrope(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                              color: tile.$5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
