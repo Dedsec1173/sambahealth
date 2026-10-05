@@ -22,10 +22,12 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   final _search = TextEditingController();
   final _reason = TextEditingController(text: 'General consultation');
   List<ClinicianProfile> _doctors = const [];
+  List<DateTime> _slots = const [];
   ClinicianProfile? _selected;
   DateTime _day = DateTime.now().add(const Duration(days: 1));
-  TimeOfDay _time = const TimeOfDay(hour: 9, minute: 30);
+  DateTime? _slot;
   var _loading = true;
+  var _slotsLoading = false;
   var _busy = false;
   String? _error;
 
@@ -57,8 +59,13 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
         if (_selected != null &&
             doctors.every((item) => item.id != _selected!.id)) {
           _selected = null;
+          _slots = const [];
+          _slot = null;
         }
       });
+      if (_selected != null) {
+        await _loadSlots();
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -66,6 +73,15 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
         _error = '$error'.replaceFirst('Exception: ', '');
       });
     }
+  }
+
+  Future<void> _selectDoctor(ClinicianProfile doctor) async {
+    setState(() {
+      _selected = doctor;
+      _slot = null;
+      _error = null;
+    });
+    await _loadSlots();
   }
 
   Future<void> _pickDay() async {
@@ -78,36 +94,62 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       helpText: 'Appointment day',
     );
     if (picked != null && mounted) {
-      setState(() => _day = picked);
+      setState(() {
+        _day = picked;
+        _slot = null;
+      });
+      await _loadSlots();
     }
   }
 
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _time,
-      helpText: 'Appointment time',
-    );
-    if (picked != null && mounted) {
-      setState(() => _time = picked);
+  Future<void> _loadSlots() async {
+    final doctor = _selected;
+    if (doctor == null) {
+      setState(() {
+        _slots = const [];
+        _slot = null;
+      });
+      return;
+    }
+    setState(() {
+      _slotsLoading = true;
+      _error = null;
+    });
+    try {
+      final slots = await ref.read(walletProvider.notifier).doctorSlots(
+            clinicianId: doctor.id,
+            day: _day,
+          );
+      if (!mounted) return;
+      setState(() {
+        _slots = slots;
+        _slotsLoading = false;
+        if (_slot != null && slots.every((item) => item != _slot)) {
+          _slot = null;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _slotsLoading = false;
+        _slots = const [];
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
     }
   }
-
-  DateTime get _when => DateTime(
-        _day.year,
-        _day.month,
-        _day.day,
-        _time.hour,
-        _time.minute,
-      );
 
   Future<void> _book() async {
     final doctor = _selected;
+    final when = _slot;
     if (doctor == null) {
       setState(() => _error = 'Search and select a doctor first.');
       return;
     }
-    if (_when.isBefore(DateTime.now())) {
+    if (when == null) {
+      setState(() => _error = 'Pick an open slot from the doctor availability.');
+      return;
+    }
+    if (when.isBefore(DateTime.now())) {
       setState(() => _error = 'Pick a time in the future.');
       return;
     }
@@ -118,14 +160,18 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
     try {
       await ref.read(walletProvider.notifier).bookAppointment(
             clinicianId: doctor.id,
-            when: _when,
+            when: when,
             reason: _reason.text.trim().isEmpty
                 ? 'Consultation'
                 : _reason.text.trim(),
           );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Visit booked with ${doctor.displayName}')),
+        SnackBar(
+          content: Text(
+            'Request sent to ${doctor.displayName}. Waiting for doctor validation.',
+          ),
+        ),
       );
       context.go('/wallet');
     } catch (error) {
@@ -167,7 +213,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Book a visit',
+                            'Request a visit',
                             style: GoogleFonts.fraunces(
                               fontSize: 24,
                               fontWeight: FontWeight.w600,
@@ -175,7 +221,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                             ),
                           ),
                           Text(
-                            'Search the public doctor directory',
+                            'Pick an open slot. The doctor validates before it is confirmed.',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontWeight: FontWeight.w700,
@@ -205,7 +251,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        'Profiles registered on Samba Health are public to patients.',
+                        'Profiles registered on Samba Health are public to patients. Booking is two-sided: you request, the doctor validates.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -256,7 +302,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                       child: _DoctorTile(
                         doctor: _doctors[i],
                         selected: _selected?.id == _doctors[i].id,
-                        onTap: () => setState(() => _selected = _doctors[i]),
+                        onTap: () => _selectDoctor(_doctors[i]),
                       ),
                     ),
                   ),
@@ -276,25 +322,43 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _pickDay,
-                              icon: const Icon(Icons.calendar_today_rounded),
-                              label: Text(DateFormat('d MMM yyyy').format(_day)),
-                            ),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: _pickTime,
-                              icon: const Icon(Icons.schedule_rounded),
-                              label: Text(_time.format(context)),
-                            ),
-                          ),
-                        ],
+                      OutlinedButton.icon(
+                        onPressed: _pickDay,
+                        icon: const Icon(Icons.calendar_today_rounded),
+                        label: Text(DateFormat('d MMM yyyy').format(_day)),
                       ),
+                      const SizedBox(height: 12),
+                      if (_selected == null)
+                        Text(
+                          'Select a doctor to see open slots.',
+                          style: GoogleFonts.manrope(color: AppColors.muted),
+                        )
+                      else if (_slotsLoading)
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 8),
+                          child: LinearProgressIndicator(),
+                        )
+                      else if (_slots.isEmpty)
+                        Text(
+                          'No open slots on this day for ${_selected!.displayName}. Try another day.',
+                          style: GoogleFonts.manrope(
+                            color: AppColors.muted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        )
+                      else
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final slot in _slots)
+                              ChoiceChip(
+                                label: Text(DateFormat('HH:mm').format(slot)),
+                                selected: _slot == slot,
+                                onSelected: (_) => setState(() => _slot = slot),
+                              ),
+                          ],
+                        ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _reason,
@@ -307,7 +371,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                       if (_selected != null) ...[
                         const SizedBox(height: 12),
                         Text(
-                          'Booking with ${_selected!.displayName} at ${_selected!.facility}',
+                          'Requesting ${_selected!.displayName} at ${_selected!.facility}. Confirmation needs doctor validation.',
                           style: GoogleFonts.manrope(
                             color: AppColors.forest,
                             fontWeight: FontWeight.w800,
@@ -334,7 +398,9 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.event_available_rounded),
-                        label: Text(_busy ? 'Booking…' : 'Confirm appointment'),
+                        label: Text(
+                          _busy ? 'Sending request…' : 'Request appointment',
+                        ),
                       ),
                     ],
                   ),

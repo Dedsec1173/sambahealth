@@ -301,6 +301,21 @@ class SambaApi {
     return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
   }
 
+  Future<List<String>> doctorSlots({
+    required String clinicianId,
+    required DateTime day,
+  }) async {
+    final date =
+        '${day.year.toString().padLeft(4, '0')}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
+    final json = await _get(
+      '/v1/clinicians/${Uri.encodeComponent(clinicianId)}/slots?date=$date',
+    );
+    return [
+      for (final item in json['slots'] as List<dynamic>? ?? const [])
+        '${(item as Map)['when'] ?? ''}',
+    ].where((item) => item.isNotEmpty).toList();
+  }
+
   Future<List<MessageThread>> listMessageThreads() async {
     final json = await _get('/v1/messages/threads');
     return [
@@ -446,6 +461,7 @@ AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
     clinicianId: json['clinicianId'] as String? ?? '',
     specialty: json['specialty'] as String? ?? '',
     city: json['city'] as String? ?? '',
+    status: json['status'] as String? ?? 'none',
   );
 }
 

@@ -7,8 +7,6 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
 const STORE_PATH = process.env.STORE_PATH || join(__dirname, "store.json");
-const AVATAR_DIR = process.env.AVATAR_DIR || join(dirname(STORE_PATH), "avatars");
-const MAX_AVATAR_BYTES = Number(process.env.MAX_AVATAR_BYTES || 900 * 1024);
 const WEB_ROOT = process.env.SAMBA_WEB_ROOT
   ? process.env.SAMBA_WEB_ROOT
   : join(__dirname, "..", "apps", "patient", "build", "web");
@@ -47,6 +45,7 @@ function emptyAppointment() {
     clinician: "Your clinician",
     when: new Date().toISOString(),
     reason: "No appointment scheduled",
+    status: "none",
   };
 }
 
@@ -68,33 +67,8 @@ const demoPatient = {
   birthDate: "1992-03-18",
   city: "Douala",
   bloodType: "O+",
-  heightCm: 165,
-  weightKg: 71,
   allergies: ["Penicillin"],
   conditions: ["Hypertension"],
-  certifications: {
-    bloodType: {
-      clinicianId: "clin-nkomo",
-      clinicianName: "Dr. Samuel Nkomo",
-      facility: "Deido Health Centre",
-      certifiedAt: "2026-08-12T10:20:00.000Z",
-      value: "O+",
-    },
-    heightCm: {
-      clinicianId: "clin-nkomo",
-      clinicianName: "Dr. Samuel Nkomo",
-      facility: "Deido Health Centre",
-      certifiedAt: "2026-08-12T10:20:00.000Z",
-      value: "165",
-    },
-    weightKg: {
-      clinicianId: "clin-nkomo",
-      clinicianName: "Dr. Samuel Nkomo",
-      facility: "Deido Health Centre",
-      certifiedAt: "2026-08-12T10:20:00.000Z",
-      value: "71",
-    },
-  },
 };
 
 const seedProviders = {
@@ -185,7 +159,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -193,15 +167,39 @@ function loadStore() {
         auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
         appointment: {
           id: "rdv-1",
+          clinicianId: "clin-nkomo",
           facility: "Deido Health Centre",
           clinician: "Dr. Samuel Nkomo",
+          specialty: "Internal medicine",
+          city: "Douala",
           when: "2026-08-26T09:30:00",
           reason: "Blood pressure follow-up",
+          status: "approved",
+          bookedAt: "2026-08-20T10:00:00.000Z",
+          decidedAt: "2026-08-20T11:00:00.000Z",
         },
         records: [],
         consents: [],
         logs: [],
       };
+      empty.appointments = [
+        {
+          id: "rdv-1",
+          patientPhone: "677124408",
+          patientName: demoPatient.fullName,
+          patientSambaId: demoPatient.sambaId,
+          clinicianId: "clin-nkomo",
+          clinician: "Dr. Samuel Nkomo",
+          facility: "Deido Health Centre",
+          specialty: "Internal medicine",
+          city: "Douala",
+          when: "2026-08-26T09:30:00",
+          reason: "Blood pressure follow-up",
+          status: "approved",
+          bookedAt: "2026-08-20T10:00:00.000Z",
+          decidedAt: "2026-08-20T11:00:00.000Z",
+        },
+      ];
     }
     return empty;
   }
@@ -213,10 +211,11 @@ function loadStore() {
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
+        appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -239,6 +238,7 @@ function loadStore() {
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
+  if (!Array.isArray(store.appointments)) store.appointments = [];
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -247,6 +247,7 @@ function persist() {
         clinicians: store.clinicians,
         careLinks: store.careLinks,
         messages: store.messages,
+        appointments: store.appointments,
       },
       null,
       2,
@@ -271,48 +272,158 @@ function clinicianPublic(clinician) {
     yearsExperience: Number(clinician.yearsExperience || 0),
     languages: Array.isArray(clinician.languages) ? clinician.languages : [],
     bio: clinician.bio || "",
-    photoUrl: clinician.photoUrl || "",
+    availability: normalizeAvailability(clinician.availability),
   };
 }
 
-function ensureAvatarDir() {
-  mkdirSync(AVATAR_DIR, { recursive: true });
+function defaultAvailability() {
+  return {
+    slotMinutes: 30,
+    weekly: [
+      { day: 1, start: "09:00", end: "12:00" },
+      { day: 1, start: "14:00", end: "17:00" },
+      { day: 2, start: "09:00", end: "12:00" },
+      { day: 2, start: "14:00", end: "17:00" },
+      { day: 3, start: "09:00", end: "12:00" },
+      { day: 3, start: "14:00", end: "17:00" },
+      { day: 4, start: "09:00", end: "12:00" },
+      { day: 4, start: "14:00", end: "17:00" },
+      { day: 5, start: "09:00", end: "12:00" },
+    ],
+  };
 }
 
-function parseDataUrl(raw) {
-  const value = String(raw || "").trim();
-  const match = /^data:(image\/(png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=]+)$/i.exec(value);
-  if (!match) return null;
-  const mime = match[1].toLowerCase().replace("image/jpg", "image/jpeg");
-  const ext = mime === "image/png" ? ".png" : mime === "image/webp" ? ".webp" : ".jpg";
-  const buffer = Buffer.from(match[3], "base64");
-  if (!buffer.length || buffer.length > MAX_AVATAR_BYTES) return null;
-  return { mime, ext, buffer };
+function normalizeAvailability(raw) {
+  const fallback = defaultAvailability();
+  if (!raw || typeof raw !== "object") return fallback;
+  const slotMinutes = Number(raw.slotMinutes || fallback.slotMinutes);
+  const weekly = Array.isArray(raw.weekly)
+    ? raw.weekly
+        .map((item) => ({
+          day: Number(item.day),
+          start: String(item.start || "").trim(),
+          end: String(item.end || "").trim(),
+        }))
+        .filter(
+          (item) =>
+            Number.isInteger(item.day) &&
+            item.day >= 0 &&
+            item.day <= 6 &&
+            /^\d{2}:\d{2}$/.test(item.start) &&
+            /^\d{2}:\d{2}$/.test(item.end),
+        )
+    : fallback.weekly;
+  return {
+    slotMinutes: Number.isFinite(slotMinutes) && slotMinutes >= 15 ? slotMinutes : 30,
+    weekly: weekly.length ? weekly : fallback.weekly,
+  };
 }
 
-function saveAvatarFile(kind, id, dataUrl) {
-  const parsed = parseDataUrl(dataUrl);
-  if (!parsed) return { ok: false, error: "Choose a PNG, JPG or WEBP photo under 900 KB." };
-  ensureAvatarDir();
-  const safeId = String(id || "user").replace(/[^a-zA-Z0-9_-]/g, "");
-  const filename = `${kind}-${safeId}${parsed.ext}`;
-  writeFileSync(join(AVATAR_DIR, filename), parsed.buffer);
-  return { ok: true, photoUrl: `/v1/media/avatars/${filename}` };
+function parseHm(value) {
+  const [h, m] = String(value || "00:00").split(":").map((part) => Number(part));
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
 }
 
-function splitList(value) {
-  if (Array.isArray(value)) {
-    return value.map((item) => String(item).trim()).filter(Boolean);
+function ensureAppointments() {
+  if (!Array.isArray(store.appointments)) store.appointments = [];
+}
+
+function clinicianDisplayNameLocal(clinician) {
+  const rawName = String(clinician?.fullName || "").trim();
+  const title = String(clinician?.title || "").trim();
+  if (title && !rawName.toLowerCase().startsWith(title.toLowerCase())) {
+    return `${title} ${rawName}`.trim();
   }
-  return String(value || "")
-    .split(/[,;\n]/)
-    .map((item) => item.trim())
-    .filter(Boolean);
+  return rawName || title || "Doctor";
 }
 
-function pickText(value, fallback = "") {
-  if (value == null) return String(fallback ?? "");
-  return String(value);
+function isWithinAvailability(availability, whenDate) {
+  const day = whenDate.getDay();
+  const minutes = whenDate.getHours() * 60 + whenDate.getMinutes();
+  const windows = (availability.weekly || []).filter((item) => item.day === day);
+  if (!windows.length) return false;
+  return windows.some((item) => {
+    const start = parseHm(item.start);
+    const end = parseHm(item.end);
+    return minutes >= start && minutes < end;
+  });
+}
+
+function listOpenSlots(clinician, dayIso) {
+  const availability = normalizeAvailability(clinician.availability);
+  const day = new Date(`${dayIso}T00:00:00`);
+  if (Number.isNaN(day.getTime())) return [];
+  const weekday = day.getDay();
+  const windows = (availability.weekly || []).filter((item) => item.day === weekday);
+  const slots = [];
+  const slotMinutes = availability.slotMinutes || 30;
+  ensureAppointments();
+  const taken = new Set(
+    store.appointments
+      .filter(
+        (item) =>
+          item.clinicianId === clinician.id &&
+          ["pending", "approved"].includes(item.status) &&
+          String(item.when || "").startsWith(dayIso),
+      )
+      .map((item) => new Date(item.when).toISOString()),
+  );
+  for (const window of windows) {
+    let cursor = parseHm(window.start);
+    const end = parseHm(window.end);
+    while (cursor + slotMinutes <= end) {
+      const hour = Math.floor(cursor / 60);
+      const minute = cursor % 60;
+      const stamp = new Date(day);
+      stamp.setHours(hour, minute, 0, 0);
+      if (stamp.getTime() > Date.now()) {
+        const iso = stamp.toISOString();
+        if (!taken.has(iso)) {
+          slots.push({
+            when: iso,
+            label: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+          });
+        }
+      }
+      cursor += slotMinutes;
+    }
+  }
+  return slots;
+}
+
+function syncWalletAppointment(patientPhone) {
+  const wallet = walletByPhone(patientPhone);
+  if (!wallet) return;
+  ensureAppointments();
+  const upcoming = store.appointments
+    .filter(
+      (item) =>
+        item.patientPhone === patientPhone &&
+        ["pending", "approved"].includes(item.status) &&
+        new Date(item.when).getTime() >= Date.now() - 60 * 60 * 1000,
+    )
+    .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+  const preferred =
+    upcoming.find((item) => item.status === "approved") ||
+    upcoming.find((item) => item.status === "pending") ||
+    null;
+  if (!preferred) {
+    wallet.appointment = emptyAppointment();
+    return;
+  }
+  wallet.appointment = {
+    id: preferred.id,
+    clinicianId: preferred.clinicianId,
+    clinician: preferred.clinician,
+    facility: preferred.facility,
+    specialty: preferred.specialty || "",
+    city: preferred.city || "",
+    when: preferred.when,
+    reason: preferred.reason,
+    status: preferred.status,
+    bookedAt: preferred.bookedAt,
+    decidedAt: preferred.decidedAt || null,
+  };
 }
 
 function listPublicClinicians(query = "", role = "doctor") {
@@ -407,7 +518,9 @@ function canPatientMessageClinician(patientPhone, clinicianId) {
   if (!clinician || clinician.role !== "doctor") return false;
   if (activeCareLink(clinicianId, patientPhone)) return true;
   const wallet = walletByPhone(patientPhone);
-  if (wallet?.appointment?.clinicianId === clinicianId) return true;
+  if (wallet?.appointment?.clinicianId === clinicianId && wallet.appointment.status === "approved") {
+    return true;
+  }
   ensureMessages();
   return store.messages.some(
     (item) => item.patientPhone === patientPhone && item.clinicianId === clinicianId,
@@ -490,9 +603,16 @@ function ensureSeedClinicians() {
       yearsExperience: seed.yearsExperience,
       languages: seed.languages,
       bio: seed.bio,
+      availability: seed.role === "doctor" ? defaultAvailability() : null,
       createdAt: new Date().toISOString(),
     };
     changed = true;
+  }
+  for (const clinician of Object.values(store.clinicians || {})) {
+    if (clinician.role === "doctor" && !clinician.availability) {
+      clinician.availability = defaultAvailability();
+      changed = true;
+    }
   }
   if (changed) persist();
 }
@@ -604,58 +724,21 @@ function explain(wallet, prompt, contextText) {
 
 function walletPayload(wallet) {
   const appointment = wallet.appointment || emptyAppointment();
+  const status = String(appointment.status || "").toLowerCase();
   const unscheduled =
     !appointment ||
     appointment.id === "none" ||
+    status === "none" ||
+    status === "declined" ||
     String(appointment.reason || "").toLowerCase().includes("no appointment");
-  if (wallet.patient) {
-    wallet.patient = normalizePatientRecord(wallet.patient);
-  }
   return {
     patient: wallet.patient,
     appointment: unscheduled
-      ? { ...emptyAppointment(), ...appointment, when: new Date().toISOString(), id: "none" }
+      ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
       : appointment,
     records: wallet.records || [],
     consents: wallet.consents || [],
     logs: wallet.logs || [],
-  };
-}
-
-function formatVitalValue(value) {
-  const num = Number(value);
-  if (!Number.isFinite(num)) return "";
-  return Number.isInteger(num) ? String(num) : String(Math.round(num * 10) / 10);
-}
-
-function normalizePatientRecord(patient) {
-  if (!patient || typeof patient !== "object") return patient;
-  const next = { ...patient };
-  if (next.heightCm != null && next.heightCm !== "") {
-    const height = Number(next.heightCm);
-    next.heightCm = Number.isFinite(height) ? height : null;
-  } else {
-    next.heightCm = next.heightCm ?? null;
-  }
-  if (next.weightKg != null && next.weightKg !== "") {
-    const weight = Number(next.weightKg);
-    next.weightKg = Number.isFinite(weight) ? weight : null;
-  } else {
-    next.weightKg = next.weightKg ?? null;
-  }
-  if (!next.certifications || typeof next.certifications !== "object") {
-    next.certifications = {};
-  }
-  return next;
-}
-
-function certificationStamp(clinician, value) {
-  return {
-    clinicianId: clinician.id,
-    clinicianName: clinician.fullName,
-    facility: clinician.facility || "",
-    certifiedAt: new Date().toISOString(),
-    value: String(value),
   };
 }
 
@@ -743,19 +826,6 @@ function fhirFromRecord(wallet, item) {
       subject: { reference: `Patient/${patientId}` },
       effectiveDateTime: item.date,
       valueString: item.summary,
-      identifier: [integrity],
-    };
-  }
-  if (item.kind === "radiology") {
-    return {
-      resourceType: "DiagnosticReport",
-      id: item.id,
-      status: "final",
-      code: { text: item.title },
-      category: [{ coding: [{ code: "RAD", display: "Radiology" }] }],
-      subject: { reference: `Patient/${patientId}` },
-      effectiveDateTime: item.date,
-      conclusion: item.summary,
       identifier: [integrity],
     };
   }
@@ -928,30 +998,6 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    const avatarMatch = path.match(/^\/v1\/media\/avatars\/([^/]+)$/);
-    if (method === "GET" && avatarMatch) {
-      const filename = decodeURIComponent(avatarMatch[1]);
-      if (!/^[a-zA-Z0-9._-]+$/.test(filename)) {
-        send(res, 400, { error: "Invalid avatar path." });
-        return;
-      }
-      const full = join(AVATAR_DIR, filename);
-      if (!existsSync(full)) {
-        send(res, 404, { error: "Avatar not found." });
-        return;
-      }
-      const type = MIME[extname(full).toLowerCase()] || "application/octet-stream";
-      const stats = statSync(full);
-      res.writeHead(200, {
-        "Content-Type": type,
-        "Content-Length": stats.size,
-        "Cache-Control": "public, max-age=86400",
-        ...corsHeaders(),
-      });
-      createReadStream(full).pipe(res);
-      return;
-    }
-
     if (method === "GET" && path === "/v1/wallet") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
@@ -972,8 +1018,28 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "GET" && path.startsWith("/v1/clinicians/")) {
-      const id = decodeURIComponent(path.slice("/v1/clinicians/".length));
-      const clinician = findClinicianById(id);
+      const rest = decodeURIComponent(path.slice("/v1/clinicians/".length));
+      if (rest.endsWith("/slots")) {
+        const id = rest.slice(0, -"/slots".length);
+        const clinician = findClinicianById(id);
+        if (!clinician || clinician.role !== "doctor") {
+          send(res, 404, { error: "Clinician profile not found." });
+          return;
+        }
+        const day = String(url.searchParams.get("date") || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+          send(res, 400, { error: "Provide date as YYYY-MM-DD." });
+          return;
+        }
+        send(res, 200, {
+          clinicianId: clinician.id,
+          date: day,
+          availability: normalizeAvailability(clinician.availability),
+          slots: listOpenSlots(clinician, day),
+        });
+        return;
+      }
+      const clinician = findClinicianById(rest);
       if (!clinician) {
         send(res, 404, { error: "Clinician profile not found." });
         return;
@@ -1011,14 +1077,30 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "That doctor profile was not found." });
         return;
       }
-      const rawName = String(clinician.fullName || "").trim();
-      const title = String(clinician.title || "").trim();
-      const displayName =
-        title && !rawName.toLowerCase().startsWith(title.toLowerCase())
-          ? `${title} ${rawName}`.trim()
-          : rawName || title || "Doctor";
+      const availability = normalizeAvailability(clinician.availability);
+      if (!isWithinAvailability(availability, whenDate)) {
+        send(res, 409, {
+          error: "That time is outside the doctor's availability. Pick an open slot.",
+        });
+        return;
+      }
+      ensureAppointments();
+      const conflict = store.appointments.find(
+        (item) =>
+          item.clinicianId === clinician.id &&
+          ["pending", "approved"].includes(item.status) &&
+          new Date(item.when).getTime() === whenDate.getTime(),
+      );
+      if (conflict) {
+        send(res, 409, { error: "That slot was just taken. Choose another open time." });
+        return;
+      }
+      const displayName = clinicianDisplayNameLocal(clinician);
       const appointment = {
         id: randomUUID(),
+        patientPhone: wallet.auth.phone,
+        patientName: wallet.patient.fullName,
+        patientSambaId: wallet.patient.sambaId || "",
         clinicianId: clinician.id,
         clinician: displayName,
         facility: clinician.facility || "Clinic",
@@ -1026,12 +1108,111 @@ const server = createServer(async (req, res) => {
         city: clinician.city || "",
         when: whenDate.toISOString(),
         reason,
+        status: "pending",
         bookedAt: new Date().toISOString(),
+        decidedAt: null,
       };
-      wallet.appointment = appointment;
-      addLog(wallet, wallet.patient.fullName, `Booked visit with ${displayName}`);
+      store.appointments.unshift(appointment);
+      syncWalletAppointment(wallet.auth.phone);
+      addLog(
+        wallet,
+        wallet.patient.fullName,
+        `Requested visit with ${displayName} (awaiting doctor validation)`,
+      );
       persist();
-      send(res, 201, { appointment, wallet: walletPayload(wallet) });
+      send(res, 201, {
+        appointment: wallet.appointment,
+        request: appointment,
+        policy: "The doctor must validate this request against their availability before it is confirmed.",
+        wallet: walletPayload(wallet),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/appointments") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureAppointments();
+      const status = String(url.searchParams.get("status") || "").trim().toLowerCase();
+      const items = store.appointments
+        .filter((item) => item.clinicianId === clinician.id)
+        .filter((item) => (status ? item.status === status : true))
+        .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+      send(res, 200, {
+        appointments: items,
+        availability: normalizeAvailability(clinician.availability),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors manage visit availability." });
+        return;
+      }
+      const body = await readBody(req);
+      clinician.availability = normalizeAvailability(body.availability || body);
+      persist();
+      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
+      return;
+    }
+
+    const decideMatch = path.match(/^\/v1\/provider\/appointments\/([^/]+)\/(approve|decline)$/);
+    if (method === "POST" && decideMatch) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can validate appointments." });
+        return;
+      }
+      ensureAppointments();
+      const appointment = store.appointments.find((item) => item.id === decideMatch[1]);
+      if (!appointment || appointment.clinicianId !== clinician.id) {
+        send(res, 404, { error: "Appointment request not found." });
+        return;
+      }
+      if (appointment.status !== "pending") {
+        send(res, 409, { error: "This request was already decided." });
+        return;
+      }
+      const action = decideMatch[2];
+      if (action === "approve") {
+        const whenDate = new Date(appointment.when);
+        const availability = normalizeAvailability(clinician.availability);
+        if (!isWithinAvailability(availability, whenDate)) {
+          send(res, 409, {
+            error: "This request is outside your current availability. Update hours or decline it.",
+          });
+          return;
+        }
+        appointment.status = "approved";
+      } else {
+        appointment.status = "declined";
+      }
+      appointment.decidedAt = new Date().toISOString();
+      appointment.decidedBy = clinician.id;
+      syncWalletAppointment(appointment.patientPhone);
+      const wallet = walletByPhone(appointment.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinicianDisplayNameLocal(clinician),
+          action === "approve"
+            ? `Approved visit request for ${appointment.when}`
+            : `Declined visit request for ${appointment.when}`,
+        );
+      }
+      persist();
+      send(res, 200, { appointment });
       return;
     }
 
@@ -1347,7 +1528,6 @@ const server = createServer(async (req, res) => {
         yearsExperience: Number.isFinite(yearsExperience) ? yearsExperience : 0,
         languages,
         bio,
-        photoUrl: "",
         createdAt: new Date().toISOString(),
       };
       store.clinicians[username] = clinician;
@@ -1389,82 +1569,6 @@ const server = createServer(async (req, res) => {
       send(res, 200, {
         profile: clinicianPublic(clinician),
         careLinks: linksForClinician(clinician.id).length,
-      });
-      return;
-    }
-
-    if (method === "PUT" && path === "/v1/provider/profile") {
-      const clinician = requireClinicianAuth(req, res);
-      if (!clinician) return;
-      const body = await readBody(req);
-      const fullName = pickText(body.fullName, clinician.fullName).trim();
-      const title = pickText(body.title, clinician.title).trim();
-      const specialty = pickText(body.specialty, clinician.specialty).trim();
-      const facility = pickText(body.facility, clinician.facility).trim();
-      const city = pickText(body.city, clinician.city).trim();
-      const phone = normalizePhone(body.phone != null ? body.phone : clinician.phone);
-      const email = pickText(body.email, clinician.email).trim().toLowerCase();
-      const licenseNumber = pickText(body.licenseNumber, clinician.licenseNumber).trim();
-      const bio = pickText(body.bio, clinician.bio).trim();
-      const yearsExperience = Number(
-        body.yearsExperience != null ? body.yearsExperience : clinician.yearsExperience || 0,
-      );
-      const languages =
-        body.languages != null ? splitList(body.languages) : clinician.languages || [];
-      if (fullName.length < 3) {
-        send(res, 400, { error: "Enter your full name." });
-        return;
-      }
-      if (specialty.length < 2) {
-        send(res, 400, { error: "Enter your specialty." });
-        return;
-      }
-      if (facility.length < 2) {
-        send(res, 400, { error: "Enter your facility." });
-        return;
-      }
-      if (city.length < 2) {
-        send(res, 400, { error: "Enter your city." });
-        return;
-      }
-      if (phone.length < 8) {
-        send(res, 400, { error: "Enter a valid phone number." });
-        return;
-      }
-      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-        send(res, 400, { error: "Enter a valid email address." });
-        return;
-      }
-      let photoUrl = clinician.photoUrl || "";
-      if (body.photoBase64) {
-        const saved = saveAvatarFile("clinician", clinician.username || clinician.id, body.photoBase64);
-        if (!saved.ok) {
-          send(res, 400, { error: saved.error });
-          return;
-        }
-        photoUrl = saved.photoUrl;
-      } else if (body.clearPhoto === true) {
-        photoUrl = "";
-      }
-      clinician.fullName = fullName;
-      clinician.title = title;
-      clinician.specialty = specialty;
-      clinician.facility = facility;
-      clinician.city = city;
-      clinician.phone = phone;
-      clinician.email = email;
-      clinician.licenseNumber = licenseNumber;
-      clinician.bio = bio;
-      clinician.yearsExperience = Number.isFinite(yearsExperience) ? yearsExperience : 0;
-      clinician.languages = languages;
-      clinician.photoUrl = photoUrl;
-      persist();
-      send(res, 200, {
-        ok: true,
-        name: clinician.fullName,
-        role: clinician.role,
-        facility: clinician.facility,
-        profile: clinicianPublic(clinician),
       });
       return;
     }
@@ -1637,83 +1741,6 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-    if (method === "POST" && path === "/v1/care/certify") {
-      const clinician = requireClinicianAuth(req, res);
-      if (!clinician) return;
-      if (clinician.role !== "doctor" && clinician.role !== "admin") {
-        send(res, 403, { error: "Only doctors can certify sensitive clinical fields." });
-        return;
-      }
-      const body = await readBody(req);
-      const phone = normalizePhone(body.patientPhone || body.phone);
-      if (!phone) {
-        send(res, 400, { error: "Patient phone is required." });
-        return;
-      }
-      const link = activeCareLink(clinician.id, phone);
-      if (!link && clinician.role !== "admin") {
-        send(res, 403, {
-          error: "No active care relationship with this patient. Link them with a consent code first.",
-        });
-        return;
-      }
-      const wallet = walletByPhone(phone);
-      if (!wallet?.patient) {
-        send(res, 404, { error: "No patient wallet for that phone." });
-        return;
-      }
-      const patient = normalizePatientRecord(wallet.patient);
-      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
-      const updates = [];
-      if (body.bloodType != null && String(body.bloodType).trim() !== "") {
-        const bloodType = String(body.bloodType).trim();
-        if (!allowedBlood.has(bloodType)) {
-          send(res, 400, { error: "Enter a valid blood group." });
-          return;
-        }
-        patient.bloodType = bloodType;
-        patient.certifications.bloodType = certificationStamp(clinician, bloodType);
-        updates.push(`blood group ${bloodType}`);
-      }
-      if (body.heightCm != null && String(body.heightCm).trim() !== "") {
-        const height = Number(body.heightCm);
-        if (!Number.isFinite(height) || height < 40 || height > 250) {
-          send(res, 400, { error: "Height must be between 40 and 250 cm." });
-          return;
-        }
-        patient.heightCm = Math.round(height * 10) / 10;
-        const value = formatVitalValue(patient.heightCm);
-        patient.certifications.heightCm = certificationStamp(clinician, value);
-        updates.push(`height ${value} cm`);
-      }
-      if (body.weightKg != null && String(body.weightKg).trim() !== "") {
-        const weight = Number(body.weightKg);
-        if (!Number.isFinite(weight) || weight < 2 || weight > 400) {
-          send(res, 400, { error: "Weight must be between 2 and 400 kg." });
-          return;
-        }
-        patient.weightKg = Math.round(weight * 10) / 10;
-        const value = formatVitalValue(patient.weightKg);
-        patient.certifications.weightKg = certificationStamp(clinician, value);
-        updates.push(`weight ${value} kg`);
-      }
-      if (updates.length === 0) {
-        send(res, 400, {
-          error: "Provide blood group, height or weight to certify.",
-        });
-        return;
-      }
-      wallet.patient = patient;
-      addLog(wallet, clinician.fullName, `Certified ${updates.join(", ")}`);
-      persist();
-      send(res, 200, {
-        ok: true,
-        patient: wallet.patient,
-        ...walletPayload(wallet),
-      });
-      return;
-    }
-
     if (method === "POST" && path === "/v1/auth/register") {
       const body = await readBody(req);
       const fullName = String(body.fullName || "").trim();
@@ -1755,8 +1782,6 @@ const server = createServer(async (req, res) => {
         birthDate: birthDate,
         city,
         bloodType,
-        heightCm: null,
-        weightKg: null,
         sex,
         allergies: Array.isArray(body.allergies)
           ? body.allergies.map((item) => String(item).trim()).filter(Boolean)
@@ -1766,8 +1791,6 @@ const server = createServer(async (req, res) => {
           : [],
         emergencyContactName,
         emergencyContactPhone,
-        photoUrl: "",
-        certifications: {},
       };
       wallet.auth = {
         phone,
@@ -1804,75 +1827,6 @@ const server = createServer(async (req, res) => {
         patient: wallet.patient,
         ...walletPayload(wallet),
       });
-      return;
-    }
-
-    if (method === "PUT" && path === "/v1/patient/profile") {
-      const wallet = requirePatientAuth(req, res);
-      if (!wallet) return;
-      if (!wallet.patient) {
-        send(res, 404, { error: "No patient wallet yet." });
-        return;
-      }
-      const body = await readBody(req);
-      const fullName = pickText(body.fullName, wallet.patient.fullName).trim();
-      const city = pickText(body.city, wallet.patient.city).trim();
-      const birthDate = pickText(body.birthDate, wallet.patient.birthDate).trim();
-      const bloodType = pickText(body.bloodType, wallet.patient.bloodType).trim();
-      const sex = pickText(body.sex, wallet.patient.sex || "unspecified").trim() || "unspecified";
-      const emergencyContactName = pickText(
-        body.emergencyContactName,
-        wallet.patient.emergencyContactName,
-      ).trim();
-      const emergencyContactPhone = pickText(
-        body.emergencyContactPhone,
-        wallet.patient.emergencyContactPhone,
-      ).trim();
-      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
-      if (fullName.length < 3) {
-        send(res, 400, { error: "Enter your full name." });
-        return;
-      }
-      if (city.length < 2) {
-        send(res, 400, { error: "Enter your city." });
-        return;
-      }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
-        send(res, 400, { error: "Enter a valid date of birth." });
-        return;
-      }
-      if (!allowedBlood.has(bloodType)) {
-        send(res, 400, { error: "Select a valid blood group." });
-        return;
-      }
-      let photoUrl = wallet.patient.photoUrl || "";
-      if (body.photoBase64) {
-        const saved = saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
-        if (!saved.ok) {
-          send(res, 400, { error: saved.error });
-          return;
-        }
-        photoUrl = saved.photoUrl;
-      } else if (body.clearPhoto === true) {
-        photoUrl = "";
-      }
-      wallet.patient = {
-        ...wallet.patient,
-        fullName,
-        city,
-        birthDate,
-        bloodType,
-        sex,
-        allergies: body.allergies != null ? splitList(body.allergies) : wallet.patient.allergies || [],
-        conditions:
-          body.conditions != null ? splitList(body.conditions) : wallet.patient.conditions || [],
-        emergencyContactName,
-        emergencyContactPhone,
-        photoUrl,
-      };
-      addLog(wallet, fullName, "Patient profile updated");
-      persist();
-      send(res, 200, { patient: wallet.patient, ...walletPayload(wallet) });
       return;
     }
 

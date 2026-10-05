@@ -149,6 +149,54 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  providerAppointments: (status?: string) =>
+    request(
+      `/v1/provider/appointments${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  approveAppointment: (id: string) =>
+    request(`/v1/provider/appointments/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      body: "{}",
+    }),
+  declineAppointment: (id: string) =>
+    request(`/v1/provider/appointments/${encodeURIComponent(id)}/decline`, {
+      method: "POST",
+      body: "{}",
+    }),
+  getAvailability: () => request("/v1/provider/availability"),
+  saveAvailability: (availability: DoctorAvailability) =>
+    request("/v1/provider/availability", {
+      method: "PUT",
+      body: JSON.stringify({ availability }),
+    }),
+};
+
+export type AppointmentRequest = {
+  id: string;
+  patientPhone: string;
+  patientName: string;
+  patientSambaId?: string;
+  clinicianId: string;
+  clinician: string;
+  facility: string;
+  specialty?: string;
+  city?: string;
+  when: string;
+  reason: string;
+  status: "pending" | "approved" | "declined" | string;
+  bookedAt?: string;
+  decidedAt?: string | null;
+};
+
+export type AvailabilityWindow = {
+  day: number;
+  start: string;
+  end: string;
+};
+
+export type DoctorAvailability = {
+  slotMinutes: number;
+  weekly: AvailabilityWindow[];
 };
 
 export type ThreadMessage = {
