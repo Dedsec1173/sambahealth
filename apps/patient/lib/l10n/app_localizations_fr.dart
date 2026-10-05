@@ -251,7 +251,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get askCompanion => 'Demander au compagnon';
 
   @override
-  String get medicines => 'Médicaments';
+  String get medicines => 'Médication';
 
   @override
   String get labs => 'Analyses';
@@ -396,7 +396,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get recordsTitle => 'Dossier de santé';
 
   @override
-  String get recordsSubtitle => 'Consultations, médicaments, analyses et plus';
+  String get recordsSubtitle => 'Consultations, médication, analyses et plus';
 
   @override
   String get filterAll => 'Tout';
@@ -405,7 +405,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get filterVisits => 'Consultations';
 
   @override
-  String get filterMedicines => 'Médicaments';
+  String get filterMedicines => 'Médication';
 
   @override
   String get filterLabs => 'Analyses';
@@ -642,7 +642,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get navVisits => 'Visites';
 
   @override
-  String get navMeds => 'Médics';
+  String get navMeds => 'Médication';
 
   @override
   String get navMenu => 'Menu';
@@ -652,7 +652,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get careMenuSubtitle =>
-      'Visites, médicaments, résultats, équipe de soins et recherche de soins au même endroit.';
+      'Visites, médication, résultats, équipe de soins et recherche de soins au même endroit.';
 
   @override
   String get careHubsTitle => 'Vos espaces de soins';
@@ -666,7 +666,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get hubVisits => 'Visites';
 
   @override
-  String get hubMeds => 'Médics';
+  String get hubMeds => 'Médication';
 
   @override
   String get hubResults => 'Résultats';
@@ -687,11 +687,11 @@ class AppLocalizationsFr extends AppLocalizations {
   String get menuVisitsSubtitle => 'Rendez-vous à venir et visites passées';
 
   @override
-  String get menuMedsTitle => 'Médicaments';
+  String get menuMedsTitle => 'Médication';
 
   @override
   String get menuMedsSubtitle =>
-      'Traitements actifs et demandes de renouvellement';
+      'Médication active et demandes de renouvellement';
 
   @override
   String get menuResultsTitle => 'Résultats d’examens';
@@ -774,13 +774,13 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get hubMedsSubtitle =>
-      'Voir les traitements et demander un renouvellement';
+      'Voir la médication et demander un renouvellement';
 
   @override
   String get refillRequests => 'Demandes de renouvellement';
 
   @override
-  String get activeMedicines => 'Traitements actifs';
+  String get activeMedicines => 'Médication active';
 
   @override
   String get medsEmpty =>

@@ -557,7 +557,7 @@ abstract class AppLocalizations {
   /// No description provided for @medicines.
   ///
   /// In en, this message translates to:
-  /// **'Medicines'**
+  /// **'Medication'**
   String get medicines;
 
   /// No description provided for @labs.
@@ -803,7 +803,7 @@ abstract class AppLocalizations {
   /// No description provided for @recordsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Visits, medicines, labs and more'**
+  /// **'Visits, medication, labs and more'**
   String get recordsSubtitle;
 
   /// No description provided for @filterAll.
@@ -821,7 +821,7 @@ abstract class AppLocalizations {
   /// No description provided for @filterMedicines.
   ///
   /// In en, this message translates to:
-  /// **'Medicines'**
+  /// **'Medication'**
   String get filterMedicines;
 
   /// No description provided for @filterLabs.
@@ -1265,7 +1265,7 @@ abstract class AppLocalizations {
   /// No description provided for @navMeds.
   ///
   /// In en, this message translates to:
-  /// **'Meds'**
+  /// **'Medication'**
   String get navMeds;
 
   /// No description provided for @navMenu.
@@ -1283,7 +1283,7 @@ abstract class AppLocalizations {
   /// No description provided for @careMenuSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Visits, medicines, results, care team and find care in one place.'**
+  /// **'Visits, medication, results, care team and find care in one place.'**
   String get careMenuSubtitle;
 
   /// No description provided for @careHubsTitle.
@@ -1307,7 +1307,7 @@ abstract class AppLocalizations {
   /// No description provided for @hubMeds.
   ///
   /// In en, this message translates to:
-  /// **'Meds'**
+  /// **'Medication'**
   String get hubMeds;
 
   /// No description provided for @hubResults.
@@ -1349,13 +1349,13 @@ abstract class AppLocalizations {
   /// No description provided for @menuMedsTitle.
   ///
   /// In en, this message translates to:
-  /// **'Medications'**
+  /// **'Medication'**
   String get menuMedsTitle;
 
   /// No description provided for @menuMedsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Active medicines and refill requests'**
+  /// **'Active medication and refill requests'**
   String get menuMedsSubtitle;
 
   /// No description provided for @menuResultsTitle.
@@ -1511,7 +1511,7 @@ abstract class AppLocalizations {
   /// No description provided for @hubMedsSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'View medicines and request refills'**
+  /// **'View medication and request refills'**
   String get hubMedsSubtitle;
 
   /// No description provided for @refillRequests.
@@ -1523,7 +1523,7 @@ abstract class AppLocalizations {
   /// No description provided for @activeMedicines.
   ///
   /// In en, this message translates to:
-  /// **'Active medicines'**
+  /// **'Active medication'**
   String get activeMedicines;
 
   /// No description provided for @medsEmpty.

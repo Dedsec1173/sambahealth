@@ -168,7 +168,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = context.l10n.friendlyError(error);
       });
     }
   }

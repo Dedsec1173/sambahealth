@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
 const STORE_PATH = process.env.STORE_PATH || join(__dirname, "store.json");
+const MEDIA_ROOT = process.env.SAMBA_MEDIA_ROOT || join(dirname(STORE_PATH), "media");
 const WEB_ROOT = process.env.SAMBA_WEB_ROOT
   ? process.env.SAMBA_WEB_ROOT
   : join(__dirname, "..", "apps", "patient", "build", "web");
@@ -17,6 +18,7 @@ const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "tr
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
 const AUTH_OTP_ECHO = String(process.env.AUTH_OTP_ECHO || "true").toLowerCase() === "true";
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
+const AVATAR_MAX_BYTES = 900 * 1024;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -166,6 +168,22 @@ function normalizeEmail(value) {
 
 function normalizeUsername(value) {
   return String(value || "").trim().toLowerCase();
+}
+
+function pickText(value, fallback = "") {
+  if (value == null) return String(fallback ?? "");
+  const text = String(value);
+  return text.length ? text : String(fallback ?? "");
+}
+
+function splitList(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => String(item).trim()).filter(Boolean);
+  }
+  return String(value || "")
+    .split(/[,;\n]/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 function maskDest(channel, dest) {
@@ -552,8 +570,65 @@ function clinicianPublic(clinician) {
     yearsExperience: Number(clinician.yearsExperience || 0),
     languages: Array.isArray(clinician.languages) ? clinician.languages : [],
     bio: clinician.bio || "",
+    photoUrl: clinician.photoUrl || "",
     availability: normalizeAvailability(clinician.availability),
   };
+}
+
+function saveAvatarFile(kind, id, dataUrl) {
+  const raw = String(dataUrl || "").trim();
+  const match = raw.match(/^data:(image\/(png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
+  if (!match) {
+    return { ok: false, error: "Use a PNG, JPEG or WebP photo." };
+  }
+  const subtype = match[2].toLowerCase() === "jpg" ? "jpeg" : match[2].toLowerCase();
+  let buffer;
+  try {
+    buffer = Buffer.from(match[3].replace(/\s+/g, ""), "base64");
+  } catch {
+    return { ok: false, error: "That photo could not be decoded." };
+  }
+  if (!buffer.length) {
+    return { ok: false, error: "That photo file looks empty." };
+  }
+  if (buffer.length > AVATAR_MAX_BYTES) {
+    return { ok: false, error: "Choose a photo under 900 KB." };
+  }
+  const safeKind = String(kind || "user").replace(/[^a-z0-9_-]/gi, "").toLowerCase() || "user";
+  const safeId =
+    String(id || "user")
+      .replace(/[^a-zA-Z0-9_-]/g, "")
+      .slice(0, 64) || "user";
+  const dir = join(MEDIA_ROOT, "avatars", safeKind);
+  mkdirSync(dir, { recursive: true });
+  const filename = `${safeId}.${subtype === "jpeg" ? "jpg" : subtype}`;
+  const abs = join(dir, filename);
+  writeFileSync(abs, buffer);
+  return {
+    ok: true,
+    photoUrl: `/media/avatars/${safeKind}/${filename}?v=${Date.now()}`,
+  };
+}
+
+function serveMedia(req, res, urlPath) {
+  const relative = decodeURIComponent(String(urlPath || "").replace(/^\/media\/?/, ""));
+  if (!relative || relative.includes("\0")) return false;
+  const abs = normalize(join(MEDIA_ROOT, relative));
+  const root = normalize(MEDIA_ROOT);
+  if (abs !== root && !abs.startsWith(root + "/") && !abs.startsWith(root + "\\")) {
+    return false;
+  }
+  if (!existsSync(abs) || !statSync(abs).isFile()) return false;
+  const type = MIME[extname(abs).toLowerCase()] || "application/octet-stream";
+  const stats = statSync(abs);
+  res.writeHead(200, {
+    "Content-Type": type,
+    "Content-Length": stats.size,
+    "Access-Control-Allow-Origin": "*",
+    "Cache-Control": "public, max-age=86400",
+  });
+  createReadStream(abs).pipe(res);
+  return true;
 }
 
 function defaultAvailability() {
@@ -1749,6 +1824,12 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "GET" && path.startsWith("/media/")) {
+      if (serveMedia(req, res, path)) return;
+      send(res, 404, { error: "Not found." });
+      return;
+    }
+
     if (method === "GET" && path === "/v1/wallet") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
@@ -2652,6 +2733,78 @@ const server = createServer(async (req, res) => {
         profile: clinicianPublic(clinician),
         careLinks: linksForClinician(clinician.id).length,
       });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/profile") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const body = await readBody(req);
+      const fullName = pickText(body.fullName, clinician.fullName).trim();
+      const title = pickText(body.title, clinician.title || "Dr.").trim() || "Dr.";
+      const specialty = pickText(body.specialty, clinician.specialty).trim();
+      const facility = pickText(body.facility, clinician.facility).trim();
+      const city = pickText(body.city, clinician.city).trim();
+      const phone = normalizePhone(body.phone != null ? body.phone : clinician.phone);
+      const email = pickText(body.email, clinician.email || "").trim().toLowerCase();
+      const licenseNumber = pickText(body.licenseNumber, clinician.licenseNumber || "")
+        .trim()
+        .toUpperCase();
+      const yearsExperience = Number(
+        body.yearsExperience != null ? body.yearsExperience : clinician.yearsExperience || 0,
+      );
+      const languages = Array.isArray(body.languages)
+        ? body.languages.map((item) => String(item).trim()).filter(Boolean)
+        : typeof body.languages === "string"
+          ? body.languages
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean)
+          : Array.isArray(clinician.languages)
+            ? clinician.languages
+            : [];
+      const bio = pickText(body.bio, clinician.bio || "").trim();
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name." });
+        return;
+      }
+      if (specialty.length < 2) {
+        send(res, 400, { error: "Select your specialty." });
+        return;
+      }
+      if (facility.length < 2) {
+        send(res, 400, { error: "Enter your facility." });
+        return;
+      }
+      let photoUrl = clinician.photoUrl || "";
+      if (body.photoBase64) {
+        const saved = saveAvatarFile(
+          "clinician",
+          clinician.id || clinician.username,
+          body.photoBase64,
+        );
+        if (!saved.ok) {
+          send(res, 400, { error: saved.error });
+          return;
+        }
+        photoUrl = saved.photoUrl;
+      } else if (body.clearPhoto === true) {
+        photoUrl = "";
+      }
+      clinician.fullName = fullName;
+      clinician.title = title;
+      clinician.specialty = specialty;
+      clinician.facility = facility;
+      clinician.city = city;
+      clinician.phone = phone;
+      clinician.email = email;
+      clinician.licenseNumber = licenseNumber;
+      clinician.yearsExperience = Number.isFinite(yearsExperience) ? yearsExperience : 0;
+      clinician.languages = languages;
+      clinician.bio = bio;
+      clinician.photoUrl = photoUrl;
+      persist();
+      send(res, 200, { profile: clinicianPublic(clinician) });
       return;
     }
 
