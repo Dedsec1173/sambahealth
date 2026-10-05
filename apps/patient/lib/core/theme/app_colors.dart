@@ -9,9 +9,13 @@ abstract final class AppColors {
   static const Color mint = Color(0xFFE0F7FA);
   static const Color mintSoft = Color(0xFFF0FAFB);
   static const Color sand = Color(0xFFF4F8FB);
-  static const Color clay = Color(0xFF00ACC1);
-  static const Color claySoft = Color(0xFFE0F2F1);
-  static const Color gold = Color(0xFF4FC3F7);
+  static const Color clay = Color(0xFF00838F);
+  static const Color claySoft = Color(0xFFE0F7FA);
+  /// Light accent for dark surfaces (hero panels, night cards).
+  static const Color gold = Color(0xFF81D4FA);
+  /// Dark accent for light surfaces (care hubs, menu rows).
+  static const Color goldDeep = Color(0xFF0D47A1);
+  static const Color goldSoft = Color(0xFFE3F2FD);
   static const Color ink = Color(0xFF1A2B3C);
   static const Color muted = Color(0xFF6B7C8F);
   static const Color cream = Color(0xFFFFFFFF);
@@ -37,7 +41,7 @@ abstract final class AppColors {
   static const LinearGradient accentGlow = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [gold, clay],
+    colors: [forestLight, clay],
   );
 
   static const LinearGradient goldGlow = accentGlow;

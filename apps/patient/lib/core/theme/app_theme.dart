@@ -182,16 +182,23 @@ abstract final class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: Colors.transparent,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: AppColors.mint,
+        indicatorColor: AppColors.infoSoft,
         elevation: 0,
         height: 70,
+        iconTheme: WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          return IconThemeData(
+            size: 24,
+            color: selected ? AppColors.forestDeep : AppColors.ink.withValues(alpha: 0.72),
+          );
+        }),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return GoogleFonts.manrope(
             fontSize: 11,
-            fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-            color: selected ? AppColors.forest : AppColors.muted,
-            letterSpacing: 0.2,
+            fontWeight: selected ? FontWeight.w800 : FontWeight.w700,
+            color: selected ? AppColors.forestDeep : AppColors.ink.withValues(alpha: 0.72),
+            letterSpacing: 0.1,
           );
         }),
       ),

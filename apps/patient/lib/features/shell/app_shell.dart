@@ -46,9 +46,9 @@ class AppShell extends StatelessWidget {
                   height: 70,
                   backgroundColor: Colors.transparent,
                   elevation: 0,
-                  indicatorColor: AppColors.mint.withValues(alpha: 0.55),
+                  indicatorColor: AppColors.infoSoft,
                   labelBehavior:
-                      NavigationDestinationLabelBehavior.onlyShowSelected,
+                      NavigationDestinationLabelBehavior.alwaysShow,
                   selectedIndex: index,
                   onDestinationSelected: (next) {
                     navigationShell.goBranch(
@@ -58,42 +58,57 @@ class AppShell extends StatelessWidget {
                   },
                   destinations: [
                     NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(
+                      icon: Icon(
+                        Icons.home_outlined,
+                        color: AppColors.ink.withValues(alpha: 0.72),
+                      ),
+                      selectedIcon: const Icon(
                         Icons.home_rounded,
-                        color: AppColors.forest,
+                        color: AppColors.forestDeep,
                       ),
                       label: 'Home',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.calendar_month_outlined),
-                      selectedIcon: Icon(
+                      icon: Icon(
+                        Icons.calendar_month_outlined,
+                        color: AppColors.ink.withValues(alpha: 0.72),
+                      ),
+                      selectedIcon: const Icon(
                         Icons.calendar_month_rounded,
-                        color: AppColors.forest,
+                        color: AppColors.forestDeep,
                       ),
                       label: 'Visits',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                      icon: Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: AppColors.ink.withValues(alpha: 0.72),
+                      ),
                       selectedIcon: const Icon(
                         Icons.chat_bubble_rounded,
-                        color: AppColors.forest,
+                        color: AppColors.forestDeep,
                       ),
                       label: l10n.navInbox,
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.medication_outlined),
-                      selectedIcon: Icon(
+                      icon: Icon(
+                        Icons.medication_outlined,
+                        color: AppColors.ink.withValues(alpha: 0.72),
+                      ),
+                      selectedIcon: const Icon(
                         Icons.medication_rounded,
-                        color: AppColors.forest,
+                        color: AppColors.forestDeep,
                       ),
                       label: 'Meds',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.grid_view_rounded),
-                      selectedIcon: Icon(
+                      icon: Icon(
                         Icons.grid_view_rounded,
-                        color: AppColors.forest,
+                        color: AppColors.ink.withValues(alpha: 0.72),
+                      ),
+                      selectedIcon: const Icon(
+                        Icons.grid_view_rounded,
+                        color: AppColors.forestDeep,
                       ),
                       label: 'Menu',
                     ),

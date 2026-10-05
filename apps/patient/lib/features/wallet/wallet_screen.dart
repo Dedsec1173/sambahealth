@@ -242,12 +242,48 @@ class _CareEcosystemGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tiles = [
-      (Icons.event_available_rounded, 'Visits', onVisits, AppColors.mintSoft, AppColors.forest),
-      (Icons.medication_rounded, 'Meds', onMeds, AppColors.infoSoft, AppColors.info),
-      (Icons.biotech_rounded, 'Results', onResults, AppColors.claySoft, AppColors.clay),
-      (Icons.groups_rounded, 'Care team', onCareTeam, AppColors.mintSoft, AppColors.forest),
-      (Icons.travel_explore_rounded, 'Find care', onFindCare, AppColors.gold.withValues(alpha: 0.18), AppColors.gold),
-      (Icons.payments_rounded, 'Billing', onBilling, AppColors.gold.withValues(alpha: 0.18), AppColors.gold),
+      (
+        Icons.event_available_rounded,
+        'Visits',
+        onVisits,
+        AppColors.mintSoft,
+        AppColors.forestDeep,
+      ),
+      (
+        Icons.medication_rounded,
+        'Meds',
+        onMeds,
+        AppColors.infoSoft,
+        AppColors.forestDeep,
+      ),
+      (
+        Icons.biotech_rounded,
+        'Results',
+        onResults,
+        AppColors.claySoft,
+        AppColors.leaf,
+      ),
+      (
+        Icons.groups_2_rounded,
+        'Care team',
+        onCareTeam,
+        AppColors.mintSoft,
+        AppColors.forestDeep,
+      ),
+      (
+        Icons.local_hospital_rounded,
+        'Find care',
+        onFindCare,
+        AppColors.goldSoft,
+        AppColors.goldDeep,
+      ),
+      (
+        Icons.account_balance_wallet_rounded,
+        'Billing',
+        onBilling,
+        AppColors.goldSoft,
+        AppColors.goldDeep,
+      ),
     ];
     return SambaCard(
       padding: const EdgeInsets.all(12),
@@ -260,7 +296,7 @@ class _CareEcosystemGrid extends StatelessWidget {
                 : 'Care hubs inspired by myWellSpan',
             style: GoogleFonts.manrope(
               fontWeight: FontWeight.w800,
-              color: AppColors.muted,
+              color: AppColors.ink,
               fontSize: 12.5,
             ),
           ),
@@ -271,7 +307,7 @@ class _CareEcosystemGrid extends StatelessWidget {
             crossAxisCount: 3,
             mainAxisSpacing: 10,
             crossAxisSpacing: 10,
-            childAspectRatio: 1.05,
+            childAspectRatio: 1.0,
             children: [
               for (final tile in tiles)
                 Material(
@@ -281,18 +317,24 @@ class _CareEcosystemGrid extends StatelessWidget {
                     borderRadius: BorderRadius.circular(18),
                     onTap: tile.$3,
                     child: Padding(
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 10,
+                      ),
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(tile.$1, color: tile.$5, size: 22),
+                          Icon(tile.$1, color: tile.$5, size: 26),
                           const SizedBox(height: 8),
                           Text(
                             tile.$2,
                             textAlign: TextAlign.center,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                             style: GoogleFonts.manrope(
                               fontWeight: FontWeight.w800,
                               fontSize: 12,
+                              height: 1.15,
                               color: tile.$5,
                             ),
                           ),
