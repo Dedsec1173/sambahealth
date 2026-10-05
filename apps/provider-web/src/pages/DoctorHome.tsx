@@ -28,6 +28,13 @@ export function DoctorHome() {
   });
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  const [certForm, setCertForm] = useState({
+    bloodType: "O+",
+    heightCm: "",
+    weightKg: "",
+  });
+  const [certBusy, setCertBusy] = useState(false);
+  const [certMessage, setCertMessage] = useState<string | null>(null);
 
   const initials = useMemo(() => {
     return patient.fullName
@@ -70,6 +77,18 @@ export function DoctorHome() {
     setHistory(data.records || []);
     setSelectedPhone(phone);
     setSelectedLink(list.find((item) => item.patientPhone === phone) || null);
+    setCertForm({
+      bloodType: data.patient?.bloodType || "O+",
+      heightCm:
+        data.patient?.heightCm == null || data.patient?.heightCm === ""
+          ? ""
+          : String(data.patient.heightCm),
+      weightKg:
+        data.patient?.weightKg == null || data.patient?.weightKg === ""
+          ? ""
+          : String(data.patient.weightKg),
+    });
+    setCertMessage(null);
     if (data.appointment?.when) {
       const stamp = new Date(data.appointment.when);
       const when = stamp.toLocaleString("en-GB", {
@@ -123,6 +142,54 @@ export function DoctorHome() {
       await refreshRoster();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not end relationship.");
+    }
+  }
+
+  function isCertified(field: "bloodType" | "heightCm" | "weightKg") {
+    const stamp = patient.certifications?.[field];
+    if (!stamp) return false;
+    const current =
+      field === "bloodType"
+        ? String(patient.bloodType || "")
+        : field === "heightCm"
+          ? patient.heightCm == null
+            ? ""
+            : String(patient.heightCm)
+          : patient.weightKg == null
+            ? ""
+            : String(patient.weightKg);
+    return current !== "" && String(stamp.value) === current;
+  }
+
+  async function certifyVitals(event: FormEvent) {
+    event.preventDefault();
+    if (!selectedPhone) {
+      setError("Select a linked patient first.");
+      return;
+    }
+    setCertBusy(true);
+    setError(null);
+    setCertMessage(null);
+    try {
+      const data = await api.certifyVitals({
+        patientPhone: selectedPhone,
+        bloodType: certForm.bloodType,
+        heightCm: certForm.heightCm,
+        weightKg: certForm.weightKg,
+      });
+      setPatient(data.patient);
+      setCertMessage("Sensitive fields certified with your doctor badge.");
+      setCertForm({
+        bloodType: data.patient?.bloodType || certForm.bloodType,
+        heightCm:
+          data.patient?.heightCm == null ? "" : String(data.patient.heightCm),
+        weightKg:
+          data.patient?.weightKg == null ? "" : String(data.patient.weightKg),
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not certify vitals.");
+    } finally {
+      setCertBusy(false);
     }
   }
 
@@ -286,8 +353,24 @@ export function DoctorHome() {
               <p className="muted">{patient.sambaId}</p>
               <p>
                 {patient.city} · Blood group {patient.bloodType}
+                {isCertified("bloodType") ? " ✓" : " (unverified)"}
+                {patient.heightCm != null ? ` · ${patient.heightCm} cm` : ""}
+                {isCertified("heightCm") && patient.heightCm != null ? " ✓" : ""}
+                {patient.weightKg != null ? ` · ${patient.weightKg} kg` : ""}
+                {isCertified("weightKg") && patient.weightKg != null ? " ✓" : ""}
                 {patient.birthDate ? ` · Born ${String(patient.birthDate).slice(0, 10)}` : ""}
               </p>
+              <div className="certBadges">
+                <span className={isCertified("bloodType") ? "chip chipVerified" : "chip chipSoft"}>
+                  Blood group {isCertified("bloodType") ? "certified" : "awaiting badge"}
+                </span>
+                <span className={isCertified("heightCm") ? "chip chipVerified" : "chip chipSoft"}>
+                  Height {isCertified("heightCm") ? "certified" : "awaiting badge"}
+                </span>
+                <span className={isCertified("weightKg") ? "chip chipVerified" : "chip chipSoft"}>
+                  Weight {isCertified("weightKg") ? "certified" : "awaiting badge"}
+                </span>
+              </div>
               {selectedLink ? (
                 <p className="chip">Relationship: {selectedLink.relationship}</p>
               ) : null}
@@ -320,6 +403,60 @@ export function DoctorHome() {
           <p>{appointment.reason}</p>
         </section>
       </div>
+
+      <section className="card">
+        <div className="cardHead">
+          <div>
+            <p className="kicker">Doctor badge</p>
+            <h3>Certify sensitive vitals</h3>
+          </div>
+        </div>
+        <p className="muted">
+          Blood group, height and weight stay unverified until a linked doctor certifies them.
+        </p>
+        <form className="linkForm" onSubmit={certifyVitals}>
+          <label>
+            Blood group
+            <select
+              className="field"
+              value={certForm.bloodType}
+              onChange={(e) => setCertForm((c) => ({ ...c, bloodType: e.target.value }))}
+            >
+              {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"].map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Height (cm)
+            <input
+              className="field"
+              inputMode="decimal"
+              value={certForm.heightCm}
+              onChange={(e) => setCertForm((c) => ({ ...c, heightCm: e.target.value }))}
+              placeholder="165"
+              required
+            />
+          </label>
+          <label>
+            Weight (kg)
+            <input
+              className="field"
+              inputMode="decimal"
+              value={certForm.weightKg}
+              onChange={(e) => setCertForm((c) => ({ ...c, weightKg: e.target.value }))}
+              placeholder="71"
+              required
+            />
+          </label>
+          <button className="btn btnPrimary span2" type="submit" disabled={certBusy || !selectedPhone}>
+            {certBusy ? "Certifying…" : "Certify with my doctor badge"}
+          </button>
+        </form>
+        {certMessage ? <p className="chip chipVerified">{certMessage}</p> : null}
+      </section>
 
       <section className="card">
         <h3>History</h3>

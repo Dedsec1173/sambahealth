@@ -18,11 +18,23 @@ export interface Patient {
   birthDate: string;
   city: string;
   bloodType: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
   allergies: string[];
   conditions: string[];
   sex?: string;
   emergencyContactName?: string;
   emergencyContactPhone?: string;
+  certifications?: Record<
+    string,
+    {
+      clinicianId: string;
+      clinicianName: string;
+      facility: string;
+      certifiedAt: string;
+      value: string;
+    }
+  >;
 }
 
 export interface HealthEvent {
@@ -62,8 +74,33 @@ export const patient: Patient = {
   birthDate: "1992-03-18",
   city: "Douala",
   bloodType: "O+",
+  heightCm: 165,
+  weightKg: 71,
   allergies: ["Penicillin"],
   conditions: ["Hypertension"],
+  certifications: {
+    bloodType: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "O+",
+    },
+    heightCm: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "165",
+    },
+    weightKg: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "71",
+    },
+  },
 };
 
 export const events: HealthEvent[] = [

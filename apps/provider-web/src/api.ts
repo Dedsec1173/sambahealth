@@ -95,6 +95,16 @@ export const api = {
     }),
   patientByPhone: (phone: string) =>
     request(`/v1/provider/patient?phone=${encodeURIComponent(phone)}`),
+  certifyVitals: (payload: {
+    patientPhone: string;
+    bloodType?: string;
+    heightCm?: number | string;
+    weightKg?: number | string;
+  }) =>
+    request("/v1/care/certify", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   pharmacy: (code: string) => request(`/v1/pharmacy/${encodeURIComponent(code)}`),
   dispense: (code: string) =>
     request(`/v1/pharmacy/${encodeURIComponent(code)}/dispense`, {
