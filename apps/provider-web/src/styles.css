@@ -490,6 +490,34 @@ label {
   grid-column: 1 / -1;
 }
 
+.requestList {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.requestRow {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 252, 247, 0.72);
+  border: 1px solid rgba(7, 22, 18, 0.08);
+}
+
+.requestRow .btn + .btn {
+  margin-top: 0;
+}
+
+.requestActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 132px;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;

@@ -101,6 +101,18 @@ export const api = {
       method: "POST",
       body: "{}",
     }),
+  providerRefills: (status = "pending") =>
+    request(`/v1/provider/refills?status=${encodeURIComponent(status)}`),
+  fulfillRefill: (id: string) =>
+    request(`/v1/provider/refills/${encodeURIComponent(id)}/fulfill`, {
+      method: "POST",
+      body: "{}",
+    }),
+  declineRefill: (id: string) =>
+    request(`/v1/provider/refills/${encodeURIComponent(id)}/decline`, {
+      method: "POST",
+      body: "{}",
+    }),
   lab: (code: string) => request(`/v1/lab/${encodeURIComponent(code)}`),
   addLab: (payload: {
     code: string;

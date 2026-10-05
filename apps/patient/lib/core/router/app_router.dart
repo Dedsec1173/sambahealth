@@ -5,6 +5,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../features/appointments/book_appointment_screen.dart';
 import '../../features/auth/login_screen.dart';
 import '../../features/auth/register_screen.dart';
+import '../../features/care/care_menu_screen.dart';
+import '../../features/care/care_team_screen.dart';
+import '../../features/care/find_care_screen.dart';
+import '../../features/care/medications_hub_screen.dart';
+import '../../features/care/results_hub_screen.dart';
+import '../../features/care/visits_hub_screen.dart';
 import '../../features/companion/companion_screen.dart';
 import '../../features/consent/consent_screen.dart';
 import '../../features/messages/messages_screen.dart';
@@ -70,6 +76,31 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,
+        path: '/care-team',
+        builder: (context, state) => const CareTeamScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/find-care',
+        builder: (context, state) => const FindCareScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/results',
+        builder: (context, state) => const ResultsHubScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/consent',
+        builder: (context, state) => const ConsentScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/profile',
+        builder: (context, state) => const ProfileScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
         path: '/messages/new',
         builder: (context, state) => const NewMessageScreen(),
       ),
@@ -79,6 +110,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final id = Uri.decodeComponent(state.pathParameters['threadId']!);
           return MessageThreadScreen(threadId: id);
+        },
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/records/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id']!;
+          return RecordDetailScreen(eventId: id);
         },
       ),
       StatefulShellRoute.indexedStack(
@@ -104,18 +143,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/records',
-                builder: (context, state) => const RecordsScreen(),
-                routes: [
-                  GoRoute(
-                    parentNavigatorKey: _rootKey,
-                    path: ':id',
-                    builder: (context, state) {
-                      final id = state.pathParameters['id']!;
-                      return RecordDetailScreen(eventId: id);
-                    },
-                  ),
-                ],
+                path: '/visits',
+                builder: (context, state) => const VisitsHubScreen(),
               ),
             ],
           ),
@@ -130,16 +159,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/consent',
-                builder: (context, state) => const ConsentScreen(),
+                path: '/medications',
+                builder: (context, state) => const MedicationsHubScreen(),
               ),
             ],
           ),
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/profile',
-                builder: (context, state) => const ProfileScreen(),
+                path: '/menu',
+                builder: (context, state) => const CareMenuScreen(),
+                routes: [
+                  GoRoute(
+                    parentNavigatorKey: _rootKey,
+                    path: 'records',
+                    builder: (context, state) => const RecordsScreen(),
+                  ),
+                ],
               ),
             ],
           ),

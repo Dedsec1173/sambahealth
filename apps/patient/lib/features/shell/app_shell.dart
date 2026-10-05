@@ -56,20 +56,20 @@ class AppShell extends StatelessWidget {
                   },
                   destinations: const [
                     NavigationDestination(
-                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      icon: Icon(Icons.home_outlined),
                       selectedIcon: Icon(
-                        Icons.account_balance_wallet_rounded,
+                        Icons.home_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Wallet',
+                      label: 'Home',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.folder_open_rounded),
+                      icon: Icon(Icons.calendar_month_outlined),
                       selectedIcon: Icon(
-                        Icons.folder_rounded,
+                        Icons.calendar_month_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Records',
+                      label: 'Visits',
                     ),
                     NavigationDestination(
                       icon: Icon(Icons.chat_bubble_outline_rounded),
@@ -80,20 +80,20 @@ class AppShell extends StatelessWidget {
                       label: 'Inbox',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.verified_user_outlined),
+                      icon: Icon(Icons.medication_outlined),
                       selectedIcon: Icon(
-                        Icons.verified_user_rounded,
+                        Icons.medication_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Consent',
+                      label: 'Meds',
                     ),
                     NavigationDestination(
-                      icon: Icon(Icons.person_outline_rounded),
+                      icon: Icon(Icons.grid_view_rounded),
                       selectedIcon: Icon(
-                        Icons.person_rounded,
+                        Icons.grid_view_rounded,
                         color: AppColors.forest,
                       ),
-                      label: 'Profile',
+                      label: 'Menu',
                     ),
                   ],
                 ),
