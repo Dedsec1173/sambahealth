@@ -1177,6 +1177,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You are offline. Changes will sync when you reconnect.'**
   String get offlineBanner;
+
+  /// No description provided for @navHome.
+  ///
+  /// In en, this message translates to:
+  /// **'Home'**
+  String get navHome;
+
+  /// No description provided for @navVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits'**
+  String get navVisits;
+
+  /// No description provided for @navMeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Meds'**
+  String get navMeds;
+
+  /// No description provided for @navMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Menu'**
+  String get navMenu;
+
+  /// No description provided for @careMenuTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your care'**
+  String get careMenuTitle;
+
+  /// No description provided for @careMenuSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits, medicines, results, care team and find care in one place.'**
+  String get careMenuSubtitle;
+
+  /// No description provided for @careHubsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your care hubs'**
+  String get careHubsTitle;
+
+  /// No description provided for @careHubsReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Care hubs · {count} reminder(s)'**
+  String careHubsReminders(int count);
+
+  /// No description provided for @hubVisits.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits'**
+  String get hubVisits;
+
+  /// No description provided for @hubMeds.
+  ///
+  /// In en, this message translates to:
+  /// **'Meds'**
+  String get hubMeds;
+
+  /// No description provided for @hubResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get hubResults;
+
+  /// No description provided for @hubCareTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Care team'**
+  String get hubCareTeam;
+
+  /// No description provided for @hubFindCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Find care'**
+  String get hubFindCare;
+
+  /// No description provided for @hubBilling.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing'**
+  String get hubBilling;
+
+  /// No description provided for @menuVisitsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Visits and schedule'**
+  String get menuVisitsTitle;
+
+  /// No description provided for @menuVisitsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming appointments and past visits'**
+  String get menuVisitsSubtitle;
+
+  /// No description provided for @menuMedsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Medications'**
+  String get menuMedsTitle;
+
+  /// No description provided for @menuMedsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Active medicines and refill requests'**
+  String get menuMedsSubtitle;
+
+  /// No description provided for @menuResultsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Test results'**
+  String get menuResultsTitle;
+
+  /// No description provided for @menuResultsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Labs and reports in one place'**
+  String get menuResultsSubtitle;
+
+  /// No description provided for @menuCareTeamTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Care team'**
+  String get menuCareTeamTitle;
+
+  /// No description provided for @menuCareTeamSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctors linked to your wallet'**
+  String get menuCareTeamSubtitle;
+
+  /// No description provided for @menuFindCareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Find care'**
+  String get menuFindCareTitle;
+
+  /// No description provided for @menuFindCareSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Clinics, urgent care, pharmacy and labs'**
+  String get menuFindCareSubtitle;
+
+  /// No description provided for @menuBillingTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Billing and payments'**
+  String get menuBillingTitle;
+
+  /// No description provided for @menuBillingSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Statements, balances and pay a bill'**
+  String get menuBillingSubtitle;
+
+  /// No description provided for @menuShareTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Share access'**
+  String get menuShareTitle;
+
+  /// No description provided for @menuShareSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Consent codes for clinic, pharmacy and lab'**
+  String get menuShareSubtitle;
+
+  /// No description provided for @menuCompanionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Health companion'**
+  String get menuCompanionTitle;
+
+  /// No description provided for @menuCompanionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Plain-language explanations of your record'**
+  String get menuCompanionSubtitle;
+
+  /// No description provided for @menuProfileTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile'**
+  String get menuProfileTitle;
+
+  /// No description provided for @menuProfileSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity, language and privacy'**
+  String get menuProfileSubtitle;
+
+  /// No description provided for @sectionYourCare.
+  ///
+  /// In en, this message translates to:
+  /// **'Your care'**
+  String get sectionYourCare;
+
+  /// No description provided for @sectionReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get sectionReminders;
+
+  /// No description provided for @sectionLatestVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Latest visit'**
+  String get sectionLatestVisit;
+
+  /// No description provided for @sectionQuickActions.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick actions'**
+  String get sectionQuickActions;
 }
 
 class _AppLocalizationsDelegate

@@ -582,4 +582,116 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get offlineBanner =>
       'You are offline. Changes will sync when you reconnect.';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navVisits => 'Visits';
+
+  @override
+  String get navMeds => 'Meds';
+
+  @override
+  String get navMenu => 'Menu';
+
+  @override
+  String get careMenuTitle => 'Your care';
+
+  @override
+  String get careMenuSubtitle =>
+      'Visits, medicines, results, care team and find care in one place.';
+
+  @override
+  String get careHubsTitle => 'Your care hubs';
+
+  @override
+  String careHubsReminders(int count) {
+    return 'Care hubs · $count reminder(s)';
+  }
+
+  @override
+  String get hubVisits => 'Visits';
+
+  @override
+  String get hubMeds => 'Meds';
+
+  @override
+  String get hubResults => 'Results';
+
+  @override
+  String get hubCareTeam => 'Care team';
+
+  @override
+  String get hubFindCare => 'Find care';
+
+  @override
+  String get hubBilling => 'Billing';
+
+  @override
+  String get menuVisitsTitle => 'Visits and schedule';
+
+  @override
+  String get menuVisitsSubtitle => 'Upcoming appointments and past visits';
+
+  @override
+  String get menuMedsTitle => 'Medications';
+
+  @override
+  String get menuMedsSubtitle => 'Active medicines and refill requests';
+
+  @override
+  String get menuResultsTitle => 'Test results';
+
+  @override
+  String get menuResultsSubtitle => 'Labs and reports in one place';
+
+  @override
+  String get menuCareTeamTitle => 'Care team';
+
+  @override
+  String get menuCareTeamSubtitle => 'Doctors linked to your wallet';
+
+  @override
+  String get menuFindCareTitle => 'Find care';
+
+  @override
+  String get menuFindCareSubtitle => 'Clinics, urgent care, pharmacy and labs';
+
+  @override
+  String get menuBillingTitle => 'Billing and payments';
+
+  @override
+  String get menuBillingSubtitle => 'Statements, balances and pay a bill';
+
+  @override
+  String get menuShareTitle => 'Share access';
+
+  @override
+  String get menuShareSubtitle => 'Consent codes for clinic, pharmacy and lab';
+
+  @override
+  String get menuCompanionTitle => 'Health companion';
+
+  @override
+  String get menuCompanionSubtitle =>
+      'Plain-language explanations of your record';
+
+  @override
+  String get menuProfileTitle => 'Profile';
+
+  @override
+  String get menuProfileSubtitle => 'Identity, language and privacy';
+
+  @override
+  String get sectionYourCare => 'Your care';
+
+  @override
+  String get sectionReminders => 'Reminders';
+
+  @override
+  String get sectionLatestVisit => 'Latest visit';
+
+  @override
+  String get sectionQuickActions => 'Quick actions';
 }

@@ -192,5 +192,48 @@
   "onboardingSkip": "Passer",
   "splashLoading": "Ouverture de votre portefeuille…",
 
-  "offlineBanner": "Vous êtes hors ligne. Les changements se synchroniseront à la reconnexion."
+  "offlineBanner": "Vous êtes hors ligne. Les changements se synchroniseront à la reconnexion.",
+
+  "navHome": "Accueil",
+  "navVisits": "Visites",
+  "navMeds": "Médics",
+  "navMenu": "Menu",
+
+  "careMenuTitle": "Vos soins",
+  "careMenuSubtitle": "Visites, médicaments, résultats, équipe de soins et recherche de soins au même endroit.",
+  "careHubsTitle": "Vos espaces de soins",
+  "careHubsReminders": "Espaces de soins · {count} rappel(s)",
+  "@careHubsReminders": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "hubVisits": "Visites",
+  "hubMeds": "Médics",
+  "hubResults": "Résultats",
+  "hubCareTeam": "Équipe",
+  "hubFindCare": "Trouver",
+  "hubBilling": "Paiements",
+  "menuVisitsTitle": "Visites et agenda",
+  "menuVisitsSubtitle": "Rendez-vous à venir et visites passées",
+  "menuMedsTitle": "Médicaments",
+  "menuMedsSubtitle": "Traitements actifs et demandes de renouvellement",
+  "menuResultsTitle": "Résultats d’examens",
+  "menuResultsSubtitle": "Analyses et rapports au même endroit",
+  "menuCareTeamTitle": "Équipe de soins",
+  "menuCareTeamSubtitle": "Médecins liés à votre portefeuille",
+  "menuFindCareTitle": "Trouver des soins",
+  "menuFindCareSubtitle": "Cliniques, urgences, pharmacie et laboratoires",
+  "menuBillingTitle": "Facturation et paiements",
+  "menuBillingSubtitle": "Relevés, soldes et paiement d’une facture",
+  "menuShareTitle": "Partager l’accès",
+  "menuShareSubtitle": "Codes de consentement pour clinique, pharmacie et labo",
+  "menuCompanionTitle": "Compagnon santé",
+  "menuCompanionSubtitle": "Explications de votre dossier en langage simple",
+  "menuProfileTitle": "Profil",
+  "menuProfileSubtitle": "Identité, langue et confidentialité",
+  "sectionYourCare": "Vos soins",
+  "sectionReminders": "Rappels",
+  "sectionLatestVisit": "Dernière visite",
+  "sectionQuickActions": "Actions rapides"
 }

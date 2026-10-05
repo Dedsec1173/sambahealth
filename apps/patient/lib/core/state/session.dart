@@ -68,20 +68,48 @@ class SessionNotifier extends StateNotifier<SessionState> {
     final raw = _store.get(LocalStore.sessionKey);
     if (raw == null) return;
     final json = jsonDecode(raw) as Map<String, dynamic>;
+    final token = json['token'] as String? ?? '';
+    var signedIn = json['signedIn'] as bool? ?? false;
+    var registered = json['registered'] as bool? ?? false;
+    var onboarded = json['onboarded'] as bool? ?? false;
+    // Older builds omitted registered. A live token means the user is already in.
+    if (token.isNotEmpty || signedIn) {
+      signedIn = token.isNotEmpty ? true : signedIn;
+      registered = true;
+      onboarded = true;
+    }
     state = SessionState(
-      onboarded: json['onboarded'] as bool? ?? false,
-      registered: json['registered'] as bool? ?? false,
-      signedIn: json['signedIn'] as bool? ?? false,
+      onboarded: onboarded,
+      registered: registered,
+      signedIn: signedIn,
       offline: json['offline'] as bool? ?? true,
       fullName: json['fullName'] as String? ?? '',
       phone: json['phone'] as String? ?? '',
-      token: json['token'] as String? ?? '',
+      token: token,
     );
     if (state.token.isNotEmpty) {
       _wallet.setAuthToken(state.token);
     }
-    if (state.signedIn && !state.offline) {
-      _wallet.replayAndRefresh();
+    if (state.signedIn) {
+      Future<void>.microtask(() async {
+        await _persist();
+        await _validateRestoredSession();
+      });
+    }
+  }
+
+  Future<void> _validateRestoredSession() async {
+    try {
+      await _wallet.refreshFromApi();
+      state = state.copyWith(offline: false);
+      await _persist();
+    } catch (error) {
+      final message = '$error';
+      if (message.contains('Sign in required') ||
+          message.contains('401') ||
+          message.contains('Unauthorized')) {
+        signOut();
+      }
     }
   }
 

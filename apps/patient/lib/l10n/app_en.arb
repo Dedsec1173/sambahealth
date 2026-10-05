@@ -243,5 +243,48 @@
   "onboardingSkip": "Skip",
   "splashLoading": "Opening your wallet…",
 
-  "offlineBanner": "You are offline. Changes will sync when you reconnect."
+  "offlineBanner": "You are offline. Changes will sync when you reconnect.",
+
+  "navHome": "Home",
+  "navVisits": "Visits",
+  "navMeds": "Meds",
+  "navMenu": "Menu",
+
+  "careMenuTitle": "Your care",
+  "careMenuSubtitle": "Visits, medicines, results, care team and find care in one place.",
+  "careHubsTitle": "Your care hubs",
+  "careHubsReminders": "Care hubs · {count} reminder(s)",
+  "@careHubsReminders": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "hubVisits": "Visits",
+  "hubMeds": "Meds",
+  "hubResults": "Results",
+  "hubCareTeam": "Care team",
+  "hubFindCare": "Find care",
+  "hubBilling": "Billing",
+  "menuVisitsTitle": "Visits and schedule",
+  "menuVisitsSubtitle": "Upcoming appointments and past visits",
+  "menuMedsTitle": "Medications",
+  "menuMedsSubtitle": "Active medicines and refill requests",
+  "menuResultsTitle": "Test results",
+  "menuResultsSubtitle": "Labs and reports in one place",
+  "menuCareTeamTitle": "Care team",
+  "menuCareTeamSubtitle": "Doctors linked to your wallet",
+  "menuFindCareTitle": "Find care",
+  "menuFindCareSubtitle": "Clinics, urgent care, pharmacy and labs",
+  "menuBillingTitle": "Billing and payments",
+  "menuBillingSubtitle": "Statements, balances and pay a bill",
+  "menuShareTitle": "Share access",
+  "menuShareSubtitle": "Consent codes for clinic, pharmacy and lab",
+  "menuCompanionTitle": "Health companion",
+  "menuCompanionSubtitle": "Plain-language explanations of your record",
+  "menuProfileTitle": "Profile",
+  "menuProfileSubtitle": "Identity, language and privacy",
+  "sectionYourCare": "Your care",
+  "sectionReminders": "Reminders",
+  "sectionLatestVisit": "Latest visit",
+  "sectionQuickActions": "Quick actions"
 }

@@ -90,7 +90,10 @@ class WalletScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
-                const FadeSlideIn(order: 5, child: SectionLabel('Your care')),
+                FadeSlideIn(
+                  order: 5,
+                  child: SectionLabel(l10n.sectionYourCare),
+                ),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 6,
@@ -106,7 +109,10 @@ class WalletScreen extends ConsumerWidget {
                 ),
                 if (wallet.reminders.isNotEmpty) ...[
                   const SizedBox(height: 18),
-                  const FadeSlideIn(order: 7, child: SectionLabel('Reminders')),
+                  FadeSlideIn(
+                    order: 7,
+                    child: SectionLabel(l10n.sectionReminders),
+                  ),
                   const SizedBox(height: 8),
                   FadeSlideIn(
                     order: 8,
@@ -156,7 +162,10 @@ class WalletScreen extends ConsumerWidget {
                   ),
                 ],
                 const SizedBox(height: 22),
-                const FadeSlideIn(order: 9, child: SectionLabel('Latest visit')),
+                FadeSlideIn(
+                  order: 9,
+                  child: SectionLabel(l10n.sectionLatestVisit),
+                ),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 10,
@@ -173,7 +182,10 @@ class WalletScreen extends ConsumerWidget {
                         ),
                 ),
                 const SizedBox(height: 22),
-                const FadeSlideIn(order: 11, child: SectionLabel('Quick actions')),
+                FadeSlideIn(
+                  order: 11,
+                  child: SectionLabel(l10n.sectionQuickActions),
+                ),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 12,
@@ -241,45 +253,46 @@ class _CareEcosystemGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final tiles = [
       (
         Icons.event_available_rounded,
-        'Visits',
+        l10n.hubVisits,
         onVisits,
         AppColors.mintSoft,
         AppColors.forestDeep,
       ),
       (
         Icons.medication_rounded,
-        'Meds',
+        l10n.hubMeds,
         onMeds,
         AppColors.infoSoft,
         AppColors.forestDeep,
       ),
       (
         Icons.biotech_rounded,
-        'Results',
+        l10n.hubResults,
         onResults,
         AppColors.claySoft,
         AppColors.leaf,
       ),
       (
         Icons.groups_2_rounded,
-        'Care team',
+        l10n.hubCareTeam,
         onCareTeam,
         AppColors.mintSoft,
         AppColors.forestDeep,
       ),
       (
         Icons.local_hospital_rounded,
-        'Find care',
+        l10n.hubFindCare,
         onFindCare,
         AppColors.goldSoft,
         AppColors.goldDeep,
       ),
       (
         Icons.account_balance_wallet_rounded,
-        'Billing',
+        l10n.hubBilling,
         onBilling,
         AppColors.goldSoft,
         AppColors.goldDeep,
@@ -292,8 +305,8 @@ class _CareEcosystemGrid extends StatelessWidget {
         children: [
           Text(
             reminders > 0
-                ? 'Care hubs · $reminders reminder${reminders == 1 ? '' : 's'}'
-                : 'Your care hubs',
+                ? l10n.careHubsReminders(reminders)
+                : l10n.careHubsTitle,
             style: GoogleFonts.manrope(
               fontWeight: FontWeight.w800,
               color: AppColors.ink,

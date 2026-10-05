@@ -36,6 +36,17 @@ final routerProvider = Provider<GoRouter>((ref) {
       final session = ref.read(sessionProvider);
       final path = state.matchedLocation;
       if (path == '/splash') return null;
+
+      // Signed-in users stay in the app, even if older sessions missed flags.
+      if (session.signedIn) {
+        if (path == '/login' ||
+            path == '/onboarding' ||
+            path == '/register') {
+          return '/wallet';
+        }
+        return null;
+      }
+
       if (!session.onboarded && path != '/onboarding') return '/onboarding';
       if (session.onboarded &&
           !session.registered &&
@@ -45,17 +56,9 @@ final routerProvider = Provider<GoRouter>((ref) {
       }
       if (session.onboarded &&
           session.registered &&
-          !session.signedIn &&
           path != '/login' &&
           path != '/register') {
         return '/login';
-      }
-      if (session.signedIn &&
-          (path == '/login' ||
-              path == '/onboarding' ||
-              path == '/register' ||
-              path == '/splash')) {
-        return '/wallet';
       }
       return null;
     },

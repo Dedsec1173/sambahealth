@@ -66,7 +66,7 @@ class AppShell extends StatelessWidget {
                         Icons.home_rounded,
                         color: AppColors.forestDeep,
                       ),
-                      label: 'Home',
+                      label: l10n.navHome,
                     ),
                     NavigationDestination(
                       icon: Icon(
@@ -77,7 +77,7 @@ class AppShell extends StatelessWidget {
                         Icons.calendar_month_rounded,
                         color: AppColors.forestDeep,
                       ),
-                      label: 'Visits',
+                      label: l10n.navVisits,
                     ),
                     NavigationDestination(
                       icon: Icon(
@@ -99,7 +99,7 @@ class AppShell extends StatelessWidget {
                         Icons.medication_rounded,
                         color: AppColors.forestDeep,
                       ),
-                      label: 'Meds',
+                      label: l10n.navMeds,
                     ),
                     NavigationDestination(
                       icon: Icon(
@@ -110,7 +110,7 @@ class AppShell extends StatelessWidget {
                         Icons.grid_view_rounded,
                         color: AppColors.forestDeep,
                       ),
-                      label: 'Menu',
+                      label: l10n.navMenu,
                     ),
                   ],
                 ),

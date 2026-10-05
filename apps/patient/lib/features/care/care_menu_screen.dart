@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
@@ -11,75 +12,76 @@ class CareMenuScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final items = [
       _MenuItem(
         icon: Icons.event_available_rounded,
-        title: 'Visits and schedule',
-        subtitle: 'Upcoming appointments and past visits',
+        title: l10n.menuVisitsTitle,
+        subtitle: l10n.menuVisitsSubtitle,
         route: '/visits',
         tint: AppColors.mintSoft,
         color: AppColors.forest,
       ),
       _MenuItem(
         icon: Icons.medication_rounded,
-        title: 'Medications',
-        subtitle: 'Active medicines and refill requests',
+        title: l10n.menuMedsTitle,
+        subtitle: l10n.menuMedsSubtitle,
         route: '/medications',
         tint: AppColors.infoSoft,
         color: AppColors.info,
       ),
       _MenuItem(
         icon: Icons.biotech_rounded,
-        title: 'Test results',
-        subtitle: 'Labs and reports in one place',
+        title: l10n.menuResultsTitle,
+        subtitle: l10n.menuResultsSubtitle,
         route: '/results',
         tint: AppColors.claySoft,
         color: AppColors.clay,
       ),
       _MenuItem(
         icon: Icons.groups_2_rounded,
-        title: 'Care team',
-        subtitle: 'Doctors linked to your wallet',
+        title: l10n.menuCareTeamTitle,
+        subtitle: l10n.menuCareTeamSubtitle,
         route: '/care-team',
         tint: AppColors.mintSoft,
         color: AppColors.forestDeep,
       ),
       _MenuItem(
         icon: Icons.local_hospital_rounded,
-        title: 'Find care',
-        subtitle: 'Clinics, urgent care, pharmacy and labs',
+        title: l10n.menuFindCareTitle,
+        subtitle: l10n.menuFindCareSubtitle,
         route: '/find-care',
         tint: AppColors.goldSoft,
         color: AppColors.goldDeep,
       ),
       _MenuItem(
         icon: Icons.account_balance_wallet_rounded,
-        title: 'Billing and payments',
-        subtitle: 'Statements, balances and pay a bill',
+        title: l10n.menuBillingTitle,
+        subtitle: l10n.menuBillingSubtitle,
         route: '/billing',
         tint: AppColors.goldSoft,
         color: AppColors.goldDeep,
       ),
       _MenuItem(
         icon: Icons.verified_user_rounded,
-        title: 'Share access',
-        subtitle: 'Consent codes for clinic, pharmacy and lab',
+        title: l10n.menuShareTitle,
+        subtitle: l10n.menuShareSubtitle,
         route: '/consent',
         tint: AppColors.infoSoft,
         color: AppColors.info,
       ),
       _MenuItem(
         icon: Icons.auto_awesome_rounded,
-        title: 'Health companion',
-        subtitle: 'Plain-language explanations of your record',
+        title: l10n.menuCompanionTitle,
+        subtitle: l10n.menuCompanionSubtitle,
         route: '/companion',
         tint: AppColors.mintSoft,
         color: AppColors.forest,
       ),
       _MenuItem(
         icon: Icons.person_rounded,
-        title: 'Profile',
-        subtitle: 'Identity, language and privacy',
+        title: l10n.menuProfileTitle,
+        subtitle: l10n.menuProfileSubtitle,
         route: '/profile',
         tint: AppColors.claySoft,
         color: AppColors.clay,
@@ -98,7 +100,7 @@ class CareMenuScreen extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Your care',
+                      l10n.careMenuTitle,
                       style: GoogleFonts.fraunces(
                         fontSize: 28,
                         fontWeight: FontWeight.w600,
@@ -107,7 +109,7 @@ class CareMenuScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Visits, medicines, results, care team and find care in one place.',
+                      l10n.careMenuSubtitle,
                       style: GoogleFonts.manrope(
                         color: AppColors.muted,
                         height: 1.45,
@@ -122,24 +124,15 @@ class CareMenuScreen extends StatelessWidget {
                 FadeSlideIn(
                   order: i + 1,
                   child: SambaCard(
-                    onTap: () {
-                      final route = items[i].route;
-                      if (route == '/companion') {
-                        context.push(route);
-                      } else if (route == '/consent' || route == '/profile') {
-                        context.go(route);
-                      } else {
-                        context.push(route);
-                      }
-                    },
-                    padding: const EdgeInsets.fromLTRB(16, 14, 14, 14),
+                    onTap: () => context.push(items[i].route),
+                    padding: const EdgeInsets.all(16),
                     child: Row(
                       children: [
                         IconTile(
                           icon: items[i].icon,
                           tint: items[i].tint,
                           color: items[i].color,
-                          size: 44,
+                          size: 46,
                         ),
                         const SizedBox(width: 14),
                         Expanded(
@@ -151,15 +144,17 @@ class CareMenuScreen extends StatelessWidget {
                                 style: GoogleFonts.manrope(
                                   fontWeight: FontWeight.w800,
                                   fontSize: 15.5,
+                                  color: AppColors.ink,
                                 ),
                               ),
-                              const SizedBox(height: 2),
+                              const SizedBox(height: 3),
                               Text(
                                 items[i].subtitle,
                                 style: GoogleFonts.manrope(
                                   color: AppColors.muted,
-                                  fontSize: 13,
                                   height: 1.35,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
                                 ),
                               ),
                             ],
@@ -173,7 +168,7 @@ class CareMenuScreen extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                if (i != items.length - 1) const SizedBox(height: 10),
               ],
             ],
           ),

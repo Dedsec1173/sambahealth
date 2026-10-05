@@ -588,4 +588,119 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get offlineBanner =>
       'Vous êtes hors ligne. Les changements se synchroniseront à la reconnexion.';
+
+  @override
+  String get navHome => 'Accueil';
+
+  @override
+  String get navVisits => 'Visites';
+
+  @override
+  String get navMeds => 'Médics';
+
+  @override
+  String get navMenu => 'Menu';
+
+  @override
+  String get careMenuTitle => 'Vos soins';
+
+  @override
+  String get careMenuSubtitle =>
+      'Visites, médicaments, résultats, équipe de soins et recherche de soins au même endroit.';
+
+  @override
+  String get careHubsTitle => 'Vos espaces de soins';
+
+  @override
+  String careHubsReminders(int count) {
+    return 'Espaces de soins · $count rappel(s)';
+  }
+
+  @override
+  String get hubVisits => 'Visites';
+
+  @override
+  String get hubMeds => 'Médics';
+
+  @override
+  String get hubResults => 'Résultats';
+
+  @override
+  String get hubCareTeam => 'Équipe';
+
+  @override
+  String get hubFindCare => 'Trouver';
+
+  @override
+  String get hubBilling => 'Paiements';
+
+  @override
+  String get menuVisitsTitle => 'Visites et agenda';
+
+  @override
+  String get menuVisitsSubtitle => 'Rendez-vous à venir et visites passées';
+
+  @override
+  String get menuMedsTitle => 'Médicaments';
+
+  @override
+  String get menuMedsSubtitle =>
+      'Traitements actifs et demandes de renouvellement';
+
+  @override
+  String get menuResultsTitle => 'Résultats d’examens';
+
+  @override
+  String get menuResultsSubtitle => 'Analyses et rapports au même endroit';
+
+  @override
+  String get menuCareTeamTitle => 'Équipe de soins';
+
+  @override
+  String get menuCareTeamSubtitle => 'Médecins liés à votre portefeuille';
+
+  @override
+  String get menuFindCareTitle => 'Trouver des soins';
+
+  @override
+  String get menuFindCareSubtitle =>
+      'Cliniques, urgences, pharmacie et laboratoires';
+
+  @override
+  String get menuBillingTitle => 'Facturation et paiements';
+
+  @override
+  String get menuBillingSubtitle => 'Relevés, soldes et paiement d’une facture';
+
+  @override
+  String get menuShareTitle => 'Partager l’accès';
+
+  @override
+  String get menuShareSubtitle =>
+      'Codes de consentement pour clinique, pharmacie et labo';
+
+  @override
+  String get menuCompanionTitle => 'Compagnon santé';
+
+  @override
+  String get menuCompanionSubtitle =>
+      'Explications de votre dossier en langage simple';
+
+  @override
+  String get menuProfileTitle => 'Profil';
+
+  @override
+  String get menuProfileSubtitle => 'Identité, langue et confidentialité';
+
+  @override
+  String get sectionYourCare => 'Vos soins';
+
+  @override
+  String get sectionReminders => 'Rappels';
+
+  @override
+  String get sectionLatestVisit => 'Dernière visite';
+
+  @override
+  String get sectionQuickActions => 'Actions rapides';
 }
