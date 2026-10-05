@@ -429,6 +429,8 @@ class WalletController extends StateNotifier<WalletSnapshot> {
 
   String get apiBaseUrl => _api.baseUrl;
 
+  SambaApi get apiForCompanion => _api;
+
   void setAuthToken(String token) {
     _api.updateToken(token);
     _store.set(LocalStore.tokenKey, token);
@@ -983,16 +985,18 @@ class WalletController extends StateNotifier<WalletSnapshot> {
 }
 
 class CompanionNotifier extends StateNotifier<List<ChatMessage>> {
-  CompanionNotifier()
+  CompanionNotifier(this._ref)
       : super([
           ChatMessage(
             id: 'm0',
             fromPatient: false,
             text:
-                'Hello Amina. I can explain your diagnoses, prescriptions and lab results in plain language. I do not replace your clinician.',
-            sentAt: DateTime(2026, 8, 18, 8),
+                'Hello. I can explain your diagnoses, medication, labs and what to avoid in daily alimentation from your Samba Health profile. I do not replace your clinician.',
+            sentAt: DateTime.now(),
           ),
         ]);
+
+  final Ref _ref;
 
   void ask(String prompt, {List<HealthEvent> records = const []}) {
     final now = DateTime.now();
@@ -1003,14 +1007,39 @@ class CompanionNotifier extends StateNotifier<List<ChatMessage>> {
       sentAt: now,
     );
     state = [...state, user];
-    final context = records
-        .take(8)
-        .map((item) => '${item.kind.name}: ${item.title}. ${item.summary}')
-        .join(' | ');
-    SambaApi().askCompanion(prompt, context: context).then((reply) {
+    final wallet = _ref.read(walletProvider);
+    final patient = wallet.patient;
+    final contextParts = <String>[
+      if (patient != null) ...[
+        'name: ${patient.fullName}',
+        'birthDate: ${patient.birthDate.toIso8601String().split('T').first}',
+        if (patient.allergies.isNotEmpty)
+          'allergies: ${patient.allergies.join(', ')}',
+        if (patient.conditions.isNotEmpty)
+          'conditions: ${patient.conditions.join(', ')}',
+      ],
+      ...records.take(8).map(
+            (item) => '${item.kind.name}: ${item.title}. ${item.summary}',
+          ),
+    ];
+    final context = contextParts.join(' | ');
+    final api = _ref.read(walletProvider.notifier).apiForCompanion;
+    api.askCompanion(prompt, context: context).then((reply) {
       _appendReply(reply, now);
     }, onError: (_) {
-      _appendReply(DemoData.explain(prompt), now);
+      _appendReply(
+        DemoData.explain(
+          prompt,
+          allergies: patient?.allergies ?? const [],
+          conditions: patient?.conditions ?? const [],
+          birthDate: patient?.birthDate,
+          medications: records
+              .where((item) => item.kind == RecordKind.prescription)
+              .map((item) => item.title)
+              .toList(),
+        ),
+        now,
+      );
     });
   }
 
@@ -1029,5 +1058,5 @@ class CompanionNotifier extends StateNotifier<List<ChatMessage>> {
 
 final companionProvider =
     StateNotifierProvider<CompanionNotifier, List<ChatMessage>>((ref) {
-  return CompanionNotifier();
+  return CompanionNotifier(ref);
 });

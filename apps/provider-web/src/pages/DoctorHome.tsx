@@ -40,6 +40,14 @@ export function DoctorHome() {
   const { user, profile } = useAuth();
   const { t, i18n } = useTranslation();
   const [note, setNote] = useState("");
+  const [rxForm, setRxForm] = useState({
+    medication: "",
+    dose: "",
+    duration: "30 days",
+    instructions: "",
+  });
+  const [rxBusy, setRxBusy] = useState(false);
+  const [rxMessage, setRxMessage] = useState<string | null>(null);
   const [savedHash, setSavedHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [history, setHistory] = useState<RecordItem[]>([]);
@@ -278,6 +286,40 @@ export function DoctorHome() {
     }
   }
 
+  async function savePrescription() {
+    if (!selectedPhone) {
+      setError(t("doctor.selectPatientFirst"));
+      return;
+    }
+    if (!rxForm.medication.trim()) {
+      setError("Enter the medication name.");
+      return;
+    }
+    setRxBusy(true);
+    setRxMessage(null);
+    setError(null);
+    try {
+      const data = await api.addPrescription({
+        phone: selectedPhone,
+        medication: rxForm.medication.trim(),
+        dose: rxForm.dose.trim(),
+        duration: rxForm.duration.trim(),
+        instructions: rxForm.instructions.trim(),
+        facility: profile?.facility || user?.facility || "",
+        actor: profile?.fullName || user?.name || "Clinician",
+      });
+      const event = data.prescription || data;
+      setHistory((current) => [event, ...current]);
+      setSavedHash(event.hash || null);
+      setRxForm({ medication: "", dose: "", duration: "30 days", instructions: "" });
+      setRxMessage(`${event.title} added to the patient medication list.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setRxBusy(false);
+    }
+  }
+
   return (
     <div className="grid workspace">
       <section className="heroBanner">
@@ -507,6 +549,53 @@ export function DoctorHome() {
             {t("doctor.summarySaved", { hash: savedHash })}
           </p>
         ) : null}
+      </section>
+
+      <section className="card">
+        <h3>Write prescription</h3>
+        <p className="muted">
+          Prescriptions appear on the patient Medication list and can be refilled from the wallet.
+        </p>
+        <label className="fieldLabel">Medication</label>
+        <input
+          className="field"
+          value={rxForm.medication}
+          onChange={(e) => setRxForm((current) => ({ ...current, medication: e.target.value }))}
+          placeholder="Amlodipine 5 mg"
+        />
+        <label className="fieldLabel">Dose</label>
+        <input
+          className="field"
+          value={rxForm.dose}
+          onChange={(e) => setRxForm((current) => ({ ...current, dose: e.target.value }))}
+          placeholder="1 tablet in the morning"
+        />
+        <label className="fieldLabel">Duration</label>
+        <input
+          className="field"
+          value={rxForm.duration}
+          onChange={(e) => setRxForm((current) => ({ ...current, duration: e.target.value }))}
+          placeholder="30 days"
+        />
+        <label className="fieldLabel">Instructions</label>
+        <textarea
+          className="field"
+          rows={3}
+          value={rxForm.instructions}
+          onChange={(e) =>
+            setRxForm((current) => ({ ...current, instructions: e.target.value }))
+          }
+          placeholder="Take every morning with or without food."
+        />
+        <button
+          className="btn btnPrimary btnBlock"
+          type="button"
+          disabled={rxBusy}
+          onClick={savePrescription}
+        >
+          {rxBusy ? "Saving…" : "Save prescription to patient wallet"}
+        </button>
+        {rxMessage ? <p className="chip" style={{ marginTop: 12 }}>{rxMessage}</p> : null}
       </section>
     </div>
   );

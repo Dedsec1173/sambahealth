@@ -21,6 +21,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   static const _prompts = [
     (label: 'Explain my diagnosis', icon: Icons.psychology_rounded),
     (label: 'What is amlodipine for?', icon: Icons.medication_rounded),
+    (label: 'What foods should I avoid?', icon: Icons.restaurant_rounded),
     (label: 'What do my lab results say?', icon: Icons.biotech_rounded),
   ];
 

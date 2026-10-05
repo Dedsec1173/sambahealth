@@ -148,6 +148,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ summary, actor, facility, phone }),
     }),
+  addPrescription: (payload: {
+    phone: string;
+    medication: string;
+    dose?: string;
+    duration?: string;
+    instructions?: string;
+    facility?: string;
+    actor?: string;
+  }) =>
+    request("/v1/prescriptions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
   messageThreads: () => request("/v1/messages/threads"),
   messageThread: (threadId: string) =>
     request(`/v1/messages/threads/${encodeURIComponent(threadId)}`),

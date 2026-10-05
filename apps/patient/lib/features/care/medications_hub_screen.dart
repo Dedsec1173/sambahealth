@@ -23,6 +23,18 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
   String? _busyId;
   String? _message;
 
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(() async {
+      try {
+        await ref.read(walletProvider.notifier).refreshFromApi();
+      } catch (_) {
+        // Keep cached prescriptions if the network call fails.
+      }
+    });
+  }
+
   Future<void> _requestRefill(HealthEvent med) async {
     final l10n = context.l10n;
     setState(() {

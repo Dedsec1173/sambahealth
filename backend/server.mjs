@@ -145,6 +145,11 @@ const seedProviders = {
 
 const store = loadStore();
 ensureSeedClinicians();
+let healedRecords = false;
+for (const wallet of Object.values(store.wallets || {})) {
+  if (ensureWalletClinicalRecords(wallet)) healedRecords = true;
+}
+if (healedRecords) persist();
 
 function normalizePhone(value) {
   let digits = String(value || "").replace(/\D/g, "");
@@ -458,7 +463,7 @@ function loadStore() {
           bookedAt: "2026-08-20T10:00:00.000Z",
           decidedAt: "2026-08-20T11:00:00.000Z",
         },
-        records: [],
+        records: demoClinicalRecords(),
         consents: [],
         logs: [],
       };
@@ -1341,29 +1346,249 @@ function addLog(wallet, actor, action) {
   });
 }
 
+function demoClinicalRecords() {
+  return [
+    {
+      id: "v-1",
+      kind: "visit",
+      title: "Follow-up consultation",
+      subtitle: "Hypertension",
+      facility: "Deido Health Centre",
+      actor: "Dr. Samuel Nkomo",
+      date: "2026-08-12T10:15:00.000Z",
+      summary:
+        "Blood pressure 148/92. Continue amlodipine. Reduce salt and return in 14 days.",
+      hash: "0x8f3a…c21b",
+      details: {
+        Reason: "HTN follow-up",
+        "Blood pressure": "148/92 mmHg",
+        Weight: "71 kg",
+        Plan: "Continue amlodipine 5 mg",
+      },
+    },
+    {
+      id: "p-1",
+      kind: "prescription",
+      title: "Amlodipine 5 mg",
+      subtitle: "1 tablet in the morning, 30 days",
+      facility: "Deido Health Centre",
+      actor: "Dr. Samuel Nkomo",
+      date: "2026-08-12T10:40:00.000Z",
+      summary:
+        "Antihypertensive. Take every morning, with or without food. Do not stop without clinical advice.",
+      hash: "0x91c2…aa04",
+      details: {
+        Dose: "5 mg once daily",
+        Duration: "30 days",
+        Refill: "Once",
+        Status: "Active",
+      },
+    },
+    {
+      id: "l-1",
+      kind: "lab",
+      title: "Renal panel and electrolytes",
+      subtitle: "Creatinine within range",
+      facility: "Bonanjo Laboratory",
+      actor: "Bonanjo Lab",
+      date: "2026-08-13T08:20:00.000Z",
+      summary:
+        "Creatinine and potassium are within expected values. Current treatment can continue.",
+      hash: "0xb77e…19d0",
+      details: {
+        Creatinine: "78 umol/L (range 45-90)",
+        Potassium: "4.1 mmol/L",
+        Sodium: "139 mmol/L",
+      },
+    },
+    {
+      id: "rad-1",
+      kind: "radiology",
+      title: "Chest X-ray",
+      subtitle: "No acute cardiopulmonary process",
+      facility: "Deido Imaging Centre",
+      actor: "Dr. Paul Essomba",
+      date: "2026-08-14T11:10:00.000Z",
+      summary:
+        "PA chest radiograph shows clear lungs and a normal cardiac silhouette. No fracture or pleural effusion.",
+      hash: "0xc91a…44e2",
+      details: {
+        Modality: "XR",
+        Region: "Chest",
+        Impression: "Normal study",
+      },
+    },
+    {
+      id: "vx-1",
+      kind: "vaccine",
+      title: "Tetanus toxoid booster",
+      subtitle: "Booster dose",
+      facility: "Deido Health Centre",
+      actor: "Nurse Grace Ewane",
+      date: "2026-05-09T14:00:00.000Z",
+      summary: "Booster given with no incident. Next dose per national schedule.",
+      hash: "0x22d1…f80a",
+      details: {
+        Vaccine: "Tetanus toxoid",
+        Dose: "Booster",
+      },
+    },
+  ];
+}
+
+function ensureWalletClinicalRecords(wallet) {
+  if (!wallet?.patient) return false;
+  if (!Array.isArray(wallet.records)) wallet.records = [];
+  const phone = wallet.auth?.phone || normalizePhone(wallet.patient.phone);
+  const isDemo =
+    phone === "677124408" ||
+    String(wallet.patient.sambaId || "") === "SH-CM-2026-004821" ||
+    String(wallet.patient.username || "").toLowerCase() === "amina";
+  if (!isDemo) return false;
+  const hasRx = wallet.records.some((item) => item.kind === "prescription");
+  if (hasRx && wallet.records.length > 0) return false;
+  const seeded = demoClinicalRecords();
+  const existingIds = new Set(wallet.records.map((item) => item.id));
+  for (const item of seeded) {
+    if (!existingIds.has(item.id)) {
+      wallet.records.push(item);
+    }
+  }
+  wallet.records.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+  return true;
+}
+
+function patientAgeYears(patient) {
+  const raw = String(patient?.birthDate || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const birth = new Date(`${raw}T12:00:00`);
+  if (Number.isNaN(birth.getTime())) return null;
+  const now = new Date();
+  let age = now.getFullYear() - birth.getFullYear();
+  const month = now.getMonth() - birth.getMonth();
+  if (month < 0 || (month === 0 && now.getDate() < birth.getDate())) age -= 1;
+  return age >= 0 && age < 130 ? age : null;
+}
+
 function explain(wallet, prompt, contextText) {
   const q = String(prompt || "").toLowerCase();
   const extra = String(contextText || "").trim();
-  const records = wallet.records || [];
+  const patient = wallet.patient || {};
+  const records = Array.isArray(wallet.records) ? wallet.records : [];
   const latestLab = records.find((item) => item.kind === "lab");
   const latestVisit = records.find((item) => item.kind === "visit");
-  const latestRx = records.find((item) => item.kind === "prescription");
-  if (q.includes("amlodipine") || q.includes("prescription") || q.includes("medicine")) {
-    const rx = latestRx ? ` In your wallet now: ${latestRx.title}. ${latestRx.summary}` : "";
-    return `Amlodipine helps blood vessels relax, which lowers blood pressure.${rx} Possible effects include swollen ankles or headache. This is not a new prescription. If you feel unwell, talk to your doctor or pharmacist.`;
+  const prescriptions = records.filter((item) => item.kind === "prescription");
+  const latestRx = prescriptions[0];
+  const age = patientAgeYears(patient);
+  const allergies = Array.isArray(patient.allergies)
+    ? patient.allergies.map((item) => String(item)).filter(Boolean)
+    : [];
+  const conditions = Array.isArray(patient.conditions)
+    ? patient.conditions.map((item) => String(item)).filter(Boolean)
+    : [];
+  const conditionText = conditions.join(", ").toLowerCase();
+  const allergyText = allergies.join(", ").toLowerCase();
+  const hasHtn =
+    conditionText.includes("hypertension") ||
+    conditionText.includes("htn") ||
+    conditionText.includes("blood pressure") ||
+    /hypertension|tension|pression/.test(q);
+  const wantsDiet =
+    /aliment|diet|food|eat|manger|repas|salt|sel|alcool|alcohol|sugar|sucre|cafe|coffee|fast.?food|boisson|drink|nutrition/.test(
+      q,
+    );
+  const wantsPrevent =
+    /avoid|évite|evite|prevent|ne dois pas|should not|interdit|danger|warning|attention|safe|sûr|sur/.test(
+      q,
+    ) || wantsDiet;
+
+  const profileBits = [];
+  if (patient.fullName) profileBits.push(patient.fullName.split(" ")[0]);
+  if (age != null) profileBits.push(`${age} years old`);
+  if (conditions.length) profileBits.push(`conditions: ${conditions.join(", ")}`);
+  if (allergies.length) profileBits.push(`allergies: ${allergies.join(", ")}`);
+  const profileLine = profileBits.length
+    ? `Based on your Samba Health profile (${profileBits.join(" · ")}): `
+    : "Based on your Samba Health record: ";
+
+  const guardrails = [];
+  if (allergies.length) {
+    guardrails.push(
+      `Do not take medicines or foods linked to your allergies (${allergies.join(", ")}). Tell every clinician and pharmacist before treatment.`,
+    );
   }
-  if (q.includes("pressure") || q.includes("hypertension") || q.includes("diagnos") || q.includes("visit")) {
+  if (hasHtn || latestRx?.title?.toLowerCase().includes("amlodipine")) {
+    guardrails.push(
+      "For blood pressure care, limit salty foods, pinches of bouillon, processed snacks and excess alcohol. Prefer water, vegetables, fruit and regular walking.",
+    );
+    if (age != null && age >= 50) {
+      guardrails.push(
+        "At your age, stand up slowly when you feel dizzy, and keep evening meals lighter if ankles swell.",
+      );
+    }
+  }
+  if (age != null && age < 18) {
+    guardrails.push(
+      "You are under 18. Do not start adult painkillers, diet products or alcohol. Ask a parent or guardian and a paediatric clinician first.",
+    );
+  }
+  if (age != null && age >= 65) {
+    guardrails.push(
+      "Extra caution with sedating medicines, dehydration and skipped meals. Keep a simple daily food and tablet routine.",
+    );
+  }
+  if (latestRx) {
+    guardrails.push(
+      `Keep taking ${latestRx.title} as prescribed (${latestRx.subtitle || "see dose on your medication list"}). Do not stop on your own.`,
+    );
+  }
+
+  if (wantsDiet || wantsPrevent) {
+    const advice = [
+      profileLine + "here is what to avoid or watch in daily alimentation.",
+      ...guardrails,
+      "This companion gives prevention tips from your record. It does not diagnose and it does not replace your doctor or pharmacist.",
+    ];
+    return advice.filter(Boolean).join(" ");
+  }
+
+  if (
+    q.includes("amlodipine") ||
+    q.includes("prescription") ||
+    q.includes("medicine") ||
+    q.includes("medication") ||
+    q.includes("médicament") ||
+    q.includes("medicament")
+  ) {
+    const rxList = prescriptions.length
+      ? ` Your medication list: ${prescriptions.map((item) => item.title).join(", ")}.`
+      : " No active prescription is on your medication list yet.";
+    const rx = latestRx ? ` Latest: ${latestRx.title}. ${latestRx.summary}` : "";
+    return `${profileLine}Amlodipine helps blood vessels relax, which lowers blood pressure.${rx}${rxList} Possible effects include swollen ankles or headache. ${
+      allergies.length ? `Because of allergies (${allergies.join(", ")}), confirm any new drug with your pharmacist. ` : ""
+    }This is not a new prescription. If you feel unwell, talk to your doctor or pharmacist.`;
+  }
+
+  if (q.includes("pressure") || q.includes("hypertension") || q.includes("diagnos") || q.includes("visit") || q.includes("tension")) {
     const visit = latestVisit ? ` Latest visit: ${latestVisit.summary}` : "";
-    return `Hypertension means the pressure of blood in your arteries is too high too often.${visit} That is not an emergency on its own, but it needs follow-up. Less salt, walking, and the morning tablet help. The companion explains. It does not replace Dr. Nkomo.`;
+    return `${profileLine}Hypertension means the pressure of blood in your arteries is too high too often.${visit} That is not an emergency on its own, but it needs follow-up. Less salt, walking, and your morning tablet help. ${guardrails.slice(0, 2).join(" ")} The companion explains. It does not replace your clinician.`;
   }
-  if (q.includes("lab") || q.includes("creatinine") || q.includes("result")) {
+
+  if (q.includes("lab") || q.includes("creatinine") || q.includes("result") || q.includes("analys")) {
     const lab = latestLab ? ` Latest lab: ${latestLab.title}. ${latestLab.summary}` : "";
-    return `Lab results describe how organs are working, they are not a diagnosis.${lab} Discuss any change with your clinician.`;
+    return `${profileLine}Lab results describe how organs are working, they are not a diagnosis.${lab} Discuss any change with your clinician.`;
   }
+
   if (extra) {
-    return `I looked at your Samba Health record. ${extra.split(" | ")[0]} I can explain a diagnosis, a prescription or a lab result in plain language. I do not diagnose and I do not replace a health professional.`;
+    return `${profileLine}${extra.split(" | ")[0]} ${
+      guardrails[0] || ""
+    } I can explain a diagnosis, a prescription, diet limits or a lab result in plain language. I do not diagnose and I do not replace a health professional.`;
   }
-  return "I can explain a diagnosis, a prescription or a lab result in plain language. I use your Samba Health record. I do not diagnose and I do not replace a health professional.";
+
+  const opener = profileBits.length
+    ? `${profileLine}ask me about your medication, blood pressure, labs or what foods to avoid.`
+    : "I can explain a diagnosis, a prescription or a lab result in plain language.";
+  return `${opener} I use your Samba Health record. I do not diagnose and I do not replace a health professional.`;
 }
 
 
@@ -1513,6 +1738,9 @@ function billingSummaryFor(phone) {
 }
 
 function walletPayload(wallet) {
+  if (ensureWalletClinicalRecords(wallet)) {
+    persist();
+  }
   const appointment = wallet.appointment || emptyAppointment();
   const status = String(appointment.status || "").toLowerCase();
   const unscheduled =
@@ -3525,6 +3753,68 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       addLog(wallet, event.actor, "Uploaded visit summary");
       persist();
       send(res, 201, event);
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/prescriptions") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can write prescriptions." });
+        return;
+      }
+      const body = await readBody(req);
+      const phone = normalizePhone(body.phone || body.patientPhone);
+      const medication = String(body.medication || body.title || "").trim();
+      const dose = String(body.dose || body.subtitle || "").trim();
+      const duration = String(body.duration || "").trim();
+      const instructions = String(body.instructions || body.summary || "").trim();
+      if (!phone) {
+        send(res, 400, { error: "Patient phone is required." });
+        return;
+      }
+      if (medication.length < 2) {
+        send(res, 400, { error: "Enter the medication name." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, { error: "Open a care relationship before writing a prescription." });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      const subtitle = [dose, duration].filter(Boolean).join(", ") || "As directed";
+      const summary =
+        instructions ||
+        `${medication}. Take as directed by ${clinician.fullName}. Do not stop without clinical advice.`;
+      const event = {
+        id: randomUUID(),
+        kind: "prescription",
+        title: medication,
+        subtitle,
+        facility: body.facility || clinician.facility || "Clinic",
+        actor: body.actor || clinician.fullName,
+        date: new Date().toISOString(),
+        summary,
+        hash: integrityHash({ medication, dose, duration, summary, actor: clinician.fullName }),
+        details: {
+          Dose: dose || "As directed",
+          Duration: duration || "As directed",
+          Refill: String(body.refill || "Ask clinician"),
+          Status: "Active",
+          Source: "Provider portal",
+          Clinician: clinician.fullName,
+        },
+      };
+      if (!Array.isArray(wallet.records)) wallet.records = [];
+      wallet.records.unshift(event);
+      addLog(wallet, event.actor, `Prescribed ${event.title}`);
+      persist();
+      send(res, 201, { prescription: event, wallet: walletPayload(wallet) });
       return;
     }
 
