@@ -41,6 +41,7 @@ class PatientProfile {
     this.sex = 'unspecified',
     this.emergencyContactName = '',
     this.emergencyContactPhone = '',
+    this.photoUrl = '',
     this.certifications = const {},
   });
 
@@ -57,6 +58,7 @@ class PatientProfile {
   final String sex;
   final String emergencyContactName;
   final String emergencyContactPhone;
+  final String photoUrl;
   final Map<String, FieldCertification> certifications;
 
   FieldCertification? certificationFor(String field) => certifications[field];
@@ -92,6 +94,7 @@ class PatientProfile {
         'sex': sex,
         'emergencyContactName': emergencyContactName,
         'emergencyContactPhone': emergencyContactPhone,
+        'photoUrl': photoUrl,
         'certifications': {
           for (final entry in certifications.entries) entry.key: entry.value.toJson(),
         },

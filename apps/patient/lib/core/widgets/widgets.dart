@@ -486,13 +486,33 @@ class IntegrityChip extends StatelessWidget {
 }
 
 class PatientAvatar extends StatelessWidget {
-  const PatientAvatar({super.key, this.size = 52, this.ring = true});
+  const PatientAvatar({
+    super.key,
+    this.size = 52,
+    this.ring = true,
+    this.photoUrl,
+    this.apiBaseUrl,
+  });
 
   final double size;
   final bool ring;
+  final String? photoUrl;
+  final String? apiBaseUrl;
+
+  String? get _resolvedUrl {
+    final raw = (photoUrl ?? '').trim();
+    if (raw.isEmpty) return null;
+    if (raw.startsWith('http://') || raw.startsWith('https://') || raw.startsWith('data:')) {
+      return raw;
+    }
+    final base = (apiBaseUrl ?? '').replaceAll(RegExp(r'/$'), '');
+    if (base.isEmpty) return raw;
+    return '$base$raw';
+  }
 
   @override
   Widget build(BuildContext context) {
+    final url = _resolvedUrl;
     return Container(
       width: size,
       height: size,
@@ -505,11 +525,21 @@ class PatientAvatar extends StatelessWidget {
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(size * 0.32),
-        child: Image.asset(
-          AppImages.avatar,
-          fit: BoxFit.cover,
-          filterQuality: FilterQuality.medium,
-        ),
+        child: url == null
+            ? Image.asset(
+                AppImages.avatar,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+              )
+            : Image.network(
+                url,
+                fit: BoxFit.cover,
+                filterQuality: FilterQuality.medium,
+                errorBuilder: (context, error, stackTrace) => Image.asset(
+                  AppImages.avatar,
+                  fit: BoxFit.cover,
+                ),
+              ),
       ),
     );
   }

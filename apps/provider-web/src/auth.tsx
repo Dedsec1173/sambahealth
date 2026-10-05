@@ -8,6 +8,7 @@ interface AuthContextValue {
   token: string;
   login: (identifier: string, pin: string) => Promise<string | null>;
   register: (payload: Record<string, unknown>) => Promise<string | null>;
+  updateProfile: (payload: Record<string, unknown>) => Promise<string | null>;
   logout: () => void;
 }
 
@@ -112,6 +113,27 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return null;
         } catch (err) {
           return err instanceof Error ? err.message : "Could not create clinician profile.";
+        }
+      },
+      updateProfile: async (payload) => {
+        try {
+          const data = await api.updateProfile(payload);
+          const nextProfile = (data.profile || null) as ClinicianProfile | null;
+          const nextUser: SessionUser | null = user
+            ? {
+                ...user,
+                name: String(data.name || nextProfile?.fullName || user.name),
+                facility: String(data.facility || nextProfile?.facility || user.facility),
+              }
+            : null;
+          if (nextUser) {
+            setUser(nextUser);
+            setProfile(nextProfile);
+            persist(nextUser, nextProfile, token);
+          }
+          return null;
+        } catch (err) {
+          return err instanceof Error ? err.message : "Could not update profile.";
         }
       },
       logout: () => {

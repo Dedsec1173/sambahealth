@@ -547,6 +547,12 @@ label {
   box-shadow: 0 12px 24px rgba(5, 40, 32, 0.28);
 }
 
+.avatarPhoto {
+  object-fit: cover;
+  padding: 0;
+  display: block;
+}
+
 .avatarGold {
   background: linear-gradient(160deg, #e0a24a, #a96a1f);
 }

@@ -115,6 +115,20 @@ class SambaApi {
     return _decode(response);
   }
 
+  Future<Map<String, dynamic>> _put(
+    String path,
+    Map<String, dynamic> body,
+  ) async {
+    final response = await http
+        .put(
+          Uri.parse('$baseUrl$path'),
+          headers: _headers,
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 45));
+    return _decode(response);
+  }
+
   Future<bool> ping() async {
     try {
       final response = await http
@@ -175,6 +189,35 @@ class SambaApi {
       'pin': pin,
     });
     return _authResult(json);
+  }
+
+  Future<WalletPayload> updateProfile({
+    required String fullName,
+    required DateTime birthDate,
+    required String city,
+    required String bloodType,
+    required String sex,
+    required List<String> allergies,
+    required List<String> conditions,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    String? photoBase64,
+    bool clearPhoto = false,
+  }) async {
+    final json = await _put('/v1/patient/profile', {
+      'fullName': fullName,
+      'birthDate': _ymd(birthDate),
+      'city': city,
+      'bloodType': bloodType,
+      'sex': sex,
+      'allergies': allergies,
+      'conditions': conditions,
+      'emergencyContactName': emergencyContactName,
+      'emergencyContactPhone': emergencyContactPhone,
+      if (photoBase64 != null) 'photoBase64': photoBase64,
+      if (clearPhoto) 'clearPhoto': true,
+    });
+    return WalletPayload.fromJson(json);
   }
 
   AuthResult _authResult(Map<String, dynamic> json) {
@@ -388,6 +431,7 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
     sex: json['sex'] as String? ?? 'unspecified',
     emergencyContactName: json['emergencyContactName'] as String? ?? '',
     emergencyContactPhone: json['emergencyContactPhone'] as String? ?? '',
+    photoUrl: json['photoUrl'] as String? ?? '',
     certifications: certifications,
   );
 }
