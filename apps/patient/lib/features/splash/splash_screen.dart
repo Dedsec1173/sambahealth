@@ -1,41 +1,59 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 
-class SplashScreen extends StatefulWidget {
+class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
   @override
-  State<SplashScreen> createState() => _SplashScreenState();
+  ConsumerState<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
+class _SplashScreenState extends ConsumerState<SplashScreen>
     with TickerProviderStateMixin {
   late final AnimationController _intro = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1400),
+    duration: const Duration(milliseconds: 1200),
   );
   late final AnimationController _beat = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1180),
+    duration: const Duration(milliseconds: 1280),
   )..repeat();
   late final AnimationController _ecg = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 2360),
+    duration: const Duration(milliseconds: 2560),
   )..repeat();
 
   @override
   void initState() {
     super.initState();
     _intro.forward();
-    Future<void>.delayed(const Duration(milliseconds: 2800), () {
-      if (mounted) context.go('/wallet');
-    });
+    Future<void>.delayed(const Duration(milliseconds: 3600), _leave);
+  }
+
+  void _leave() {
+    if (!mounted) return;
+    final session = ref.read(sessionProvider);
+    if (session.signedIn) {
+      context.go('/wallet');
+      return;
+    }
+    if (!session.onboarded) {
+      context.go('/onboarding');
+      return;
+    }
+    if (!session.registered) {
+      context.go('/register');
+      return;
+    }
+    context.go('/login');
   }
 
   @override
@@ -47,18 +65,18 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   double _lubDub(double t) {
-    // Aesthetic clinical lub-dub: sharp first beat, softer second, long rest.
-    if (t < 0.12) {
-      return Curves.easeOut.transform(t / 0.12);
+    // Clinical lub-dub: strong first beat, softer echo, long rest.
+    if (t < 0.11) {
+      return Curves.easeOut.transform(t / 0.11);
     }
-    if (t < 0.24) {
-      return 1 - Curves.easeIn.transform((t - 0.12) / 0.12);
+    if (t < 0.22) {
+      return 1 - Curves.easeIn.transform((t - 0.11) / 0.11);
     }
-    if (t < 0.34) {
-      return 0.55 * Curves.easeOut.transform((t - 0.24) / 0.10);
+    if (t < 0.32) {
+      return 0.62 * Curves.easeOut.transform((t - 0.22) / 0.10);
     }
-    if (t < 0.46) {
-      return 0.55 * (1 - Curves.easeIn.transform((t - 0.34) / 0.12));
+    if (t < 0.44) {
+      return 0.62 * (1 - Curves.easeIn.transform((t - 0.32) / 0.12));
     }
     return 0;
   }
@@ -71,7 +89,7 @@ class _SplashScreenState extends State<SplashScreen>
     );
     final copy = CurvedAnimation(
       parent: _intro,
-      curve: const Interval(0.32, 1, curve: Curves.easeOutCubic),
+      curve: const Interval(0.28, 1, curve: Curves.easeOutCubic),
     );
 
     return Scaffold(
@@ -88,10 +106,10 @@ class _SplashScreenState extends State<SplashScreen>
               return DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: RadialGradient(
-                    center: const Alignment(0, -0.12),
-                    radius: 0.85 + pulse * 0.12,
+                    center: const Alignment(0, -0.08),
+                    radius: 0.78 + pulse * 0.18,
                     colors: [
-                      Colors.white.withValues(alpha: 0.16 + pulse * 0.12),
+                      Colors.white.withValues(alpha: 0.22 + pulse * 0.18),
                       Colors.transparent,
                     ],
                   ),
@@ -110,35 +128,35 @@ class _SplashScreenState extends State<SplashScreen>
                       animation: Listenable.merge([_beat, _intro]),
                       builder: (context, child) {
                         final pulse = _lubDub(_beat.value);
-                        final scale = (0.92 + reveal.value * 0.08) *
-                            (1 + pulse * 0.18);
+                        final scale = (0.9 + reveal.value * 0.1) *
+                            (1 + pulse * 0.26);
                         return Transform.scale(
                           scale: scale,
                           child: SizedBox(
-                            width: 168,
-                            height: 168,
+                            width: 210,
+                            height: 210,
                             child: Stack(
                               alignment: Alignment.center,
                               children: [
-                                _HeartbeatHalo(intensity: pulse),
+                                _HeartbeatHalo(intensity: pulse, size: 210),
                                 _HeartbeatHalo(
                                   intensity: pulse,
-                                  size: 132,
+                                  size: 158,
                                   delaySoft: true,
                                 ),
-                                const _HeartbeatHeart(size: 86),
+                                const _HeartbeatHeart(size: 108),
                               ],
                             ),
                           ),
                         );
                       },
                     ),
-                    const SizedBox(height: 28),
+                    const SizedBox(height: 34),
                     FadeTransition(
                       opacity: copy,
                       child: SlideTransition(
                         position: Tween<Offset>(
-                          begin: const Offset(0, 0.16),
+                          begin: const Offset(0, 0.14),
                           end: Offset.zero,
                         ).animate(copy),
                         child: Column(
@@ -147,39 +165,39 @@ class _SplashScreenState extends State<SplashScreen>
                               context.l10n.appTitle,
                               style: GoogleFonts.fraunces(
                                 color: Colors.white,
-                                fontSize: 34,
+                                fontSize: 38,
                                 fontWeight: FontWeight.w600,
-                                letterSpacing: -0.7,
+                                letterSpacing: -0.8,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 12),
                             Text(
                               context.l10n.splashLoading,
                               textAlign: TextAlign.center,
                               style: GoogleFonts.manrope(
-                                color: Colors.white.withValues(alpha: 0.82),
+                                color: Colors.white.withValues(alpha: 0.84),
                                 fontWeight: FontWeight.w600,
-                                fontSize: 14.5,
-                                letterSpacing: 0.2,
+                                fontSize: 15,
+                                letterSpacing: 0.15,
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 42),
                     FadeTransition(
                       opacity: copy,
                       child: SizedBox(
-                        width: 220,
-                        height: 44,
+                        width: 260,
+                        height: 52,
                         child: AnimatedBuilder(
                           animation: _ecg,
                           builder: (context, child) {
                             return CustomPaint(
                               painter: _EcgPainter(
                                 progress: _ecg.value,
-                                color: Colors.white.withValues(alpha: 0.92),
+                                color: Colors.white.withValues(alpha: 0.95),
                                 glow: AppColors.gold,
                               ),
                             );
@@ -211,22 +229,22 @@ class _HeartbeatHalo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final soft = delaySoft ? intensity * 0.65 : intensity;
+    final soft = delaySoft ? intensity * 0.7 : intensity;
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Colors.white.withValues(alpha: 0.05 + soft * 0.08),
+        color: Colors.white.withValues(alpha: 0.06 + soft * 0.1),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.12 + soft * 0.22),
-          width: 1.2,
+          color: Colors.white.withValues(alpha: 0.14 + soft * 0.28),
+          width: 1.4,
         ),
         boxShadow: [
           BoxShadow(
-            color: AppColors.gold.withValues(alpha: 0.18 + soft * 0.28),
-            blurRadius: 34 + soft * 24,
-            spreadRadius: soft * 4,
+            color: AppColors.gold.withValues(alpha: 0.22 + soft * 0.34),
+            blurRadius: 40 + soft * 30,
+            spreadRadius: soft * 6,
           ),
         ],
       ),
@@ -250,11 +268,11 @@ class _HeartbeatHeart extends StatelessWidget {
           Icon(
             Icons.favorite_rounded,
             size: size,
-            color: Colors.white.withValues(alpha: 0.18),
+            color: Colors.white.withValues(alpha: 0.2),
           ),
           ClipRect(
             child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 0.4, sigmaY: 0.4),
+              filter: ImageFilter.blur(sigmaX: 0.5, sigmaY: 0.5),
               child: ShaderMask(
                 blendMode: BlendMode.srcATop,
                 shaderCallback: (bounds) {
@@ -300,17 +318,17 @@ class _EcgPainter extends CustomPainter {
     final w = size.width;
 
     path.moveTo(0, midY);
-    path.lineTo(w * 0.18, midY);
-    path.lineTo(w * 0.24, midY - size.height * 0.08);
-    path.lineTo(w * 0.30, midY);
-    path.lineTo(w * 0.38, midY);
-    path.lineTo(w * 0.44, midY + size.height * 0.12);
-    path.lineTo(w * 0.50, midY - size.height * 0.46);
-    path.lineTo(w * 0.56, midY + size.height * 0.28);
-    path.lineTo(w * 0.62, midY);
-    path.lineTo(w * 0.72, midY);
-    path.lineTo(w * 0.78, midY - size.height * 0.1);
-    path.lineTo(w * 0.84, midY);
+    path.lineTo(w * 0.16, midY);
+    path.lineTo(w * 0.22, midY - size.height * 0.1);
+    path.lineTo(w * 0.28, midY);
+    path.lineTo(w * 0.36, midY);
+    path.lineTo(w * 0.42, midY + size.height * 0.14);
+    path.lineTo(w * 0.50, midY - size.height * 0.5);
+    path.lineTo(w * 0.58, midY + size.height * 0.32);
+    path.lineTo(w * 0.64, midY);
+    path.lineTo(w * 0.74, midY);
+    path.lineTo(w * 0.80, midY - size.height * 0.12);
+    path.lineTo(w * 0.86, midY);
     path.lineTo(w, midY);
 
     final metrics = path.computeMetrics().toList();
@@ -319,17 +337,17 @@ class _EcgPainter extends CustomPainter {
     final visible = metric.extractPath(0, metric.length * progress);
 
     final glowPaint = Paint()
-      ..color = glow.withValues(alpha: 0.35)
+      ..color = glow.withValues(alpha: 0.4)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 6
+      ..strokeWidth = 7
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round
-      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
 
     final linePaint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.2
+      ..strokeWidth = 2.6
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
@@ -341,7 +359,7 @@ class _EcgPainter extends CustomPainter {
       if (tangent != null) {
         canvas.drawCircle(
           tangent.position,
-          3.4,
+          4,
           Paint()..color = Colors.white,
         );
       }

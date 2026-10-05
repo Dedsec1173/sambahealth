@@ -1382,7 +1382,7 @@ function walletPayload(wallet) {
         })()
       : null,
     ecosystem: {
-      style: "myWellSpan-inspired",
+      style: "samba-care-hubs",
       modules: [
         "home",
         "visits",

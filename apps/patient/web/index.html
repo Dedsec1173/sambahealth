@@ -43,9 +43,9 @@
     }
     .pulseStage {
       position: relative;
-      width: 168px;
-      height: 168px;
-      margin: 0 auto 28px;
+      width: 210px;
+      height: 210px;
+      margin: 0 auto 34px;
       display: grid;
       place-items: center;
     }
@@ -53,20 +53,20 @@
       position: absolute;
       inset: 0;
       border-radius: 50%;
-      border: 1px solid rgba(255, 255, 255, 0.18);
-      background: rgba(255, 255, 255, 0.06);
-      animation: haloBeat 1.18s ease-in-out infinite;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      background: rgba(255, 255, 255, 0.07);
+      animation: haloBeat 1.28s ease-in-out infinite;
     }
     .halo.soft {
-      inset: 18px;
-      animation-delay: 0.04s;
+      inset: 26px;
+      animation-delay: 0.05s;
     }
     .heart {
       position: relative;
-      width: 84px;
-      height: 84px;
-      animation: heartBeat 1.18s ease-in-out infinite;
-      filter: drop-shadow(0 12px 28px rgba(13, 71, 161, 0.35));
+      width: 108px;
+      height: 108px;
+      animation: heartBeat 1.28s ease-in-out infinite;
+      filter: drop-shadow(0 16px 34px rgba(13, 71, 161, 0.4));
     }
     .heart svg {
       width: 100%;
@@ -87,58 +87,58 @@
       font-weight: 600;
     }
     .ecg {
-      width: 220px;
-      height: 44px;
-      margin: 36px auto 0;
+      width: 260px;
+      height: 52px;
+      margin: 42px auto 0;
       overflow: visible;
     }
     .ecg path {
       fill: none;
-      stroke: rgba(255, 255, 255, 0.92);
-      stroke-width: 2.2;
+      stroke: rgba(255, 255, 255, 0.95);
+      stroke-width: 2.6;
       stroke-linecap: round;
       stroke-linejoin: round;
-      stroke-dasharray: 420;
-      stroke-dashoffset: 420;
-      animation: ecgDraw 2.36s linear infinite;
-      filter: drop-shadow(0 0 8px rgba(129, 212, 250, 0.55));
+      stroke-dasharray: 480;
+      stroke-dashoffset: 480;
+      animation: ecgDraw 2.56s linear infinite;
+      filter: drop-shadow(0 0 10px rgba(129, 212, 250, 0.6));
     }
     @keyframes heartBeat {
       0%, 100% { transform: scale(1); }
-      12% { transform: scale(1.18); }
-      24% { transform: scale(1); }
-      36% { transform: scale(1.1); }
-      46%, 100% { transform: scale(1); }
+      11% { transform: scale(1.26); }
+      22% { transform: scale(1); }
+      32% { transform: scale(1.14); }
+      44%, 100% { transform: scale(1); }
     }
     @keyframes haloBeat {
       0%, 100% {
-        transform: scale(0.96);
-        opacity: 0.55;
-        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.18);
+        transform: scale(0.94);
+        opacity: 0.5;
+        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.16);
       }
-      12% {
-        transform: scale(1.06);
+      11% {
+        transform: scale(1.1);
         opacity: 1;
-        box-shadow: 0 0 34px 8px rgba(129, 212, 250, 0.28);
+        box-shadow: 0 0 42px 12px rgba(129, 212, 250, 0.34);
       }
-      24% {
-        transform: scale(0.98);
-        opacity: 0.7;
+      22% {
+        transform: scale(0.97);
+        opacity: 0.68;
       }
-      36% {
-        transform: scale(1.03);
-        opacity: 0.9;
+      32% {
+        transform: scale(1.05);
+        opacity: 0.92;
       }
-      46%, 100% {
-        transform: scale(0.96);
-        opacity: 0.55;
-        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.12);
+      44%, 100% {
+        transform: scale(0.94);
+        opacity: 0.5;
+        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.1);
       }
     }
     @keyframes ecgDraw {
-      0% { stroke-dashoffset: 420; }
+      0% { stroke-dashoffset: 480; }
       70% { stroke-dashoffset: 0; }
-      100% { stroke-dashoffset: -420; }
+      100% { stroke-dashoffset: -480; }
     }
   </style>
 </head>

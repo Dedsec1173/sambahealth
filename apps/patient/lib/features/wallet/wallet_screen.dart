@@ -293,7 +293,7 @@ class _CareEcosystemGrid extends StatelessWidget {
           Text(
             reminders > 0
                 ? 'Care hubs · $reminders reminder${reminders == 1 ? '' : 's'}'
-                : 'Care hubs inspired by myWellSpan',
+                : 'Your care hubs',
             style: GoogleFonts.manrope(
               fontWeight: FontWeight.w800,
               color: AppColors.ink,

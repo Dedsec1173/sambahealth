@@ -107,7 +107,7 @@ class CareMenuScreen extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'A myWellSpan-style menu for Samba Health: visits, medicines, results, care team and find care.',
+                      'Visits, medicines, results, care team and find care in one place.',
                       style: GoogleFonts.manrope(
                         color: AppColors.muted,
                         height: 1.45,
