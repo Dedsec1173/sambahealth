@@ -1,0 +1,103 @@
+{
+  "app": {
+    "title": "Samba Health",
+    "providers": "Providers",
+    "quote": "I am because we are."
+  },
+  "nav": {
+    "carePanel": "Care panel",
+    "inbox": "Inbox",
+    "home": "Home",
+    "signOut": "Sign out"
+  },
+  "roles": {
+    "doctor": "Doctor",
+    "pharmacist": "Pharmacist",
+    "lab": "Laboratory",
+    "admin": "Administration"
+  },
+  "language": {
+    "label": "Language",
+    "en": "English",
+    "fr": "Français"
+  },
+  "login": {
+    "asideLabel": "Provider portal",
+    "asideTitle": "Care starts with a named clinician.",
+    "asideBody": "Sign in to your registered profile, then open only the patient wallets linked to your care relationships.",
+    "kicker": "Clinician access",
+    "title": "Sign in",
+    "hint": "Use the username from your clinician profile. Seed clinic account: nkomo / PIN 123456.",
+    "username": "Username",
+    "pin": "PIN",
+    "submit": "Enter clinic workspace",
+    "submitting": "Signing in…",
+    "newDoctor": "New doctor?",
+    "createProfile": "Create a deep clinician profile"
+  },
+  "register": {
+    "title": "Create clinician profile",
+    "subtitle": "Build a public doctor profile patients can find and book.",
+    "submit": "Register",
+    "submitting": "Creating…",
+    "haveAccount": "Already registered?",
+    "signIn": "Sign in"
+  },
+  "doctor": {
+    "workspaceKicker": "Clinic workspace",
+    "workspaceTitle": "Your care panel",
+    "workspaceIntro": "Patients appear only after a consent-backed care relationship. No open directory of wallets.",
+    "linkedPatients": "Linked patients",
+    "activeChart": "Active chart",
+    "experience": "Experience",
+    "years": "{{count}} yrs",
+    "careKicker": "Care relationship",
+    "careTitle": "Link a patient with consent",
+    "careHint": "Ask the patient to open Access and tap Share with doctor. Paste their share code here. Phone is optional when the code is unique.",
+    "shareCode": "Patient share code",
+    "patientPhone": "Patient phone (optional)",
+    "relationship": "Relationship",
+    "clinicalNote": "Clinical note on the link",
+    "openRelationship": "Open care relationship",
+    "linking": "Linking…",
+    "roster": "My care roster",
+    "noLinked": "No linked patients yet",
+    "endRelationship": "End care relationship",
+    "nextAppointment": "Next appointment",
+    "notScheduled": "Not scheduled",
+    "noAppointment": "No appointment",
+    "history": "History",
+    "date": "Date",
+    "event": "Event",
+    "integrity": "Integrity",
+    "noEvents": "No clinical events yet for this linked wallet.",
+    "addVisit": "Add a visit note",
+    "visitPlaceholder": "Visit summary, hashed on the API",
+    "saveSummary": "Save summary",
+    "summarySaved": "Summary saved. Integrity {{hash}}",
+    "relationshipOpened": "Care relationship opened. Patient is on your roster.",
+    "relationshipEnded": "Care relationship ended.",
+    "selectPatientFirst": "Select a linked patient first.",
+    "loadRosterError": "Could not load care roster.",
+    "linkError": "Could not link patient.",
+    "endError": "Could not end relationship.",
+    "apiError": "Could not reach the API.",
+    "loadPatientError": "Could not load patient.",
+    "attending": "Attending",
+    "consultant": "Consultant",
+    "followup": "Follow-up",
+    "referring": "Referring",
+    "allergy": "Allergy: {{item}}",
+    "bloodGroup": "Blood group {{type}}",
+    "born": "Born {{date}}",
+    "relationshipChip": "Relationship: {{value}}"
+  },
+  "messages": {
+    "title": "Inbox",
+    "subtitle": "Secure threads with linked patients",
+    "empty": "No conversations yet.",
+    "placeholder": "Write a message",
+    "send": "Send",
+    "sending": "Sending…"
+  }
+}

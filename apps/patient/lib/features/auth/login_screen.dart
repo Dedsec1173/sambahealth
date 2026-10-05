@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/l10n/l10n_ext.dart';
+import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -30,14 +32,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _enter() async {
+    final l10n = context.l10n;
     final phone = _phone.text.trim();
     final pin = _pin.text.trim();
     if (phone.length < 8) {
-      setState(() => _error = 'Enter your phone number.');
+      setState(() => _error = l10n.errorEnterPhone);
       return;
     }
     if (pin.length != 6) {
-      setState(() => _error = 'Enter your 6-digit PIN.');
+      setState(() => _error = l10n.errorEnterPin);
       return;
     }
     setState(() {
@@ -59,14 +62,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final session = ref.watch(sessionProvider);
+    final locale = ref.watch(localeControllerProvider);
     if (!_seededPhone && session.phone.isNotEmpty) {
       _phone.text = session.phone;
       _seededPhone = true;
     }
     final greeting = session.fullName.isNotEmpty
-        ? 'Welcome back, ${session.fullName.split(' ').first}'
-        : 'Welcome back';
+        ? l10n.welcomeBackNamed(session.fullName.split(' ').first)
+        : l10n.welcomeBack;
 
     return Scaffold(
       body: SambaBackground(
@@ -122,7 +127,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    'Samba Health',
+                                    l10n.appTitle,
                                     style: GoogleFonts.fraunces(
                                       color: Colors.white,
                                       fontSize: 22,
@@ -130,7 +135,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                   ),
                                   Text(
-                                    'Hospital digital wallet',
+                                    l10n.hospitalDigitalWallet,
                                     style: GoogleFonts.manrope(
                                       color: AppColors.mint,
                                       fontSize: 12,
@@ -139,6 +144,24 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     ),
                                   ),
                                 ],
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  ref.read(localeControllerProvider.notifier).toggle(),
+                              style: TextButton.styleFrom(
+                                foregroundColor: Colors.white,
+                                backgroundColor:
+                                    Colors.white.withValues(alpha: 0.14),
+                              ),
+                              child: Text(
+                                locale.languageCode == 'fr'
+                                    ? l10n.switchToEnglish
+                                    : l10n.switchToFrench,
+                                style: GoogleFonts.manrope(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12,
+                                ),
                               ),
                             ),
                           ],
@@ -171,7 +194,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Sign in with your phone and PIN. Mobile and web share the same wallet.',
+                          l10n.signInSubtitle,
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.5,
@@ -181,10 +204,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextField(
                           controller: _phone,
                           keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone',
+                          decoration: InputDecoration(
+                            labelText: l10n.phoneLabel,
                             prefixText: '+237  ',
-                            prefixIcon: Icon(Icons.smartphone_rounded),
+                            prefixIcon: const Icon(Icons.smartphone_rounded),
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -193,10 +216,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           obscureText: true,
                           keyboardType: TextInputType.number,
                           maxLength: 6,
-                          decoration: const InputDecoration(
-                            labelText: '6-digit PIN',
+                          decoration: InputDecoration(
+                            labelText: l10n.pinLabel,
                             counterText: '',
-                            prefixIcon: Icon(Icons.lock_rounded),
+                            prefixIcon: const Icon(Icons.lock_rounded),
                           ),
                         ),
                         AnimatedSize(
@@ -236,14 +259,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                   child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : const Icon(Icons.login_rounded, size: 20),
-                          label: Text(_busy ? 'Signing in…' : 'Sign in'),
+                          label: Text(_busy ? l10n.signingIn : l10n.signIn),
                         ),
                         const SizedBox(height: 6),
                         Center(
                           child: TextButton(
                             onPressed: _busy ? null : () => context.go('/register'),
                             child: Text(
-                              'Create a new wallet',
+                              l10n.createNewWallet,
                               style: GoogleFonts.manrope(
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.forest,

@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
+import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -16,10 +18,18 @@ class ProfileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final patient = ref.watch(patientProvider);
     final wallet = ref.watch(walletProvider);
+    final locale = ref.watch(localeControllerProvider);
     final birth = DateFormat('d MMMM yyyy').format(patient.birthDate);
-    final platformLabel = kIsWeb ? 'Web' : 'Mobile';
+    final platformLabel = kIsWeb ? l10n.platformWeb : l10n.platformMobile;
+    final sexLabel = switch (patient.sex) {
+      'female' => l10n.sexFemale,
+      'male' => l10n.sexMale,
+      'other' => l10n.sexOther,
+      _ => l10n.sexUnspecified,
+    };
 
     return Scaffold(
       body: SambaBackground(
@@ -71,41 +81,33 @@ class ProfileScreen extends ConsumerWidget {
                 child: SambaCard(
                   child: Column(
                     children: [
-                      _Line(label: 'Phone', value: patient.phone),
-                      _Line(label: 'Birth date', value: birth),
+                      _Line(label: l10n.profilePhone, value: patient.phone),
+                      _Line(label: l10n.profileBirthDate, value: birth),
+                      _Line(label: l10n.profileSex, value: sexLabel),
+                      _Line(label: l10n.profileCity, value: patient.city),
+                      _Line(label: l10n.profileBloodGroup, value: patient.bloodType),
                       _Line(
-                        label: 'Sex',
-                        value: switch (patient.sex) {
-                          'female' => 'Female',
-                          'male' => 'Male',
-                          'other' => 'Other',
-                          _ => 'Prefer not to say',
-                        },
-                      ),
-                      _Line(label: 'City', value: patient.city),
-                      _Line(label: 'Blood group', value: patient.bloodType),
-                      _Line(
-                        label: 'Allergies',
+                        label: l10n.profileAllergies,
                         value: patient.allergies.isEmpty
-                            ? 'None listed'
+                            ? l10n.noneListed
                             : patient.allergies.join(', '),
                       ),
                       _Line(
-                        label: 'Conditions',
+                        label: l10n.profileConditions,
                         value: patient.conditions.isEmpty
-                            ? 'None listed'
+                            ? l10n.noneListed
                             : patient.conditions.join(', '),
                       ),
                       _Line(
-                        label: 'Emergency contact',
+                        label: l10n.profileEmergencyContact,
                         value: patient.emergencyContactName.isEmpty
-                            ? 'Not set'
+                            ? l10n.notSet
                             : patient.emergencyContactName,
                       ),
                       _Line(
-                        label: 'Emergency phone',
+                        label: l10n.profileEmergencyPhone,
                         value: patient.emergencyContactPhone.isEmpty
-                            ? 'Not set'
+                            ? l10n.notSet
                             : patient.emergencyContactPhone,
                         last: true,
                       ),
@@ -127,25 +129,33 @@ class ProfileScreen extends ConsumerWidget {
                         icon: Icons.devices_rounded,
                         tint: AppColors.mintSoft,
                         color: AppColors.forest,
-                        title: 'Client',
-                        subtitle: '$platformLabel patient wallet, synced through the shared Samba API.',
+                        title: l10n.client,
+                        subtitle: l10n.clientSubtitle(platformLabel),
                       ),
                       const Divider(height: 1, color: AppColors.line),
-                      const _InfoTile(
+                      _InfoTile(
                         icon: Icons.translate_rounded,
                         tint: AppColors.mintSoft,
                         color: AppColors.forest,
-                        title: 'Language',
-                        subtitle: 'English',
+                        title: l10n.languagePreference,
+                        subtitle: l10n.languagePreferenceHint,
+                        trailing: FilledButton.tonal(
+                          onPressed: () =>
+                              ref.read(localeControllerProvider.notifier).toggle(),
+                          child: Text(
+                            locale.languageCode == 'fr'
+                                ? l10n.switchToEnglish
+                                : l10n.switchToFrench,
+                          ),
+                        ),
                       ),
                       const Divider(height: 1, color: AppColors.line),
-                      const _InfoTile(
+                      _InfoTile(
                         icon: Icons.security_rounded,
                         tint: AppColors.infoSoft,
                         color: AppColors.info,
-                        title: 'Privacy',
-                        subtitle:
-                            'GDPR-compatible architecture, off-chain data, integrity hashes.',
+                        title: l10n.privacy,
+                        subtitle: l10n.privacySubtitle,
                       ),
                       const Divider(height: 1, color: AppColors.line),
                       _InfoTile(
@@ -158,19 +168,21 @@ class ProfileScreen extends ConsumerWidget {
                         color: wallet.apiReachable
                             ? AppColors.forest
                             : AppColors.clay,
-                        title: wallet.apiReachable ? 'API connected' : 'API unreachable',
+                        title: wallet.apiReachable
+                            ? l10n.apiConnected
+                            : l10n.apiUnreachable,
                         subtitle: wallet.apiBaseUrl,
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Retry connection',
+                              tooltip: l10n.retryConnection,
                               onPressed: () =>
                                   ref.read(walletProvider.notifier).probeApi(),
                               icon: const Icon(Icons.refresh_rounded, size: 18),
                             ),
                             IconButton(
-                              tooltip: 'Edit API URL',
+                              tooltip: l10n.editApiUrl,
                               onPressed: () =>
                                   _editApiUrl(context, ref, wallet.apiBaseUrl),
                               icon: const Icon(Icons.edit_rounded, size: 18),
@@ -198,7 +210,7 @@ class ProfileScreen extends ConsumerWidget {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'Build v0.2.0. Mobile and web share one Railway backend.',
+                          l10n.buildInfo,
                           style: GoogleFonts.manrope(
                             fontWeight: FontWeight.w700,
                             color: AppColors.ink,
@@ -219,7 +231,7 @@ class ProfileScreen extends ConsumerWidget {
                     context.go('/login');
                   },
                   icon: const Icon(Icons.logout_rounded, size: 19),
-                  label: const Text('Sign out'),
+                  label: Text(l10n.signOut),
                 ),
               ),
             ],

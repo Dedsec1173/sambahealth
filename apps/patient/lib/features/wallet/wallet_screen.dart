@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -15,6 +16,7 @@ class WalletScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final patient = ref.watch(patientProvider);
     final session = ref.watch(sessionProvider);
     final wallet = ref.watch(walletProvider);
@@ -70,14 +72,14 @@ class WalletScreen extends ConsumerWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
-                const FadeSlideIn(order: 5, child: SectionLabel('Latest visit')),
+                FadeSlideIn(order: 5, child: SectionLabel(l10n.latestVisit)),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 6,
                   child: visit == null
                       ? SambaCard(
                           child: Text(
-                            'No visit yet. A clinician note will appear here.',
+                            l10n.noVisitYet,
                             style: GoogleFonts.manrope(color: AppColors.muted),
                           ),
                         )
@@ -87,7 +89,7 @@ class WalletScreen extends ConsumerWidget {
                         ),
                 ),
                 const SizedBox(height: 22),
-                const FadeSlideIn(order: 7, child: SectionLabel('Quick actions')),
+                FadeSlideIn(order: 7, child: SectionLabel(l10n.quickActions)),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 8,
@@ -96,7 +98,7 @@ class WalletScreen extends ConsumerWidget {
                       Expanded(
                         child: _QuickAction(
                           icon: Icons.qr_code_2_rounded,
-                          label: 'Share code',
+                          label: l10n.shareCode,
                           tint: AppColors.mintSoft,
                           color: AppColors.forest,
                           onTap: () => context.go('/consent'),
@@ -106,7 +108,7 @@ class WalletScreen extends ConsumerWidget {
                       Expanded(
                         child: _QuickAction(
                           icon: Icons.auto_awesome_rounded,
-                          label: 'Explain',
+                          label: l10n.askCompanion,
                           tint: AppColors.infoSoft,
                           color: AppColors.info,
                           onTap: () => context.go('/companion'),
@@ -116,7 +118,7 @@ class WalletScreen extends ConsumerWidget {
                       Expanded(
                         child: _QuickAction(
                           icon: Icons.folder_rounded,
-                          label: 'Records',
+                          label: l10n.navRecords,
                           tint: AppColors.claySoft,
                           color: AppColors.clay,
                           onTap: () => context.go('/records'),
@@ -151,6 +153,7 @@ class _Header extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return PatternPanel(
       padding: const EdgeInsets.fromLTRB(18, 18, 14, 20),
       child: Column(
@@ -165,7 +168,7 @@ class _Header extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Hello $firstName',
+                      l10n.helloNamed(firstName),
                       style: GoogleFonts.fraunces(
                         color: Colors.white,
                         fontSize: 25,
@@ -205,7 +208,7 @@ class _Header extends StatelessWidget {
                 ),
               ),
               IconButton(
-                tooltip: offline ? 'Go online' : 'Go offline',
+                tooltip: offline ? l10n.goOnline : l10n.goOffline,
                 onPressed: onToggle,
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.white.withValues(alpha: 0.15),
@@ -238,6 +241,7 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return SambaCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -252,7 +256,7 @@ class _SummaryCard extends StatelessWidget {
               ),
               const SizedBox(width: 12),
               Text(
-                'Health summary',
+                l10n.healthSummary,
                 style: GoogleFonts.fraunces(
                   fontSize: 20,
                   fontWeight: FontWeight.w600,
@@ -266,7 +270,10 @@ class _SummaryCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _Chip(icon: Icons.water_drop_rounded, label: 'Group ${patient.bloodType}'),
+              _Chip(
+                icon: Icons.water_drop_rounded,
+                label: l10n.bloodGroupChip(patient.bloodType),
+              ),
               ...patient.allergies.map(
                 (item) => _Chip(
                   icon: Icons.warning_rounded,
@@ -328,6 +335,7 @@ class _PulseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final visits = records.where((item) => item.kind == RecordKind.visit).length;
     final meds = records.where((item) => item.kind == RecordKind.prescription).length;
     final labs = records.where((item) => item.kind == RecordKind.lab).length;
@@ -338,7 +346,7 @@ class _PulseCard extends StatelessWidget {
         children: [
           _PulseStat(
             value: visits,
-            label: 'Visits',
+            label: l10n.filterVisits,
             icon: Icons.medical_services_rounded,
             tint: AppColors.mintSoft,
             color: AppColors.forest,
@@ -346,7 +354,7 @@ class _PulseCard extends StatelessWidget {
           const _Divider(),
           _PulseStat(
             value: meds,
-            label: 'Medicines',
+            label: l10n.medicines,
             icon: Icons.medication_rounded,
             tint: AppColors.infoSoft,
             color: AppColors.info,
@@ -354,7 +362,7 @@ class _PulseCard extends StatelessWidget {
           const _Divider(),
           _PulseStat(
             value: labs,
-            label: 'Labs',
+            label: l10n.labs,
             icon: Icons.biotech_rounded,
             tint: AppColors.claySoft,
             color: AppColors.clay,
@@ -428,14 +436,15 @@ class _AppointmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final unscheduled = slot.id == 'none' ||
         slot.reason.toLowerCase().contains('no appointment');
     final when = unscheduled ? DateTime.now() : slot.when;
     final date = unscheduled
-        ? 'Today · ${DateFormat('d MMMM yyyy').format(when)}'
+        ? l10n.todayDate(DateFormat('d MMMM yyyy').format(when))
         : DateFormat('d MMMM yyyy').format(when);
     final hour = DateFormat('HH:mm').format(when);
-    final label = unscheduled ? 'TODAY' : 'Next appointment';
+    final label = unscheduled ? l10n.todayLabel : l10n.nextAppointment;
 
     return PatternPanel(
       child: Column(
@@ -490,7 +499,7 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  unscheduled ? 'No clinician booked yet' : slot.clinician,
+                  unscheduled ? l10n.noClinicianBooked : slot.clinician,
                   style: GoogleFonts.manrope(
                     color: AppColors.mint,
                     fontWeight: FontWeight.w700,
@@ -507,7 +516,7 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  unscheduled ? 'Book a visit with your doctor' : slot.facility,
+                  unscheduled ? l10n.bookVisitWithDoctor : slot.facility,
                   style: GoogleFonts.manrope(
                     color: AppColors.mint.withValues(alpha: 0.9),
                     fontSize: 13.5,
@@ -565,7 +574,9 @@ class _AppointmentCard extends StatelessWidget {
                     : Icons.edit_calendar_rounded,
                 size: 18,
               ),
-              label: Text(unscheduled ? 'Book appointment' : 'Change appointment'),
+              label: Text(
+                unscheduled ? l10n.bookAppointment : l10n.changeAppointment,
+              ),
             ),
           ),
         ],

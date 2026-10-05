@@ -1,0 +1,44 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+import '../../data/local/local_store.dart';
+
+const localePrefKey = 'samba.locale';
+
+class LocaleController extends StateNotifier<Locale> {
+  LocaleController(this._store, Locale initial) : super(initial);
+
+  final LocalStore _store;
+
+  static Locale resolveStored(LocalStore store) {
+    final raw = store.get(localePrefKey)?.trim().toLowerCase();
+    if (raw == 'fr') return const Locale('fr');
+    if (raw == 'en') return const Locale('en');
+    final platform = WidgetsBinding.instance.platformDispatcher.locale;
+    if (platform.languageCode.toLowerCase().startsWith('fr')) {
+      return const Locale('fr');
+    }
+    return const Locale('en');
+  }
+
+  Future<void> setLocale(Locale locale) async {
+    final code = locale.languageCode.toLowerCase() == 'fr' ? 'fr' : 'en';
+    final next = Locale(code);
+    if (state == next) return;
+    await initializeDateFormatting(code);
+    await _store.set(localePrefKey, code);
+    state = next;
+  }
+
+  Future<void> toggle() async {
+    await setLocale(
+      state.languageCode == 'fr' ? const Locale('en') : const Locale('fr'),
+    );
+  }
+}
+
+final localeControllerProvider =
+    StateNotifierProvider<LocaleController, Locale>((ref) {
+  throw UnimplementedError('localeControllerProvider must be overridden');
+});

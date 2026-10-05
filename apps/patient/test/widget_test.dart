@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,6 +6,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:samba_health/app.dart';
+import 'package:samba_health/core/state/locale_controller.dart';
 import 'package:samba_health/core/state/session.dart';
 import 'package:samba_health/data/local/local_store.dart';
 
@@ -16,7 +18,12 @@ void main() {
     final store = await LocalStore.open();
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [localStoreProvider.overrideWithValue(store)],
+        overrides: [
+          localStoreProvider.overrideWithValue(store),
+          localeControllerProvider.overrideWith(
+            (ref) => LocaleController(store, const Locale('en')),
+          ),
+        ],
         child: const SambaApp(),
       ),
     );

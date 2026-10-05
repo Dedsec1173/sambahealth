@@ -1,0 +1,585 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'Samba Health';
+
+  @override
+  String get hospitalDigitalWallet => 'Hospital digital wallet';
+
+  @override
+  String get brandQuote => 'I am because we are.';
+
+  @override
+  String get navWallet => 'Wallet';
+
+  @override
+  String get navRecords => 'Records';
+
+  @override
+  String get navInbox => 'Inbox';
+
+  @override
+  String get navConsent => 'Consent';
+
+  @override
+  String get navProfile => 'Profile';
+
+  @override
+  String get welcomeBack => 'Welcome back';
+
+  @override
+  String welcomeBackNamed(String name) {
+    return 'Welcome back, $name';
+  }
+
+  @override
+  String get signInSubtitle =>
+      'Sign in with your phone and PIN. Mobile and web share the same wallet.';
+
+  @override
+  String get phoneLabel => 'Phone';
+
+  @override
+  String get pinLabel => '6-digit PIN';
+
+  @override
+  String get signIn => 'Sign in';
+
+  @override
+  String get signingIn => 'Signing in…';
+
+  @override
+  String get createNewWallet => 'Create a new wallet';
+
+  @override
+  String get errorEnterPhone => 'Enter your phone number.';
+
+  @override
+  String get errorEnterPin => 'Enter your 6-digit PIN.';
+
+  @override
+  String get language => 'Language';
+
+  @override
+  String get languageEnglish => 'English';
+
+  @override
+  String get languageFrench => 'French';
+
+  @override
+  String get switchToFrench => 'Français';
+
+  @override
+  String get switchToEnglish => 'English';
+
+  @override
+  String get createWalletTitle => 'Create your wallet';
+
+  @override
+  String get createWalletSubtitle =>
+      'Complete clinical profile for hospital use';
+
+  @override
+  String get createWalletIntro =>
+      'Doctors need accurate identity and clinical basics before they can treat you safely.';
+
+  @override
+  String get identitySection => 'Identity';
+
+  @override
+  String get identityHint =>
+      'Who you are, so clinics can match the right wallet.';
+
+  @override
+  String get fullNameLabel => 'Full name';
+
+  @override
+  String get dateOfBirthLabel => 'Date of birth';
+
+  @override
+  String get selectDateOfBirth => 'Select date of birth';
+
+  @override
+  String get sexLabel => 'Sex';
+
+  @override
+  String get sexFemale => 'Female';
+
+  @override
+  String get sexMale => 'Male';
+
+  @override
+  String get sexOther => 'Other';
+
+  @override
+  String get sexUnspecified => 'Prefer not to say';
+
+  @override
+  String get cityLabel => 'City';
+
+  @override
+  String get clinicalBasics => 'Clinical basics';
+
+  @override
+  String get clinicalBasicsHint =>
+      'Shared with authorised clinicians after you grant access.';
+
+  @override
+  String get bloodGroupLabel => 'Blood group';
+
+  @override
+  String get allergiesLabel => 'Known allergies';
+
+  @override
+  String get allergiesHint => 'Penicillin, peanuts…';
+
+  @override
+  String get conditionsLabel => 'Chronic conditions';
+
+  @override
+  String get conditionsHint => 'Hypertension, asthma…';
+
+  @override
+  String get emergencySection => 'Emergency contact';
+
+  @override
+  String get emergencyNameLabel => 'Contact name';
+
+  @override
+  String get emergencyPhoneLabel => 'Contact phone';
+
+  @override
+  String get securitySection => 'Security';
+
+  @override
+  String get confirmPinLabel => 'Confirm PIN';
+
+  @override
+  String get acceptTerms => 'I accept the terms and conditions';
+
+  @override
+  String get readTerms => 'Read terms';
+
+  @override
+  String get createWalletCta => 'Create wallet';
+
+  @override
+  String get creatingWallet => 'Creating…';
+
+  @override
+  String get alreadyHaveWallet => 'Already have a wallet? Sign in';
+
+  @override
+  String get errorFullName => 'Enter your full name.';
+
+  @override
+  String get errorValidPhone => 'Enter a valid phone number.';
+
+  @override
+  String get errorSelectBirth => 'Select your date of birth.';
+
+  @override
+  String get errorEnterCity => 'Enter your city.';
+
+  @override
+  String get errorSelectBlood => 'Select your blood group.';
+
+  @override
+  String get errorChoosePin => 'Choose a 6-digit PIN.';
+
+  @override
+  String get errorPinMismatch => 'PIN codes do not match.';
+
+  @override
+  String get errorAcceptTerms => 'Accept the terms and conditions to continue.';
+
+  @override
+  String get dateOfBirthHelp => 'Date of birth';
+
+  @override
+  String get termsTitle => 'Terms and conditions';
+
+  @override
+  String get termsBody =>
+      'Samba Health is a digital health wallet that stores your medical visits, prescriptions, laboratory results and vaccinations. The application helps you consult your record, manage access consents and receive explanations in plain language.';
+
+  @override
+  String get termsClose => 'I understand';
+
+  @override
+  String helloNamed(String name) {
+    return 'Hello $name';
+  }
+
+  @override
+  String get goOnline => 'Go online';
+
+  @override
+  String get goOffline => 'Go offline';
+
+  @override
+  String get healthSummary => 'Health summary';
+
+  @override
+  String bloodGroupChip(String type) {
+    return 'Group $type';
+  }
+
+  @override
+  String get latestVisit => 'Latest visit';
+
+  @override
+  String get noVisitYet => 'No visit yet. A clinician note will appear here.';
+
+  @override
+  String get quickActions => 'Quick actions';
+
+  @override
+  String get shareCode => 'Share code';
+
+  @override
+  String get askCompanion => 'Ask companion';
+
+  @override
+  String get medicines => 'Medicines';
+
+  @override
+  String get labs => 'Labs';
+
+  @override
+  String get todayLabel => 'TODAY';
+
+  @override
+  String get nextAppointment => 'Next appointment';
+
+  @override
+  String get noClinicianBooked => 'No clinician booked yet';
+
+  @override
+  String get bookVisitWithDoctor => 'Book a visit with your doctor';
+
+  @override
+  String get bookAppointment => 'Book appointment';
+
+  @override
+  String get changeAppointment => 'Change appointment';
+
+  @override
+  String todayDate(String date) {
+    return 'Today · $date';
+  }
+
+  @override
+  String get bookVisitTitle => 'Book a visit';
+
+  @override
+  String get bookVisitSubtitle => 'Search the public doctor directory';
+
+  @override
+  String get findDoctor => 'Find a doctor';
+
+  @override
+  String get findDoctorHint =>
+      'Profiles registered on Samba Health are public to patients.';
+
+  @override
+  String get searchDoctorHint => 'Search name, specialty or facility';
+
+  @override
+  String get noDoctorsMatch =>
+      'No doctors match that search yet. Ask a clinician to register on the doctors portal.';
+
+  @override
+  String get whenAndWhy => 'When and why';
+
+  @override
+  String get appointmentDay => 'Appointment day';
+
+  @override
+  String get appointmentTime => 'Appointment time';
+
+  @override
+  String get reasonForVisit => 'Reason for visit';
+
+  @override
+  String bookingWith(String name, String facility) {
+    return 'Booking with $name at $facility';
+  }
+
+  @override
+  String get confirmAppointment => 'Confirm appointment';
+
+  @override
+  String get booking => 'Booking…';
+
+  @override
+  String get selectDoctorFirst => 'Search and select a doctor first.';
+
+  @override
+  String get pickFutureTime => 'Pick a time in the future.';
+
+  @override
+  String visitBookedWith(String name) {
+    return 'Visit booked with $name';
+  }
+
+  @override
+  String get generalConsultation => 'General consultation';
+
+  @override
+  String get consultation => 'Consultation';
+
+  @override
+  String yearsExperience(int years) {
+    return '$years yrs experience';
+  }
+
+  @override
+  String get recordsTitle => 'Health records';
+
+  @override
+  String get recordsSubtitle => 'Visits, medicines, labs and more';
+
+  @override
+  String get filterAll => 'All';
+
+  @override
+  String get filterVisits => 'Visits';
+
+  @override
+  String get filterMedicines => 'Medicines';
+
+  @override
+  String get filterLabs => 'Labs';
+
+  @override
+  String get filterVaccines => 'Vaccines';
+
+  @override
+  String get noRecords => 'No records in this filter yet.';
+
+  @override
+  String get recordDetail => 'Record detail';
+
+  @override
+  String get integrity => 'Integrity';
+
+  @override
+  String get facility => 'Facility';
+
+  @override
+  String get clinician => 'Clinician';
+
+  @override
+  String get summary => 'Summary';
+
+  @override
+  String get inboxTitle => 'Inbox';
+
+  @override
+  String get inboxSubtitle => 'Messages with your clinicians';
+
+  @override
+  String get noThreads => 'No conversations yet. Message a doctor to start.';
+
+  @override
+  String get messageDoctor => 'Message a doctor';
+
+  @override
+  String get newMessageTitle => 'New message';
+
+  @override
+  String get chooseDoctor => 'Choose a doctor';
+
+  @override
+  String get messageBody => 'Your message';
+
+  @override
+  String get send => 'Send';
+
+  @override
+  String get sending => 'Sending…';
+
+  @override
+  String get typeMessage => 'Type a message';
+
+  @override
+  String unreadCount(int count) {
+    return '$count unread';
+  }
+
+  @override
+  String get consentTitle => 'Consent';
+
+  @override
+  String get consentSubtitle => 'Control who can open your wallet';
+
+  @override
+  String get activeGrants => 'Active grants';
+
+  @override
+  String get noGrants =>
+      'No active shares. Create a share code for your doctor.';
+
+  @override
+  String get createShareCode => 'Create share code';
+
+  @override
+  String get revoke => 'Revoke';
+
+  @override
+  String get shareCodeTitle => 'Share with a doctor';
+
+  @override
+  String get shareCodeHint =>
+      'Show this code to your clinician. It expires after use or time.';
+
+  @override
+  String get copyCode => 'Copy code';
+
+  @override
+  String get codeCopied => 'Share code copied';
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get companionTitle => 'Health companion';
+
+  @override
+  String get companionSubtitle => 'Plain-language explanations';
+
+  @override
+  String get companionHint => 'Ask about a visit, medicine or lab result';
+
+  @override
+  String get ask => 'Ask';
+
+  @override
+  String get profilePhone => 'Phone';
+
+  @override
+  String get profileBirthDate => 'Birth date';
+
+  @override
+  String get profileSex => 'Sex';
+
+  @override
+  String get profileCity => 'City';
+
+  @override
+  String get profileBloodGroup => 'Blood group';
+
+  @override
+  String get profileAllergies => 'Allergies';
+
+  @override
+  String get profileConditions => 'Conditions';
+
+  @override
+  String get profileEmergencyContact => 'Emergency contact';
+
+  @override
+  String get profileEmergencyPhone => 'Emergency phone';
+
+  @override
+  String get noneListed => 'None listed';
+
+  @override
+  String get notSet => 'Not set';
+
+  @override
+  String get client => 'Client';
+
+  @override
+  String clientSubtitle(String platform) {
+    return '$platform patient wallet, synced through the shared Samba API.';
+  }
+
+  @override
+  String get platformWeb => 'Web';
+
+  @override
+  String get platformMobile => 'Mobile';
+
+  @override
+  String get privacy => 'Privacy';
+
+  @override
+  String get privacySubtitle =>
+      'GDPR-compatible architecture, off-chain data, integrity hashes.';
+
+  @override
+  String get apiConnected => 'API connected';
+
+  @override
+  String get apiUnreachable => 'API unreachable';
+
+  @override
+  String get retryConnection => 'Retry connection';
+
+  @override
+  String get editApiUrl => 'Edit API URL';
+
+  @override
+  String get buildInfo =>
+      'Build v0.2.0. Mobile and web share one Railway backend.';
+
+  @override
+  String get signOut => 'Sign out';
+
+  @override
+  String get connectMobileWeb => 'Connect mobile and web';
+
+  @override
+  String get connectMobileWebHint =>
+      'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app';
+
+  @override
+  String get apiBaseUrl => 'API base URL';
+
+  @override
+  String get useThisSite => 'Use this site';
+
+  @override
+  String get railwayLive => 'Railway live';
+
+  @override
+  String get saveAndSync => 'Save and sync';
+
+  @override
+  String apiSetTo(String url) {
+    return 'API set to $url';
+  }
+
+  @override
+  String get languagePreference => 'App language';
+
+  @override
+  String get languagePreferenceHint =>
+      'Choose English or French for the patient wallet.';
+
+  @override
+  String get onboardingContinue => 'Continue';
+
+  @override
+  String get onboardingGetStarted => 'Get started';
+
+  @override
+  String get onboardingSkip => 'Skip';
+
+  @override
+  String get splashLoading => 'Opening your wallet…';
+
+  @override
+  String get offlineBanner =>
+      'You are offline. Changes will sync when you reconnect.';
+}

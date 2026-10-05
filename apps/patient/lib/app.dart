@@ -3,7 +3,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
+import 'core/state/locale_controller.dart';
 import 'core/theme/app_theme.dart';
+import 'l10n/app_localizations.dart';
 
 class SambaApp extends ConsumerWidget {
   const SambaApp({super.key});
@@ -11,13 +13,15 @@ class SambaApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final router = ref.watch(routerProvider);
+    final locale = ref.watch(localeControllerProvider);
     return MaterialApp.router(
       title: 'Samba Health',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light(),
-      locale: const Locale('en'),
-      supportedLocales: const [Locale('en'), Locale('fr')],
+      locale: locale,
+      supportedLocales: AppLocalizations.supportedLocales,
       localizationsDelegates: const [
+        AppLocalizations.delegate,
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
