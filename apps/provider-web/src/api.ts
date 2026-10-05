@@ -133,6 +133,14 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  negotiateAppointment: (
+    appointmentId: string,
+    payload: { action: "propose" | "confirm" | "decline"; when?: string; note?: string },
+  ) =>
+    request(`/v1/appointments/${encodeURIComponent(appointmentId)}/negotiate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export type ThreadMessage = {
@@ -141,6 +149,24 @@ export type ThreadMessage = {
   body: string;
   createdAt: string;
   readAt?: string | null;
+  kind?: string;
+  meta?: {
+    appointmentId?: string;
+    action?: string;
+    when?: string | null;
+  } | null;
+};
+
+export type Negotiation = {
+  id: string;
+  patientPhone: string;
+  patientName: string;
+  clinicianId: string;
+  clinician: string;
+  when: string;
+  reason: string;
+  status: string;
+  threadId?: string;
 };
 
 export type MessageThread = {

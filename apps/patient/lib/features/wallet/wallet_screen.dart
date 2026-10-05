@@ -67,6 +67,22 @@ class WalletScreen extends ConsumerWidget {
                   child: _AppointmentCard(
                     slot: slot,
                     onBook: () => context.push('/wallet/book'),
+                    onOpenMessages: () {
+                      final phoneDigits = ref
+                          .read(sessionProvider)
+                          .phone
+                          .replaceAll(RegExp(r'\D'), '');
+                      final threadId = slot.threadId.isNotEmpty
+                          ? slot.threadId
+                          : (slot.clinicianId.isNotEmpty && phoneDigits.isNotEmpty
+                              ? 'th-$phoneDigits-${slot.clinicianId}'
+                              : '');
+                      if (threadId.isNotEmpty) {
+                        context.go('/messages/${Uri.encodeComponent(threadId)}');
+                      } else {
+                        context.go('/messages');
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(height: 22),
@@ -421,21 +437,31 @@ class _PulseStat extends StatelessWidget {
 }
 
 class _AppointmentCard extends StatelessWidget {
-  const _AppointmentCard({required this.slot, required this.onBook});
+  const _AppointmentCard({
+    required this.slot,
+    required this.onBook,
+    required this.onOpenMessages,
+  });
 
   final AppointmentSlot slot;
   final VoidCallback onBook;
+  final VoidCallback onOpenMessages;
 
   @override
   Widget build(BuildContext context) {
     final unscheduled = slot.id == 'none' ||
-        slot.reason.toLowerCase().contains('no appointment');
+        slot.reason.toLowerCase().contains('no appointment') ||
+        slot.status == 'declined' ||
+        slot.status == 'none';
+    final negotiating = !unscheduled && slot.isNegotiating;
     final when = unscheduled ? DateTime.now() : slot.when;
     final date = unscheduled
         ? 'Today · ${DateFormat('d MMMM yyyy').format(when)}'
         : DateFormat('d MMMM yyyy').format(when);
     final hour = DateFormat('HH:mm').format(when);
-    final label = unscheduled ? 'TODAY' : 'Next appointment';
+    final label = unscheduled
+        ? 'TODAY'
+        : (negotiating ? 'Negotiating availability' : 'Next appointment');
 
     return PatternPanel(
       child: Column(
@@ -483,6 +509,17 @@ class _AppointmentCard extends StatelessWidget {
               letterSpacing: -0.3,
             ),
           ),
+          if (negotiating) ...[
+            const SizedBox(height: 8),
+            Text(
+              'Preferred time awaiting agreement in Messages',
+              style: GoogleFonts.manrope(
+                color: AppColors.mint,
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -507,7 +544,11 @@ class _AppointmentCard extends StatelessWidget {
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
-                  unscheduled ? 'Book a visit with your doctor' : slot.facility,
+                  unscheduled
+                      ? 'Book a visit with your doctor'
+                      : (negotiating
+                          ? 'Continue negotiating in Messages'
+                          : slot.facility),
                   style: GoogleFonts.manrope(
                     color: AppColors.mint.withValues(alpha: 0.9),
                     fontSize: 13.5,
@@ -554,7 +595,7 @@ class _AppointmentCard extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: FilledButton.tonalIcon(
-              onPressed: onBook,
+              onPressed: negotiating ? onOpenMessages : onBook,
               style: FilledButton.styleFrom(
                 backgroundColor: Colors.white.withValues(alpha: 0.16),
                 foregroundColor: Colors.white,
@@ -562,10 +603,18 @@ class _AppointmentCard extends StatelessWidget {
               icon: Icon(
                 unscheduled
                     ? Icons.event_available_rounded
-                    : Icons.edit_calendar_rounded,
+                    : (negotiating
+                        ? Icons.chat_bubble_outline_rounded
+                        : Icons.edit_calendar_rounded),
                 size: 18,
               ),
-              label: Text(unscheduled ? 'Book appointment' : 'Change appointment'),
+              label: Text(
+                unscheduled
+                    ? 'Book appointment'
+                    : (negotiating
+                        ? 'Continue in Messages'
+                        : 'Change appointment'),
+              ),
             ),
           ),
         ],

@@ -217,6 +217,8 @@ class AppointmentSlot {
     this.clinicianId = '',
     this.specialty = '',
     this.city = '',
+    this.status = '',
+    this.threadId = '',
   });
 
   final String id;
@@ -227,6 +229,11 @@ class AppointmentSlot {
   final String clinicianId;
   final String specialty;
   final String city;
+  final String status;
+  final String threadId;
+
+  bool get isNegotiating => status == 'negotiating';
+  bool get isApproved => status == 'approved';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -237,6 +244,8 @@ class AppointmentSlot {
         'clinicianId': clinicianId,
         'specialty': specialty,
         'city': city,
+        'status': status,
+        'threadId': threadId,
       };
 }
 
@@ -282,14 +291,19 @@ class ThreadMessage {
     required this.sender,
     required this.body,
     required this.createdAt,
+    this.kind = 'chat',
+    this.meta = const <String, dynamic>{},
   });
 
   final String id;
   final String sender;
   final String body;
   final DateTime createdAt;
+  final String kind;
+  final Map<String, dynamic> meta;
 
   bool get fromPatient => sender == 'patient';
+  bool get isAvailability => kind == 'availability';
 }
 
 class MessageThread {
