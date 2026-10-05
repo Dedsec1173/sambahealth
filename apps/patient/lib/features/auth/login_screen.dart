@@ -222,6 +222,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final session = ref.watch(sessionProvider);
+    final locale = ref.watch(localeControllerProvider);
     if (!_seeded && session.phone.isNotEmpty) {
       _identifier.text = session.phone;
       _seeded = true;
