@@ -96,6 +96,7 @@
     "title": "Messages",
     "subtitle": "Fils sécurisés avec les patients liés",
     "empty": "Aucune conversation pour l’instant.",
+    "loading": "Chargement de la messagerie…",
     "placeholder": "Écrire un message",
     "send": "Envoyer",
     "sending": "Envoi…"

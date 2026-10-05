@@ -80,7 +80,7 @@ export function MessagesPage() {
       <div className="messageLayout">
         <section className="card messageList">
           <h2>Conversations</h2>
-          {loading ? <p className="muted">{t("messages.sending")}</p> : null}
+          {loading ? <p className="muted">{t("messages.loading")}</p> : null}
           {!loading && threads.length === 0 ? (
             <p className="muted">No patient messages yet.</p>
           ) : null}

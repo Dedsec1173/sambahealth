@@ -96,6 +96,7 @@
     "title": "Inbox",
     "subtitle": "Secure threads with linked patients",
     "empty": "No conversations yet.",
+    "loading": "Loading inbox…",
     "placeholder": "Write a message",
     "send": "Send",
     "sending": "Sending…"
