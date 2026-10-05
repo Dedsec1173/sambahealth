@@ -103,14 +103,39 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
     }
   }
 
-  Future<void> _pickTime() async {
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: _time,
-      helpText: context.l10n.appointmentTime,
-    );
-    if (picked != null && mounted) {
-      setState(() => _time = picked);
+  Future<void> _loadSlots() async {
+    final doctor = _selected;
+    if (doctor == null) {
+      setState(() {
+        _slots = const [];
+        _slot = null;
+      });
+      return;
+    }
+    setState(() {
+      _slotsLoading = true;
+      _error = null;
+    });
+    try {
+      final slots = await ref.read(walletProvider.notifier).doctorSlots(
+            clinicianId: doctor.id,
+            day: _day,
+          );
+      if (!mounted) return;
+      setState(() {
+        _slots = slots;
+        _slotsLoading = false;
+        if (_slot != null && slots.every((item) => item != _slot)) {
+          _slot = null;
+        }
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _slotsLoading = false;
+        _slots = const [];
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
     }
   }
 
@@ -121,7 +146,11 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       setState(() => _error = context.l10n.selectDoctorFirst);
       return;
     }
-    if (_when.isBefore(DateTime.now())) {
+    if (when == null) {
+      setState(() => _error = 'Pick an open slot from the doctor availability.');
+      return;
+    }
+    if (when.isBefore(DateTime.now())) {
       setState(() => _error = context.l10n.pickFutureTime);
       return;
     }
