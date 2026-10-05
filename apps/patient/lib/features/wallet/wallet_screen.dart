@@ -91,36 +91,54 @@ class WalletScreen extends ConsumerWidget {
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 8,
-                  child: Row(
+                  child: Column(
                     children: [
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.qr_code_2_rounded,
-                          label: 'Share code',
-                          tint: AppColors.mintSoft,
-                          color: AppColors.forest,
-                          onTap: () => context.go('/consent'),
-                        ),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickAction(
+                              icon: Icons.qr_code_2_rounded,
+                              label: 'Share code',
+                              tint: AppColors.mintSoft,
+                              color: AppColors.forest,
+                              onTap: () => context.go('/consent'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _QuickAction(
+                              icon: Icons.event_available_rounded,
+                              label: 'Appointment',
+                              tint: AppColors.infoSoft,
+                              color: AppColors.info,
+                              onTap: () => context.push('/wallet/book'),
+                            ),
+                          ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.auto_awesome_rounded,
-                          label: 'Explain',
-                          tint: AppColors.infoSoft,
-                          color: AppColors.info,
-                          onTap: () => context.go('/companion'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.folder_rounded,
-                          label: 'Records',
-                          tint: AppColors.claySoft,
-                          color: AppColors.clay,
-                          onTap: () => context.go('/records'),
-                        ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: _QuickAction(
+                              icon: Icons.auto_awesome_rounded,
+                              label: 'Explain',
+                              tint: const Color(0xFFE8F5E9),
+                              color: AppColors.leaf,
+                              onTap: () => context.go('/companion'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: _QuickAction(
+                              icon: Icons.folder_rounded,
+                              label: 'Records',
+                              tint: AppColors.claySoft,
+                              color: AppColors.clay,
+                              onTap: () => context.go('/records'),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
