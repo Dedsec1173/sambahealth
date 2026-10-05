@@ -490,6 +490,66 @@ label {
   grid-column: 1 / -1;
 }
 
+.requestList {
+  display: grid;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.requestRow {
+  display: flex;
+  gap: 16px;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255, 252, 247, 0.72);
+  border: 1px solid rgba(7, 22, 18, 0.08);
+}
+
+.requestRow .btn + .btn {
+  margin-top: 0;
+}
+
+.requestActions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 132px;
+}
+
+.availabilityForm {
+  margin-top: 12px;
+}
+
+.windowList {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.windowRow {
+  display: grid;
+  grid-template-columns: 1.1fr 1fr 1fr auto;
+  gap: 10px;
+  align-items: end;
+}
+
+.windowRow .field {
+  margin-bottom: 0;
+}
+
+.availabilityActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.availabilityActions .btn + .btn {
+  margin-top: 0;
+}
+
 .table {
   width: 100%;
   border-collapse: collapse;
@@ -802,8 +862,17 @@ label {
   .statStrip,
   .fieldGrid,
   .linkForm,
+  .windowRow,
   .authStage {
     grid-template-columns: 1fr;
+  }
+
+  .requestRow {
+    flex-direction: column;
+  }
+
+  .requestActions {
+    width: 100%;
   }
 
   .card {

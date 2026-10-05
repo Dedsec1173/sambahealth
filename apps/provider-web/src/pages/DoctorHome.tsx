@@ -1,9 +1,44 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { events as demoEvents, patient as demoPatient } from "../data/demo";
-import { api, type CarePatient } from "../api";
+import {
+  api,
+  type AppointmentRequest,
+  type CarePatient,
+  type DoctorAvailability,
+} from "../api";
 import { useAuth } from "../auth";
 
 type RecordItem = (typeof demoEvents)[number];
+
+const DAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+const defaultAvailability = (): DoctorAvailability => ({
+  slotMinutes: 30,
+  weekly: [
+    { day: 1, start: "09:00", end: "12:00" },
+    { day: 1, start: "14:00", end: "17:00" },
+    { day: 2, start: "09:00", end: "12:00" },
+    { day: 2, start: "14:00", end: "17:00" },
+    { day: 3, start: "09:00", end: "12:00" },
+    { day: 3, start: "14:00", end: "17:00" },
+    { day: 4, start: "09:00", end: "12:00" },
+    { day: 4, start: "14:00", end: "17:00" },
+    { day: 5, start: "09:00", end: "12:00" },
+  ],
+});
+
+function formatWhen(value?: string) {
+  if (!value) return "Not scheduled";
+  const stamp = new Date(value);
+  if (Number.isNaN(stamp.getTime())) return value;
+  return stamp.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export function DoctorHome() {
   const { user, profile } = useAuth();
@@ -19,7 +54,13 @@ export function DoctorHome() {
     when: "Not scheduled",
     reason: "No appointment",
     facility: "",
+    status: "none",
   });
+  const [requests, setRequests] = useState<AppointmentRequest[]>([]);
+  const [availability, setAvailability] = useState<DoctorAvailability>(defaultAvailability);
+  const [availBusy, setAvailBusy] = useState(false);
+  const [availMessage, setAvailMessage] = useState<string | null>(null);
+  const [decideBusy, setDecideBusy] = useState<string | null>(null);
   const [linkForm, setLinkForm] = useState({
     patientPhone: "",
     shareCode: "",
@@ -48,6 +89,27 @@ export function DoctorHome() {
       .join("");
   }, [profile?.fullName, user?.name]);
 
+  const pendingRequests = useMemo(
+    () => requests.filter((item) => item.status === "pending"),
+    [requests],
+  );
+  const upcomingConfirmed = useMemo(
+    () =>
+      requests.filter(
+        (item) =>
+          item.status === "approved" && new Date(item.when).getTime() >= Date.now() - 60 * 60 * 1000,
+      ),
+    [requests],
+  );
+
+  async function refreshAppointments() {
+    const data = await api.providerAppointments();
+    setRequests((data.appointments || []) as AppointmentRequest[]);
+    if (data.availability) {
+      setAvailability(data.availability as DoctorAvailability);
+    }
+  }
+
   async function refreshRoster(preferredPhone?: string) {
     const data = await api.myPatients();
     const list = (data.patients || []) as CarePatient[];
@@ -60,6 +122,12 @@ export function DoctorHome() {
       setSelectedLink(null);
       setHistory([]);
       setPatient(demoPatient);
+      setAppointment({
+        when: "Not scheduled",
+        reason: "No appointment",
+        facility: "",
+        status: "none",
+      });
     }
   }
 
@@ -70,28 +138,93 @@ export function DoctorHome() {
     setHistory(data.records || []);
     setSelectedPhone(phone);
     setSelectedLink(list.find((item) => item.patientPhone === phone) || null);
-    if (data.appointment?.when) {
-      const stamp = new Date(data.appointment.when);
-      const when = stamp.toLocaleString("en-GB", {
-        day: "numeric",
-        month: "long",
-        year: "numeric",
-        hour: "2-digit",
-        minute: "2-digit",
-      });
+    const status = String(data.appointment?.status || "none").toLowerCase();
+    const blank =
+      !data.appointment?.when ||
+      status === "none" ||
+      status === "declined" ||
+      String(data.appointment?.reason || "")
+        .toLowerCase()
+        .includes("no appointment");
+    if (blank) {
       setAppointment({
-        when,
-        reason: data.appointment.reason || "Follow-up",
-        facility: data.appointment.facility || "",
+        when: "Not scheduled",
+        reason: "No appointment",
+        facility: "",
+        status: "none",
       });
+      return;
     }
+    setAppointment({
+      when: formatWhen(data.appointment.when),
+      reason: data.appointment.reason || "Follow-up",
+      facility: data.appointment.facility || "",
+      status,
+    });
   }
 
   useEffect(() => {
-    refreshRoster().catch((err) => {
+    Promise.all([refreshRoster(), refreshAppointments()]).catch((err) => {
       setError(err instanceof Error ? err.message : "Could not load care roster.");
     });
   }, []);
+
+  async function decideRequest(id: string, action: "approve" | "decline") {
+    setDecideBusy(id);
+    setError(null);
+    try {
+      if (action === "approve") {
+        await api.approveAppointment(id);
+      } else {
+        await api.declineAppointment(id);
+      }
+      await refreshAppointments();
+      if (selectedPhone) {
+        await loadPatient(selectedPhone);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update appointment.");
+    } finally {
+      setDecideBusy(null);
+    }
+  }
+
+  async function saveAvailability(event: FormEvent) {
+    event.preventDefault();
+    setAvailBusy(true);
+    setAvailMessage(null);
+    setError(null);
+    try {
+      const data = await api.saveAvailability(availability);
+      setAvailability((data.availability as DoctorAvailability) || availability);
+      setAvailMessage("Availability saved. Patients only see open slots inside these hours.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not save availability.");
+    } finally {
+      setAvailBusy(false);
+    }
+  }
+
+  function updateWindow(index: number, patch: Partial<{ day: number; start: string; end: string }>) {
+    setAvailability((current) => ({
+      ...current,
+      weekly: current.weekly.map((item, i) => (i === index ? { ...item, ...patch } : item)),
+    }));
+  }
+
+  function addWindow() {
+    setAvailability((current) => ({
+      ...current,
+      weekly: [...current.weekly, { day: 1, start: "09:00", end: "12:00" }],
+    }));
+  }
+
+  function removeWindow(index: number) {
+    setAvailability((current) => ({
+      ...current,
+      weekly: current.weekly.filter((_, i) => i !== index),
+    }));
+  }
 
   async function onLinkPatient(event: FormEvent) {
     event.preventDefault();
@@ -155,7 +288,7 @@ export function DoctorHome() {
           <p className="kicker">Clinic workspace</p>
           <h1 className="pageTitle">Your care panel</h1>
           <p className="muted">
-            Patients appear only after a consent-backed care relationship. No open directory of wallets.
+            Patients request visits from your open slots. You validate each request before it is confirmed.
           </p>
         </div>
         <div className="doctorCard">
@@ -182,14 +315,148 @@ export function DoctorHome() {
           <strong>{roster.length}</strong>
         </article>
         <article>
-          <span>Active chart</span>
-          <strong>{selectedPhone ? "1" : "0"}</strong>
+          <span>Pending requests</span>
+          <strong>{pendingRequests.length}</strong>
         </article>
         <article>
-          <span>Experience</span>
-          <strong>{profile?.yearsExperience ?? "—"} yrs</strong>
+          <span>Confirmed visits</span>
+          <strong>{upcomingConfirmed.length}</strong>
         </article>
       </div>
+
+      <section className="card glassCard">
+        <div className="cardHead">
+          <div>
+            <p className="kicker">Visit validation</p>
+            <h3>Pending appointment requests</h3>
+          </div>
+        </div>
+        <p className="muted">
+          Approve only when the slot still fits your availability. Declined requests free the slot for other patients.
+        </p>
+        {pendingRequests.length === 0 ? (
+          <p className="chip chipSoft">No pending requests right now.</p>
+        ) : (
+          <div className="requestList">
+            {pendingRequests.map((item) => (
+              <article className="requestRow" key={item.id}>
+                <div>
+                  <strong>{item.patientName}</strong>
+                  <p className="muted">{formatWhen(item.when)}</p>
+                  <p>{item.reason}</p>
+                  <p className="muted">
+                    {item.facility}
+                    {item.patientSambaId ? ` · ${item.patientSambaId}` : ""}
+                  </p>
+                </div>
+                <div className="requestActions">
+                  <button
+                    className="btn btnPrimary"
+                    type="button"
+                    disabled={decideBusy === item.id}
+                    onClick={() => decideRequest(item.id, "approve")}
+                  >
+                    {decideBusy === item.id ? "Saving…" : "Approve"}
+                  </button>
+                  <button
+                    className="btn btnGhost"
+                    type="button"
+                    disabled={decideBusy === item.id}
+                    onClick={() => decideRequest(item.id, "decline")}
+                  >
+                    Decline
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="cardHead">
+          <div>
+            <p className="kicker">Your calendar</p>
+            <h3>Weekly availability</h3>
+          </div>
+        </div>
+        <p className="muted">
+          Patients can only request open slots inside these windows. Updates apply to new requests immediately.
+        </p>
+        <form className="availabilityForm" onSubmit={saveAvailability}>
+          <label>
+            Slot length (minutes)
+            <input
+              className="field"
+              type="number"
+              min={15}
+              step={5}
+              value={availability.slotMinutes}
+              onChange={(e) =>
+                setAvailability((current) => ({
+                  ...current,
+                  slotMinutes: Number(e.target.value) || 30,
+                }))
+              }
+            />
+          </label>
+          <div className="windowList">
+            {availability.weekly.map((window, index) => (
+              <div className="windowRow" key={`${window.day}-${window.start}-${index}`}>
+                <label>
+                  Day
+                  <select
+                    className="field"
+                    value={window.day}
+                    onChange={(e) => updateWindow(index, { day: Number(e.target.value) })}
+                  >
+                    {DAY_LABELS.map((label, day) => (
+                      <option key={label} value={day}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  Start
+                  <input
+                    className="field"
+                    type="time"
+                    value={window.start}
+                    onChange={(e) => updateWindow(index, { start: e.target.value })}
+                  />
+                </label>
+                <label>
+                  End
+                  <input
+                    className="field"
+                    type="time"
+                    value={window.end}
+                    onChange={(e) => updateWindow(index, { end: e.target.value })}
+                  />
+                </label>
+                <button
+                  className="btn btnGhost"
+                  type="button"
+                  onClick={() => removeWindow(index)}
+                  disabled={availability.weekly.length <= 1}
+                >
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+          <div className="availabilityActions">
+            <button className="btn btnGhost" type="button" onClick={addWindow}>
+              Add window
+            </button>
+            <button className="btn btnPrimary" type="submit" disabled={availBusy}>
+              {availBusy ? "Saving…" : "Save availability"}
+            </button>
+          </div>
+        </form>
+        {availMessage ? <p className="chip chipInfo">{availMessage}</p> : null}
+      </section>
 
       <section className="card glassCard">
         <div className="cardHead">
@@ -312,12 +579,24 @@ export function DoctorHome() {
           ) : null}
         </section>
         <section className="card rdvCard">
-          <p className="kicker">Next appointment</p>
+          <p className="kicker">
+            {appointment.status === "pending"
+              ? "Pending validation"
+              : appointment.status === "approved"
+                ? "Confirmed visit"
+                : "Next appointment"}
+          </p>
           <p>
             <strong>{appointment.when}</strong>
           </p>
           <p className="muted">{appointment.facility || user?.facility}</p>
           <p>{appointment.reason}</p>
+          {appointment.status === "pending" ? (
+            <p className="chip chipSoft">Waiting for your approval</p>
+          ) : null}
+          {appointment.status === "approved" ? (
+            <p className="chip chipSoft ok">Validated by you</p>
+          ) : null}
         </section>
       </div>
 

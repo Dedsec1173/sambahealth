@@ -428,14 +428,29 @@ class _AppointmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final unscheduled = slot.id == 'none' ||
-        slot.reason.toLowerCase().contains('no appointment');
+    final unscheduled = !slot.isScheduled;
+    final pending = slot.isPending;
     final when = unscheduled ? DateTime.now() : slot.when;
     final date = unscheduled
         ? 'Today · ${DateFormat('d MMMM yyyy').format(when)}'
         : DateFormat('d MMMM yyyy').format(when);
     final hour = DateFormat('HH:mm').format(when);
-    final label = unscheduled ? 'TODAY' : 'Next appointment';
+    final label = unscheduled
+        ? 'TODAY'
+        : pending
+            ? 'Awaiting validation'
+            : 'Confirmed visit';
+    final statusText = unscheduled
+        ? null
+        : pending
+            ? 'Pending doctor approval'
+            : 'Doctor confirmed';
+    final statusColor = pending ? AppColors.gold : AppColors.mint;
+    final cta = unscheduled
+        ? 'Request appointment'
+        : pending
+            ? 'Request another slot'
+            : 'Request a change';
 
     return PatternPanel(
       child: Column(
@@ -454,8 +469,10 @@ class _AppointmentCard extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(
-                      Icons.schedule_rounded,
+                    Icon(
+                      pending
+                          ? Icons.hourglass_top_rounded
+                          : Icons.schedule_rounded,
                       size: 13,
                       color: AppColors.gold,
                     ),
@@ -483,6 +500,24 @@ class _AppointmentCard extends StatelessWidget {
               letterSpacing: -0.3,
             ),
           ),
+          if (statusText != null) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: statusColor.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                statusText,
+                style: GoogleFonts.manrope(
+                  color: statusColor,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -542,7 +577,11 @@ class _AppointmentCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(14),
             ),
             child: Text(
-              slot.reason,
+              unscheduled
+                  ? slot.reason
+                  : pending
+                      ? '${slot.reason} · Waiting for the doctor to validate this slot'
+                      : slot.reason,
               style: GoogleFonts.manrope(
                 color: Colors.white,
                 fontSize: 13,
@@ -565,7 +604,7 @@ class _AppointmentCard extends StatelessWidget {
                     : Icons.edit_calendar_rounded,
                 size: 18,
               ),
-              label: Text(unscheduled ? 'Book appointment' : 'Change appointment'),
+              label: Text(cta),
             ),
           ),
         ],

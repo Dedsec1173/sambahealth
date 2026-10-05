@@ -45,6 +45,7 @@ function emptyAppointment() {
     clinician: "Your clinician",
     when: new Date().toISOString(),
     reason: "No appointment scheduled",
+    status: "none",
   };
 }
 
@@ -158,7 +159,7 @@ function newSambaId() {
 }
 
 function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
   if (!existsSync(STORE_PATH)) {
     if (SEED_DEMO) {
       empty.wallets["677124408"] = {
@@ -166,15 +167,39 @@ function loadStore() {
         auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
         appointment: {
           id: "rdv-1",
+          clinicianId: "clin-nkomo",
           facility: "Deido Health Centre",
           clinician: "Dr. Samuel Nkomo",
+          specialty: "Internal medicine",
+          city: "Douala",
           when: "2026-08-26T09:30:00",
           reason: "Blood pressure follow-up",
+          status: "approved",
+          bookedAt: "2026-08-20T10:00:00.000Z",
+          decidedAt: "2026-08-20T11:00:00.000Z",
         },
         records: [],
         consents: [],
         logs: [],
       };
+      empty.appointments = [
+        {
+          id: "rdv-1",
+          patientPhone: "677124408",
+          patientName: demoPatient.fullName,
+          patientSambaId: demoPatient.sambaId,
+          clinicianId: "clin-nkomo",
+          clinician: "Dr. Samuel Nkomo",
+          facility: "Deido Health Centre",
+          specialty: "Internal medicine",
+          city: "Douala",
+          when: "2026-08-26T09:30:00",
+          reason: "Blood pressure follow-up",
+          status: "approved",
+          bookedAt: "2026-08-20T10:00:00.000Z",
+          decidedAt: "2026-08-20T11:00:00.000Z",
+        },
+      ];
     }
     return empty;
   }
@@ -186,10 +211,11 @@ function loadStore() {
         clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
         careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
         messages: Array.isArray(raw.messages) ? raw.messages : [],
+        appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
       };
     }
     // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [] };
+    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [] };
     if (raw.patient || raw.auth) {
       const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
       if (phone) {
@@ -212,6 +238,7 @@ function loadStore() {
 function persist() {
   mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
+  if (!Array.isArray(store.appointments)) store.appointments = [];
   writeFileSync(
     STORE_PATH,
     JSON.stringify(
@@ -220,6 +247,7 @@ function persist() {
         clinicians: store.clinicians,
         careLinks: store.careLinks,
         messages: store.messages,
+        appointments: store.appointments,
       },
       null,
       2,
@@ -244,6 +272,157 @@ function clinicianPublic(clinician) {
     yearsExperience: Number(clinician.yearsExperience || 0),
     languages: Array.isArray(clinician.languages) ? clinician.languages : [],
     bio: clinician.bio || "",
+    availability: normalizeAvailability(clinician.availability),
+  };
+}
+
+function defaultAvailability() {
+  return {
+    slotMinutes: 30,
+    weekly: [
+      { day: 1, start: "09:00", end: "12:00" },
+      { day: 1, start: "14:00", end: "17:00" },
+      { day: 2, start: "09:00", end: "12:00" },
+      { day: 2, start: "14:00", end: "17:00" },
+      { day: 3, start: "09:00", end: "12:00" },
+      { day: 3, start: "14:00", end: "17:00" },
+      { day: 4, start: "09:00", end: "12:00" },
+      { day: 4, start: "14:00", end: "17:00" },
+      { day: 5, start: "09:00", end: "12:00" },
+    ],
+  };
+}
+
+function normalizeAvailability(raw) {
+  const fallback = defaultAvailability();
+  if (!raw || typeof raw !== "object") return fallback;
+  const slotMinutes = Number(raw.slotMinutes || fallback.slotMinutes);
+  const weekly = Array.isArray(raw.weekly)
+    ? raw.weekly
+        .map((item) => ({
+          day: Number(item.day),
+          start: String(item.start || "").trim(),
+          end: String(item.end || "").trim(),
+        }))
+        .filter(
+          (item) =>
+            Number.isInteger(item.day) &&
+            item.day >= 0 &&
+            item.day <= 6 &&
+            /^\d{2}:\d{2}$/.test(item.start) &&
+            /^\d{2}:\d{2}$/.test(item.end),
+        )
+    : fallback.weekly;
+  return {
+    slotMinutes: Number.isFinite(slotMinutes) && slotMinutes >= 15 ? slotMinutes : 30,
+    weekly: weekly.length ? weekly : fallback.weekly,
+  };
+}
+
+function parseHm(value) {
+  const [h, m] = String(value || "00:00").split(":").map((part) => Number(part));
+  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+}
+
+function ensureAppointments() {
+  if (!Array.isArray(store.appointments)) store.appointments = [];
+}
+
+function clinicianDisplayNameLocal(clinician) {
+  const rawName = String(clinician?.fullName || "").trim();
+  const title = String(clinician?.title || "").trim();
+  if (title && !rawName.toLowerCase().startsWith(title.toLowerCase())) {
+    return `${title} ${rawName}`.trim();
+  }
+  return rawName || title || "Doctor";
+}
+
+function isWithinAvailability(availability, whenDate) {
+  const day = whenDate.getDay();
+  const minutes = whenDate.getHours() * 60 + whenDate.getMinutes();
+  const windows = (availability.weekly || []).filter((item) => item.day === day);
+  if (!windows.length) return false;
+  return windows.some((item) => {
+    const start = parseHm(item.start);
+    const end = parseHm(item.end);
+    return minutes >= start && minutes < end;
+  });
+}
+
+function listOpenSlots(clinician, dayIso) {
+  const availability = normalizeAvailability(clinician.availability);
+  const day = new Date(`${dayIso}T00:00:00`);
+  if (Number.isNaN(day.getTime())) return [];
+  const weekday = day.getDay();
+  const windows = (availability.weekly || []).filter((item) => item.day === weekday);
+  const slots = [];
+  const slotMinutes = availability.slotMinutes || 30;
+  ensureAppointments();
+  const taken = new Set(
+    store.appointments
+      .filter(
+        (item) =>
+          item.clinicianId === clinician.id &&
+          ["pending", "approved"].includes(item.status) &&
+          String(item.when || "").startsWith(dayIso),
+      )
+      .map((item) => new Date(item.when).toISOString()),
+  );
+  for (const window of windows) {
+    let cursor = parseHm(window.start);
+    const end = parseHm(window.end);
+    while (cursor + slotMinutes <= end) {
+      const hour = Math.floor(cursor / 60);
+      const minute = cursor % 60;
+      const stamp = new Date(day);
+      stamp.setHours(hour, minute, 0, 0);
+      if (stamp.getTime() > Date.now()) {
+        const iso = stamp.toISOString();
+        if (!taken.has(iso)) {
+          slots.push({
+            when: iso,
+            label: `${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`,
+          });
+        }
+      }
+      cursor += slotMinutes;
+    }
+  }
+  return slots;
+}
+
+function syncWalletAppointment(patientPhone) {
+  const wallet = walletByPhone(patientPhone);
+  if (!wallet) return;
+  ensureAppointments();
+  const upcoming = store.appointments
+    .filter(
+      (item) =>
+        item.patientPhone === patientPhone &&
+        ["pending", "approved"].includes(item.status) &&
+        new Date(item.when).getTime() >= Date.now() - 60 * 60 * 1000,
+    )
+    .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+  const preferred =
+    upcoming.find((item) => item.status === "approved") ||
+    upcoming.find((item) => item.status === "pending") ||
+    null;
+  if (!preferred) {
+    wallet.appointment = emptyAppointment();
+    return;
+  }
+  wallet.appointment = {
+    id: preferred.id,
+    clinicianId: preferred.clinicianId,
+    clinician: preferred.clinician,
+    facility: preferred.facility,
+    specialty: preferred.specialty || "",
+    city: preferred.city || "",
+    when: preferred.when,
+    reason: preferred.reason,
+    status: preferred.status,
+    bookedAt: preferred.bookedAt,
+    decidedAt: preferred.decidedAt || null,
   };
 }
 
@@ -339,7 +518,9 @@ function canPatientMessageClinician(patientPhone, clinicianId) {
   if (!clinician || clinician.role !== "doctor") return false;
   if (activeCareLink(clinicianId, patientPhone)) return true;
   const wallet = walletByPhone(patientPhone);
-  if (wallet?.appointment?.clinicianId === clinicianId) return true;
+  if (wallet?.appointment?.clinicianId === clinicianId && wallet.appointment.status === "approved") {
+    return true;
+  }
   ensureMessages();
   return store.messages.some(
     (item) => item.patientPhone === patientPhone && item.clinicianId === clinicianId,
@@ -422,9 +603,16 @@ function ensureSeedClinicians() {
       yearsExperience: seed.yearsExperience,
       languages: seed.languages,
       bio: seed.bio,
+      availability: seed.role === "doctor" ? defaultAvailability() : null,
       createdAt: new Date().toISOString(),
     };
     changed = true;
+  }
+  for (const clinician of Object.values(store.clinicians || {})) {
+    if (clinician.role === "doctor" && !clinician.availability) {
+      clinician.availability = defaultAvailability();
+      changed = true;
+    }
   }
   if (changed) persist();
 }
@@ -536,14 +724,17 @@ function explain(wallet, prompt, contextText) {
 
 function walletPayload(wallet) {
   const appointment = wallet.appointment || emptyAppointment();
+  const status = String(appointment.status || "").toLowerCase();
   const unscheduled =
     !appointment ||
     appointment.id === "none" ||
+    status === "none" ||
+    status === "declined" ||
     String(appointment.reason || "").toLowerCase().includes("no appointment");
   return {
     patient: wallet.patient,
     appointment: unscheduled
-      ? { ...emptyAppointment(), ...appointment, when: new Date().toISOString(), id: "none" }
+      ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
       : appointment,
     records: wallet.records || [],
     consents: wallet.consents || [],
@@ -682,7 +873,7 @@ function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
   };
 }
 
@@ -827,8 +1018,28 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "GET" && path.startsWith("/v1/clinicians/")) {
-      const id = decodeURIComponent(path.slice("/v1/clinicians/".length));
-      const clinician = findClinicianById(id);
+      const rest = decodeURIComponent(path.slice("/v1/clinicians/".length));
+      if (rest.endsWith("/slots")) {
+        const id = rest.slice(0, -"/slots".length);
+        const clinician = findClinicianById(id);
+        if (!clinician || clinician.role !== "doctor") {
+          send(res, 404, { error: "Clinician profile not found." });
+          return;
+        }
+        const day = String(url.searchParams.get("date") || "").trim();
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+          send(res, 400, { error: "Provide date as YYYY-MM-DD." });
+          return;
+        }
+        send(res, 200, {
+          clinicianId: clinician.id,
+          date: day,
+          availability: normalizeAvailability(clinician.availability),
+          slots: listOpenSlots(clinician, day),
+        });
+        return;
+      }
+      const clinician = findClinicianById(rest);
       if (!clinician) {
         send(res, 404, { error: "Clinician profile not found." });
         return;
@@ -866,14 +1077,30 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "That doctor profile was not found." });
         return;
       }
-      const rawName = String(clinician.fullName || "").trim();
-      const title = String(clinician.title || "").trim();
-      const displayName =
-        title && !rawName.toLowerCase().startsWith(title.toLowerCase())
-          ? `${title} ${rawName}`.trim()
-          : rawName || title || "Doctor";
+      const availability = normalizeAvailability(clinician.availability);
+      if (!isWithinAvailability(availability, whenDate)) {
+        send(res, 409, {
+          error: "That time is outside the doctor's availability. Pick an open slot.",
+        });
+        return;
+      }
+      ensureAppointments();
+      const conflict = store.appointments.find(
+        (item) =>
+          item.clinicianId === clinician.id &&
+          ["pending", "approved"].includes(item.status) &&
+          new Date(item.when).getTime() === whenDate.getTime(),
+      );
+      if (conflict) {
+        send(res, 409, { error: "That slot was just taken. Choose another open time." });
+        return;
+      }
+      const displayName = clinicianDisplayNameLocal(clinician);
       const appointment = {
         id: randomUUID(),
+        patientPhone: wallet.auth.phone,
+        patientName: wallet.patient.fullName,
+        patientSambaId: wallet.patient.sambaId || "",
         clinicianId: clinician.id,
         clinician: displayName,
         facility: clinician.facility || "Clinic",
@@ -881,12 +1108,111 @@ const server = createServer(async (req, res) => {
         city: clinician.city || "",
         when: whenDate.toISOString(),
         reason,
+        status: "pending",
         bookedAt: new Date().toISOString(),
+        decidedAt: null,
       };
-      wallet.appointment = appointment;
-      addLog(wallet, wallet.patient.fullName, `Booked visit with ${displayName}`);
+      store.appointments.unshift(appointment);
+      syncWalletAppointment(wallet.auth.phone);
+      addLog(
+        wallet,
+        wallet.patient.fullName,
+        `Requested visit with ${displayName} (awaiting doctor validation)`,
+      );
       persist();
-      send(res, 201, { appointment, wallet: walletPayload(wallet) });
+      send(res, 201, {
+        appointment: wallet.appointment,
+        request: appointment,
+        policy: "The doctor must validate this request against their availability before it is confirmed.",
+        wallet: walletPayload(wallet),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/appointments") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureAppointments();
+      const status = String(url.searchParams.get("status") || "").trim().toLowerCase();
+      const items = store.appointments
+        .filter((item) => item.clinicianId === clinician.id)
+        .filter((item) => (status ? item.status === status : true))
+        .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+      send(res, 200, {
+        appointments: items,
+        availability: normalizeAvailability(clinician.availability),
+      });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors manage visit availability." });
+        return;
+      }
+      const body = await readBody(req);
+      clinician.availability = normalizeAvailability(body.availability || body);
+      persist();
+      send(res, 200, { availability: normalizeAvailability(clinician.availability) });
+      return;
+    }
+
+    const decideMatch = path.match(/^\/v1\/provider\/appointments\/([^/]+)\/(approve|decline)$/);
+    if (method === "POST" && decideMatch) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can validate appointments." });
+        return;
+      }
+      ensureAppointments();
+      const appointment = store.appointments.find((item) => item.id === decideMatch[1]);
+      if (!appointment || appointment.clinicianId !== clinician.id) {
+        send(res, 404, { error: "Appointment request not found." });
+        return;
+      }
+      if (appointment.status !== "pending") {
+        send(res, 409, { error: "This request was already decided." });
+        return;
+      }
+      const action = decideMatch[2];
+      if (action === "approve") {
+        const whenDate = new Date(appointment.when);
+        const availability = normalizeAvailability(clinician.availability);
+        if (!isWithinAvailability(availability, whenDate)) {
+          send(res, 409, {
+            error: "This request is outside your current availability. Update hours or decline it.",
+          });
+          return;
+        }
+        appointment.status = "approved";
+      } else {
+        appointment.status = "declined";
+      }
+      appointment.decidedAt = new Date().toISOString();
+      appointment.decidedBy = clinician.id;
+      syncWalletAppointment(appointment.patientPhone);
+      const wallet = walletByPhone(appointment.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinicianDisplayNameLocal(clinician),
+          action === "approve"
+            ? `Approved visit request for ${appointment.when}`
+            : `Declined visit request for ${appointment.when}`,
+        );
+      }
+      persist();
+      send(res, 200, { appointment });
       return;
     }
 

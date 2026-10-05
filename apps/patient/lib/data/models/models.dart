@@ -217,6 +217,7 @@ class AppointmentSlot {
     this.clinicianId = '',
     this.specialty = '',
     this.city = '',
+    this.status = 'none',
   });
 
   final String id;
@@ -227,6 +228,13 @@ class AppointmentSlot {
   final String clinicianId;
   final String specialty;
   final String city;
+  final String status;
+
+  bool get isPending => status == 'pending';
+  bool get isApproved => status == 'approved';
+  bool get isScheduled =>
+      id != 'none' && (isPending || isApproved) &&
+      !reason.toLowerCase().contains('no appointment');
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -237,6 +245,7 @@ class AppointmentSlot {
         'clinicianId': clinicianId,
         'specialty': specialty,
         'city': city,
+        'status': status,
       };
 }
 
