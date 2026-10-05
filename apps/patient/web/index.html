@@ -19,38 +19,153 @@
 
   <title>Samba Health</title>
   <link rel="manifest" href="manifest.json">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:wght@600&family=Manrope:wght@600;700&display=swap" rel="stylesheet">
   <style>
     html, body {
       margin: 0;
       height: 100%;
-      background: #F4F8FB;
+      background: #0D47A1;
     }
     .loading {
       position: fixed;
       inset: 0;
       display: grid;
       place-items: center;
+      text-align: center;
+      color: #fff;
+      background:
+        radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.18), transparent 42%),
+        linear-gradient(145deg, #42A5F5 0%, #1565C0 48%, #0D47A1 100%);
       font-family: Manrope, system-ui, sans-serif;
-      color: #1A2B3C;
-      background: linear-gradient(180deg, #F8FBFE, #F4F8FB);
+      overflow: hidden;
     }
-    .loading strong {
+    .pulseStage {
+      position: relative;
+      width: 168px;
+      height: 168px;
+      margin: 0 auto 28px;
+      display: grid;
+      place-items: center;
+    }
+    .halo {
+      position: absolute;
+      inset: 0;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.06);
+      animation: haloBeat 1.18s ease-in-out infinite;
+    }
+    .halo.soft {
+      inset: 18px;
+      animation-delay: 0.04s;
+    }
+    .heart {
+      position: relative;
+      width: 84px;
+      height: 84px;
+      animation: heartBeat 1.18s ease-in-out infinite;
+      filter: drop-shadow(0 12px 28px rgba(13, 71, 161, 0.35));
+    }
+    .heart svg {
+      width: 100%;
+      height: 100%;
       display: block;
-      font-size: 22px;
-      letter-spacing: -0.3px;
-      margin-bottom: 8px;
     }
-    .loading span {
-      color: #6B7C8F;
-      font-size: 14px;
+    .brand {
+      font-family: Fraunces, Georgia, serif;
+      font-size: 34px;
+      font-weight: 600;
+      letter-spacing: -0.7px;
+      margin: 0 0 10px;
+    }
+    .caption {
+      margin: 0;
+      color: rgba(255, 255, 255, 0.82);
+      font-size: 14.5px;
+      font-weight: 600;
+    }
+    .ecg {
+      width: 220px;
+      height: 44px;
+      margin: 36px auto 0;
+      overflow: visible;
+    }
+    .ecg path {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.92);
+      stroke-width: 2.2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 420;
+      stroke-dashoffset: 420;
+      animation: ecgDraw 2.36s linear infinite;
+      filter: drop-shadow(0 0 8px rgba(129, 212, 250, 0.55));
+    }
+    @keyframes heartBeat {
+      0%, 100% { transform: scale(1); }
+      12% { transform: scale(1.18); }
+      24% { transform: scale(1); }
+      36% { transform: scale(1.1); }
+      46%, 100% { transform: scale(1); }
+    }
+    @keyframes haloBeat {
+      0%, 100% {
+        transform: scale(0.96);
+        opacity: 0.55;
+        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.18);
+      }
+      12% {
+        transform: scale(1.06);
+        opacity: 1;
+        box-shadow: 0 0 34px 8px rgba(129, 212, 250, 0.28);
+      }
+      24% {
+        transform: scale(0.98);
+        opacity: 0.7;
+      }
+      36% {
+        transform: scale(1.03);
+        opacity: 0.9;
+      }
+      46%, 100% {
+        transform: scale(0.96);
+        opacity: 0.55;
+        box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.12);
+      }
+    }
+    @keyframes ecgDraw {
+      0% { stroke-dashoffset: 420; }
+      70% { stroke-dashoffset: 0; }
+      100% { stroke-dashoffset: -420; }
     }
   </style>
 </head>
 <body>
   <div class="loading" id="loading">
     <div>
-      <strong>Samba Health</strong>
-      <span>Loading your clinical wallet…</span>
+      <div class="pulseStage" aria-hidden="true">
+        <div class="halo"></div>
+        <div class="halo soft"></div>
+        <div class="heart">
+          <svg viewBox="0 0 24 24" role="presentation">
+            <defs>
+              <linearGradient id="heartFill" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#FFFFFF"/>
+                <stop offset="55%" stop-color="#E3F2FD"/>
+                <stop offset="100%" stop-color="#81D4FA"/>
+              </linearGradient>
+            </defs>
+            <path fill="url(#heartFill)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </div>
+      </div>
+      <p class="brand">Samba Health</p>
+      <p class="caption">Opening your wallet…</p>
+      <svg class="ecg" viewBox="0 0 220 44" aria-hidden="true">
+        <path d="M0 26 H40 L52 22 L66 26 H84 L96 32 L110 6 L124 38 L136 26 H158 L172 20 L184 26 H220"/>
+      </svg>
     </div>
   </div>
   <script>
