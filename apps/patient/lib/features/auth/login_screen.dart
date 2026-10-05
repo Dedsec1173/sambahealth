@@ -362,7 +362,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   child: SambaCard(
                     padding: const EdgeInsets.fromLTRB(22, 26, 22, 24),
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Text(
                           title,

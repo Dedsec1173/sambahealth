@@ -553,16 +553,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                               ),
                       ),
                       const SizedBox(height: 20),
-                      FilledButton.icon(
-                        onPressed: _busy ? null : _register,
-                        icon: _busy
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.health_and_safety_rounded, size: 20),
-                        label: Text(_busy ? 'Creating wallet…' : 'Create wallet'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton.icon(
+                          onPressed: _busy ? null : _register,
+                          icon: _busy
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.health_and_safety_rounded, size: 20),
+                          label: Text(
+                            _busy ? 'Creating wallet…' : 'Create wallet',
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 10),
                       Center(

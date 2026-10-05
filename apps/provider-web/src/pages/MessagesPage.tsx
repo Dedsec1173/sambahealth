@@ -176,7 +176,7 @@ export function MessagesPage() {
                         Suggest time
                       </button>
                       <button
-                        className="btn"
+                        className="btn btnSecondary"
                         type="button"
                         disabled={busy}
                         onClick={() => onNegotiate("confirm")}

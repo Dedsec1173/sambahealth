@@ -70,6 +70,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       duration: const Duration(milliseconds: 200),
                       child: TextButton(
                         onPressed: last ? null : _finish,
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.forestDeep,
+                          backgroundColor: AppColors.mintSoft,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 10,
+                          ),
+                        ),
                         child: const Text('Skip'),
                       ),
                     ),
@@ -152,22 +160,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 22, 20, 20),
-                child: FilledButton.icon(
-                  onPressed: () {
-                    if (!last) {
-                      _controller.nextPage(
-                        duration: const Duration(milliseconds: 320),
-                        curve: Curves.easeOutCubic,
-                      );
-                      return;
-                    }
-                    _finish();
-                  },
-                  icon: Icon(
-                    last ? Icons.health_and_safety_rounded : Icons.arrow_forward_rounded,
-                    size: 20,
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      if (!last) {
+                        _controller.nextPage(
+                          duration: const Duration(milliseconds: 320),
+                          curve: Curves.easeOutCubic,
+                        );
+                        return;
+                      }
+                      _finish();
+                    },
+                    icon: Icon(
+                      last
+                          ? Icons.health_and_safety_rounded
+                          : Icons.arrow_forward_rounded,
+                      size: 20,
+                    ),
+                    label: Text(last ? 'Create my wallet' : 'Continue'),
                   ),
-                  label: Text(last ? 'Create my wallet' : 'Continue'),
                 ),
               ),
             ],

@@ -111,7 +111,9 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.forest,
           foregroundColor: Colors.white,
-          minimumSize: const Size.fromHeight(54),
+          disabledBackgroundColor: AppColors.line,
+          disabledForegroundColor: AppColors.muted,
+          minimumSize: const Size(64, 54),
           elevation: 0,
           shadowColor: AppColors.forest.withValues(alpha: 0.3),
           shape: RoundedRectangleBorder(
@@ -125,15 +127,27 @@ abstract final class AppTheme {
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.forest,
-          minimumSize: const Size.fromHeight(54),
-          side: const BorderSide(color: AppColors.forest, width: 1.4),
+          foregroundColor: AppColors.forestDeep,
+          backgroundColor: Colors.white,
+          disabledForegroundColor: AppColors.muted,
+          minimumSize: const Size(64, 54),
+          side: const BorderSide(color: AppColors.forest, width: 1.6),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
           ),
           textStyle: GoogleFonts.manrope(
             fontWeight: FontWeight.w700,
             fontSize: 16,
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.forestDeep,
+          disabledForegroundColor: AppColors.muted,
+          textStyle: GoogleFonts.manrope(
+            fontWeight: FontWeight.w800,
+            fontSize: 14,
           ),
         ),
       ),

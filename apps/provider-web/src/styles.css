@@ -480,13 +480,17 @@ h3,
 }
 
 .btn {
-  border: 0;
+  border: 1.5px solid rgba(10, 92, 73, 0.22);
   border-radius: 16px;
   padding: 14px 18px;
   font-weight: 800;
   cursor: pointer;
   min-height: 48px;
-  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  color: var(--forest-deep);
+  background: #fffdf8;
+  box-shadow: 0 8px 18px rgba(6, 34, 28, 0.08);
+  transition: transform 160ms ease, box-shadow 160ms ease, background 160ms ease,
+    border-color 160ms ease;
 }
 
 .btn:active {
@@ -496,6 +500,7 @@ h3,
 .btnPrimary {
   background: linear-gradient(180deg, #0d7058, var(--forest));
   color: #fff;
+  border-color: transparent;
   box-shadow: 0 14px 28px rgba(10, 92, 73, 0.28);
 }
 
@@ -509,10 +514,26 @@ h3,
   box-shadow: none;
 }
 
+.btnSecondary {
+  background: #e7f6ef;
+  color: var(--forest-deep);
+  border-color: rgba(10, 92, 73, 0.35);
+  box-shadow: 0 10px 22px rgba(10, 92, 73, 0.12);
+}
+
+.btnSecondary:hover {
+  background: #d7f0e4;
+}
+
 .btnGhost {
-  background: transparent;
-  color: var(--forest);
-  border: 1px solid rgba(10, 92, 73, 0.35);
+  background: rgba(10, 92, 73, 0.08);
+  color: var(--forest-deep);
+  border: 1.5px solid rgba(10, 92, 73, 0.42);
+  box-shadow: none;
+}
+
+.btnGhost:hover {
+  background: rgba(10, 92, 73, 0.14);
 }
 
 .btnBlock {
@@ -523,15 +544,20 @@ h3,
   margin-top: 10px;
 }
 
+.rowGap .btn + .btn {
+  margin-top: 0;
+}
+
 .field {
   width: 100%;
   padding: 14px 14px;
   border-radius: 14px;
-  border: 1px solid rgba(7, 22, 18, 0.12);
-  background: rgba(255, 253, 248, 0.95);
+  border: 1.5px solid rgba(7, 22, 18, 0.22);
+  background: #fff;
   margin: 8px 0 16px;
   font-size: 16px;
   min-height: 48px;
+  color: var(--ink);
   transition: border-color 160ms ease, box-shadow 160ms ease;
 }
 
@@ -663,6 +689,17 @@ label {
   color: #fffcf7;
   font-size: clamp(20px, 4vw, 24px);
   font-family: var(--font-display);
+}
+
+.rdvCard .chipSoft {
+  background: rgba(255, 252, 247, 0.16);
+  color: #fffcf7;
+  border: 1px solid rgba(255, 252, 247, 0.28);
+}
+
+.rdvCard .chipSoft.ok {
+  background: rgba(142, 240, 200, 0.22);
+  color: #eafff5;
 }
 
 .patientPanel .btnGhost {
@@ -934,13 +971,13 @@ label {
 
   .dock {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(4, 1fr);
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
     z-index: 30;
-    background: rgba(255, 253, 248, 0.92);
+    background: rgba(255, 253, 248, 0.96);
     border-top: 1px solid var(--line);
     padding: 6px 10px calc(8px + env(safe-area-inset-bottom));
     backdrop-filter: blur(16px);
@@ -964,6 +1001,8 @@ label {
 
   .dockItem.isActive {
     color: var(--forest);
+    background: rgba(10, 92, 73, 0.08);
+    border-radius: 14px;
   }
 
   .dockIcon {
