@@ -1760,6 +1760,144 @@ abstract class AppLocalizations {
   /// **'Hospital'**
   String get specialtyHospital;
 
+  /// No description provided for @verifyAccountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your account'**
+  String get verifyAccountTitle;
+
+  /// No description provided for @verifyAccountSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm your phone and email so you can always recover your wallet and receive care alerts.'**
+  String get verifyAccountSubtitle;
+
+  /// No description provided for @verifyPhoneLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get verifyPhoneLabel;
+
+  /// No description provided for @verifyEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get verifyEmailLabel;
+
+  /// No description provided for @verifyStatusVerified.
+  ///
+  /// In en, this message translates to:
+  /// **'Verified'**
+  String get verifyStatusVerified;
+
+  /// No description provided for @verifyStatusUnverified.
+  ///
+  /// In en, this message translates to:
+  /// **'Not verified'**
+  String get verifyStatusUnverified;
+
+  /// No description provided for @verifyAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify'**
+  String get verifyAction;
+
+  /// No description provided for @verifyAddEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add an email on your profile to verify it.'**
+  String get verifyAddEmailHint;
+
+  /// No description provided for @verifySendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get verifySendCode;
+
+  /// No description provided for @verifySendingCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending code…'**
+  String get verifySendingCode;
+
+  /// No description provided for @verifyCodeSentTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Code sent to {dest}'**
+  String verifyCodeSentTo(String dest);
+
+  /// No description provided for @verifyCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get verifyCodeLabel;
+
+  /// No description provided for @verifyConfirmCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm code'**
+  String get verifyConfirmCode;
+
+  /// No description provided for @verifyConfirming.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get verifyConfirming;
+
+  /// No description provided for @verifyResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend code'**
+  String get verifyResend;
+
+  /// No description provided for @verifyResendIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend in {seconds}s'**
+  String verifyResendIn(int seconds);
+
+  /// No description provided for @verifySuccessPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone number is verified.'**
+  String get verifySuccessPhone;
+
+  /// No description provided for @verifySuccessEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is verified.'**
+  String get verifySuccessEmail;
+
+  /// No description provided for @verifyRequiredNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification is required before you can sign in.'**
+  String get verifyRequiredNote;
+
+  /// No description provided for @verifyBannerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your account'**
+  String get verifyBannerTitle;
+
+  /// No description provided for @verifyBannerBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a verified phone or email to secure your wallet and recovery codes.'**
+  String get verifyBannerBody;
+
+  /// No description provided for @verifyErrorEnterCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code you received.'**
+  String get verifyErrorEnterCode;
+
+  /// No description provided for @verifyCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get verifyCancel;
+
   /// No description provided for @genericRequestFailed.
   ///
   /// In en, this message translates to:

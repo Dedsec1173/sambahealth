@@ -3,6 +3,8 @@ import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeF
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { deliverOtpCode as deliverOtpCodeLive, providerStatus as notifyProviderStatus } from "./notify.mjs";
+import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -16,9 +18,27 @@ const PROVIDER_WEB_ROOT = process.env.SAMBA_PROVIDER_WEB_ROOT
   : join(__dirname, "..", "apps", "provider-web", "dist");
 const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
-const AUTH_OTP_ECHO = String(process.env.AUTH_OTP_ECHO || "true").toLowerCase() === "true";
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
 const AVATAR_MAX_BYTES = 900 * 1024;
+
+// --- OTP delivery + verification abuse guards (env-tunable, sensible defaults) ---
+// NOTIFY_MODE=log   → never call live providers, always log (kill-switch)
+// NOTIFY_MODE=live  → deliver through the configured providers
+const NOTIFY_MODE = String(process.env.NOTIFY_MODE || "log").toLowerCase() === "live" ? "live" : "log";
+// Codes are only echoed back to clients in development. With live delivery
+// configured the echo is off unless AUTH_OTP_ECHO is set explicitly.
+const AUTH_OTP_ECHO =
+  process.env.AUTH_OTP_ECHO != null
+    ? String(process.env.AUTH_OTP_ECHO).toLowerCase() === "true"
+    : !(
+        NOTIFY_MODE === "live" &&
+        Boolean(notifyProviderStatus().sms || notifyProviderStatus().email)
+      );
+const OTP_RESEND_COOLDOWN_MS = Number(process.env.OTP_RESEND_COOLDOWN_MS || 60 * 1000);
+const OTP_DAILY_SEND_LIMIT = Number(process.env.OTP_DAILY_SEND_LIMIT || 10);
+const VERIFY_FAIL_LOCK_MS = Number(process.env.VERIFY_FAIL_LOCK_MS || 15 * 60 * 1000);
+const REQUIRE_VERIFIED = String(process.env.REQUIRE_VERIFIED || "false").toLowerCase() === "true";
+const OTP_SEND_STATE_KEY = "otp-sends";
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -211,15 +231,86 @@ function otpKey(audience, accountId, purpose) {
   return `${audience}:${accountId}:${purpose}`;
 }
 
-function deliverOtp({ channel, dest, purpose, code, audience }) {
-  process.stdout.write(
-    `[AUTH_OTP] audience=${audience} purpose=${purpose} channel=${channel} dest=${dest} code=${code}\n`,
-  );
+// --- OTP send-rate guards (per destination) -------------------------------
+
+function otpSendState() {
+  if (!store[OTP_SEND_STATE_KEY] || typeof store[OTP_SEND_STATE_KEY] !== "object") {
+    store[OTP_SEND_STATE_KEY] = {};
+  }
+  return store[OTP_SEND_STATE_KEY];
+}
+
+/**
+ * Enforce the per-destination resend cooldown and daily send cap.
+ * Returns { ok: true } or { ok: false, retryAfterSec, error }.
+ */
+function checkOtpSendRate(dest) {
+  pruneOtpSendState();
+  return guardCheckOtpSendRate(otpSendState(), dest, {
+    cooldownMs: OTP_RESEND_COOLDOWN_MS,
+    dailyLimit: OTP_DAILY_SEND_LIMIT,
+  });
+}
+
+function recordOtpSend(dest) {
+  guardRecordOtpSend(otpSendState(), dest);
+  persist();
+}
+
+function pruneOtpSendState() {
+  guardPruneOtpSendState(otpSendState(), Date.now());
+}
+
+/** Lock check for repeated failed OTP confirm attempts (verification purposes). */
+function verificationLockOk(otpKeyString) {
+  const entry = store.otps?.[otpKeyString];
+  if (!entry?.lockUntil) return true;
+  return !isOtpSendLocked(entry, Date.now());
+}
+
+function markVerificationLock(otpKeyString) {
+  const entry = store.otps?.[otpKeyString];
+  if (entry && entry.attempts >= 5) {
+    entry.lockUntil = new Date(Date.now() + VERIFY_FAIL_LOCK_MS).toISOString();
+    persist();
+  }
+}
+
+async function deliverOtp({ channel, dest, purpose, code, audience }) {
+  const providers = notifyProviderStatus();
+  const liveCapable =
+    NOTIFY_MODE === "live" && (channel === "email" ? Boolean(providers.email) : Boolean(providers.sms));
+  if (!liveCapable) {
+    // Log mode: previous dev behaviour, preserved exactly.
+    process.stdout.write(
+      `[AUTH_OTP] audience=${audience} purpose=${purpose} channel=${channel} dest=${dest} code=${code}\n`,
+    );
+    return {
+      channel,
+      maskedDest: maskDest(channel, dest),
+      delivered: true,
+      provider: "log",
+      ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
+    };
+  }
+  const result = await deliverOtpCodeLive({ channel, dest, purpose, code });
+  if (!result.ok) {
+    process.stderr.write(
+      `[AUTH_OTP] delivery FAILED audience=${audience} purpose=${purpose} channel=${result.channel} dest=${result.maskedDest} provider=${result.provider} error=${result.error || "unknown"}\n`,
+    );
+    return {
+      channel: result.channel,
+      maskedDest: result.maskedDest,
+      delivered: false,
+      provider: result.provider,
+      error: "We could not send the code right now. Please try again in a moment.",
+    };
+  }
   return {
-    channel,
-    maskedDest: maskDest(channel, dest),
+    channel: result.channel,
+    maskedDest: result.maskedDest,
     delivered: true,
-    ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
+    provider: result.provider,
   };
 }
 
@@ -230,6 +321,48 @@ function patientChannels(wallet) {
     phone: wallet?.auth?.phone || normalizePhone(wallet?.patient?.phone),
     email: normalizeEmail(wallet?.patient?.email || ""),
   };
+}
+
+// --- Account verification (phone + email) ---------------------------------
+
+function emptyVerification() {
+  return {
+    phone: { verified: false, at: null },
+    email: { verified: false, at: null },
+  };
+}
+
+/** Ensure the verification block exists on a wallet (idempotent). */
+function ensureVerification(wallet) {
+  if (!wallet.auth) wallet.auth = {};
+  const current = wallet.auth.verification;
+  wallet.auth.verification = {
+    phone: {
+      verified: Boolean(current?.phone?.verified),
+      at: current?.phone?.at || null,
+    },
+    email: {
+      verified: Boolean(current?.email?.verified),
+      at: current?.email?.at || null,
+    },
+  };
+  return wallet.auth.verification;
+}
+
+/** Ensure the verification block exists on a clinician (idempotent). */
+function ensureClinicianVerification(clinician) {
+  const current = clinician.verification;
+  clinician.verification = {
+    phone: {
+      verified: Boolean(current?.phone?.verified),
+      at: current?.phone?.at || null,
+    },
+    email: {
+      verified: Boolean(current?.email?.verified),
+      at: current?.email?.at || null,
+    },
+  };
+  return clinician.verification;
 }
 
 function resolvePatientAccount(identifier) {
@@ -372,7 +505,7 @@ function chooseOtpChannel(account, preferred) {
   return null;
 }
 
-function issueOtp({ audience, accountId, purpose, channel, dest }) {
+async function issueOtp({ audience, accountId, purpose, channel, dest }) {
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   const code = makeOtpCode();
   const key = otpKey(audience, accountId, purpose);
@@ -388,7 +521,13 @@ function issueOtp({ audience, accountId, purpose, channel, dest }) {
     createdAt: new Date().toISOString(),
   };
   persist();
-  return { code, key, delivery: deliverOtp({ channel, dest, purpose, code, audience }) };
+  const delivery = await deliverOtp({ channel, dest, purpose, code, audience });
+  if (!delivery.delivered) {
+    // Do not keep an undeliverable code around: the user never received it.
+    delete store.otps[key];
+    persist();
+  }
+  return { code, key, delivery };
 }
 
 function consumeOtp({ audience, accountId, purpose, code }) {
@@ -577,6 +716,7 @@ function clinicianPublic(clinician) {
     bio: clinician.bio || "",
     photoUrl: clinician.photoUrl || "",
     availability: normalizeAvailability(clinician.availability),
+    verification: ensureClinicianVerification(clinician),
   };
 }
 
@@ -1754,8 +1894,16 @@ function walletPayload(wallet) {
   const refills = store.refillRequests
     .filter((item) => item.patientPhone === phone)
     .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+  const verification = ensureVerification(wallet);
+  const providers = notifyProviderStatus();
   return {
     patient: wallet.patient,
+    verification: {
+      ...verification,
+      canVerifyEmail: Boolean(providers.email || providers.sms) && !verification.email.verified && Boolean(patientChannels(wallet).email),
+      canVerifyPhone: Boolean(providers.email || providers.sms) && !verification.phone.verified,
+      required: REQUIRE_VERIFIED,
+    },
     appointment: unscheduled
       ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
       : appointment,
@@ -2964,6 +3112,118 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // --- Account verification (WS-1) for clinician accounts ----------------
+
+    if (method === "POST" && path === "/v1/provider/verify/request") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const body = await readBody(req);
+      const channel = String(body.channel || "email").trim().toLowerCase();
+      if (!["phone", "email"].includes(channel)) {
+        send(res, 400, { error: "Channel must be phone or email." });
+        return;
+      }
+      const verification = ensureClinicianVerification(clinician);
+      if (verification[channel].verified) {
+        send(res, 409, {
+          error: channel === "email" ? "Your email is already verified." : "Your phone is already verified.",
+        });
+        return;
+      }
+      const dest = channel === "email" ? normalizeEmail(clinician.email || "") : normalizePhone(clinician.phone);
+      if (!dest) {
+        send(res, 400, {
+          error:
+            channel === "email"
+              ? "No email address on this clinician profile."
+              : "No phone number on this clinician profile.",
+        });
+        return;
+      }
+      const rate = checkOtpSendRate(dest);
+      if (!rate.ok) {
+        send(res, 429, { error: rate.error, retryAfterSec: rate.retryAfterSec });
+        return;
+      }
+      const purpose = channel === "email" ? "verify_email" : "verify_phone";
+      const issued = await issueOtp({
+        audience: "provider",
+        accountId: clinician.username,
+        purpose,
+        channel,
+        dest,
+      });
+      if (!issued.delivery.delivered) {
+        send(res, 502, {
+          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
+        });
+        return;
+      }
+      recordOtpSend(dest);
+      persist();
+      send(res, 200, {
+        ok: true,
+        channel: issued.delivery.channel,
+        maskedDest: issued.delivery.maskedDest,
+        provider: issued.delivery.provider,
+        expiresInSec: Math.round(OTP_TTL_MS / 1000),
+        ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
+        policy: `Enter the 6-digit code sent to your ${issued.delivery.channel === "email" ? "email" : "phone"}. Codes expire in 10 minutes and allow 5 attempts.`,
+      });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/provider/verify/confirm") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const body = await readBody(req);
+      const channel = String(body.channel || "email").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      if (!["phone", "email"].includes(channel)) {
+        send(res, 400, { error: "Channel must be phone or email." });
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        send(res, 400, { error: "Enter the 6-digit code you received." });
+        return;
+      }
+      const verification = ensureClinicianVerification(clinician);
+      if (verification[channel].verified) {
+        send(res, 409, {
+          error: channel === "email" ? "Your email is already verified." : "Your phone is already verified.",
+        });
+        return;
+      }
+      const purpose = channel === "email" ? "verify_email" : "verify_phone";
+      const key = otpKey("provider", clinician.username, purpose);
+      if (!verificationLockOk(key)) {
+        send(res, 429, {
+          error: "Too many failed attempts. Request a new code in a few minutes.",
+        });
+        return;
+      }
+      const checked = consumeOtp({
+        audience: "provider",
+        accountId: clinician.username,
+        purpose,
+        code,
+      });
+      if (!checked.ok) {
+        markVerificationLock(key);
+        send(res, 401, { error: checked.error });
+        return;
+      }
+      clinician.verification[channel] = { verified: true, at: new Date().toISOString() };
+      persist();
+      send(res, 200, {
+        ok: true,
+        channel,
+        verification: clinician.verification,
+        message: channel === "email" ? "Your email address is now verified." : "Your phone number is now verified.",
+      });
+      return;
+    }
+
     if (method === "PUT" && path === "/v1/provider/profile") {
       const clinician = requireClinicianAuth(req, res);
       if (!clinician) return;
@@ -3366,6 +3626,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         phone,
         pinHash: hashPin(pin),
         token,
+        verification: emptyVerification(),
       };
       if (!wallet.appointment) wallet.appointment = emptyAppointment();
       if (!Array.isArray(wallet.records)) wallet.records = [];
@@ -3389,6 +3650,21 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       if (account.wallet.auth.pinHash !== hashPin(pin) || !/^\d{6}$/.test(pin)) {
         send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
+      }
+      // Soft verification gate (WS-1): off by default; REQUIRE_VERIFIED=true
+      // forces phone OR email verification before PIN sign-in.
+      if (REQUIRE_VERIFIED) {
+        const verification = ensureVerification(account.wallet);
+        const anyVerified = verification.phone.verified || verification.email.verified;
+        if (!anyVerified) {
+          addLog(account.wallet, account.wallet.patient.fullName, "Sign in blocked: account not verified");
+          persist();
+          send(res, 403, {
+            error: "Verify your phone or email before signing in. Request a code from the verification screen.",
+            code: "VERIFICATION_REQUIRED",
+          });
+          return;
+        }
       }
       send(res, 200, issuePatientSession(account.wallet));
       return;
@@ -3424,13 +3700,26 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         });
         return;
       }
-      const issued = issueOtp({
+      // Per-destination abuse guards: resend cooldown + daily send cap.
+      const rate = checkOtpSendRate(channelPick.dest);
+      if (!rate.ok) {
+        send(res, 429, { error: rate.error, retryAfterSec: rate.retryAfterSec });
+        return;
+      }
+      const issued = await issueOtp({
         audience: account.audience,
         accountId: account.accountId,
         purpose,
         channel: channelPick.channel,
         dest: channelPick.dest,
       });
+      if (!issued.delivery.delivered) {
+        send(res, 502, {
+          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
+        });
+        return;
+      }
+      recordOtpSend(channelPick.dest);
       const viaEmergency = channelPick.via === "emergency";
       send(res, 200, {
         ok: true,
@@ -3439,6 +3728,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         channel: issued.delivery.channel,
         via: channelPick.via || channelPick.channel,
         maskedDest: issued.delivery.maskedDest,
+        provider: issued.delivery.provider,
         expiresInSec: Math.round(OTP_TTL_MS / 1000),
         ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
         policy:
@@ -3459,10 +3749,26 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       const code = String(body.code || "").trim();
       const audience = String(body.audience || "patient").trim().toLowerCase();
       const purpose = String(body.purpose || "login").trim().toLowerCase();
+      if (!["patient", "provider"].includes(audience)) {
+        send(res, 400, { error: "Audience must be patient or provider." });
+        return;
+      }
+      if (!["login", "reset"].includes(purpose)) {
+        send(res, 400, { error: "Purpose must be login or reset." });
+        return;
+      }
       const account = resolveAccount(identifier, audience);
       if (!account) {
         send(res, 404, {
           error: "No account matches that username, email, phone or Samba ID.",
+        });
+        return;
+      }
+      const otpEntry = store.otps?.[otpKey(account.audience, account.accountId, purpose)];
+      if (otpEntry && !verificationLockOk(otpKey(account.audience, account.accountId, purpose))) {
+        send(res, 429, {
+          error: "Too many failed attempts. Request a new code in a few minutes.",
+          retryAfterSec: Math.max(1, Math.ceil((new Date(otpEntry.lockUntil).getTime() - Date.now()) / 1000)),
         });
         return;
       }
@@ -3473,6 +3779,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         code,
       });
       if (!checked.ok) {
+        markVerificationLock(otpKey(account.audience, account.accountId, purpose));
         send(res, 401, { error: checked.error });
         return;
       }
@@ -3499,6 +3806,126 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         resetTicket: ticket,
         expiresInSec: Math.round(OTP_TTL_MS / 1000),
         policy: "Use this ticket once to set a new 6-digit PIN.",
+      });
+      return;
+    }
+
+    // --- Account verification (WS-1): request a code for phone or email ------
+
+    if (method === "POST" && path === "/v1/auth/verify/request") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const body = await readBody(req);
+      const channel = String(body.channel || "phone").trim().toLowerCase();
+      if (!["phone", "email"].includes(channel)) {
+        send(res, 400, { error: "Channel must be phone or email." });
+        return;
+      }
+      ensureVerification(wallet);
+      if (channel === "phone") {
+        if (wallet.auth.verification.phone.verified) {
+          send(res, 409, { error: "Your phone is already verified." });
+          return;
+        }
+      } else if (wallet.auth.verification.email.verified) {
+        send(res, 409, { error: "Your email is already verified." });
+        return;
+      }
+      const channels = patientChannels(wallet);
+      const dest = channel === "phone" ? channels.phone : channels.email;
+      if (!dest) {
+        send(res, 400, {
+          error:
+            channel === "phone"
+              ? "No phone number on file for this wallet."
+              : "No email address on file. Add one on your profile first.",
+        });
+        return;
+      }
+      const rate = checkOtpSendRate(dest);
+      if (!rate.ok) {
+        send(res, 429, { error: rate.error, retryAfterSec: rate.retryAfterSec });
+        return;
+      }
+      const purpose = channel === "phone" ? "verify_phone" : "verify_email";
+      const issued = await issueOtp({
+        audience: "patient",
+        accountId: wallet.auth.phone,
+        purpose,
+        channel,
+        dest,
+      });
+      if (!issued.delivery.delivered) {
+        send(res, 502, {
+          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
+        });
+        return;
+      }
+      recordOtpSend(dest);
+      addLog(wallet, wallet.patient.fullName, `Verification code sent to ${issued.delivery.maskedDest} (${channel})`);
+      persist();
+      send(res, 200, {
+        ok: true,
+        channel: issued.delivery.channel,
+        maskedDest: issued.delivery.maskedDest,
+        provider: issued.delivery.provider,
+        expiresInSec: Math.round(OTP_TTL_MS / 1000),
+        ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
+        policy: `Enter the 6-digit code sent to your ${issued.delivery.channel === "email" ? "email" : "phone"}. Codes expire in 10 minutes and allow 5 attempts.`,
+      });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/verify/confirm") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const body = await readBody(req);
+      const channel = String(body.channel || "phone").trim().toLowerCase();
+      const code = String(body.code || "").trim();
+      if (!["phone", "email"].includes(channel)) {
+        send(res, 400, { error: "Channel must be phone or email." });
+        return;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        send(res, 400, { error: "Enter the 6-digit code you received." });
+        return;
+      }
+      ensureVerification(wallet);
+      if (channel === "phone" && wallet.auth.verification.phone.verified) {
+        send(res, 409, { error: "Your phone is already verified." });
+        return;
+      }
+      if (channel === "email" && wallet.auth.verification.email.verified) {
+        send(res, 409, { error: "Your email is already verified." });
+        return;
+      }
+      const purpose = channel === "phone" ? "verify_phone" : "verify_email";
+      const key = otpKey("patient", wallet.auth.phone, purpose);
+      if (!verificationLockOk(key)) {
+        send(res, 429, {
+          error: "Too many failed attempts. Request a new code in a few minutes.",
+        });
+        return;
+      }
+      const checked = consumeOtp({
+        audience: "patient",
+        accountId: wallet.auth.phone,
+        purpose,
+        code,
+      });
+      if (!checked.ok) {
+        markVerificationLock(key);
+        send(res, 401, { error: checked.error });
+        return;
+      }
+      wallet.auth.verification[channel] = { verified: true, at: new Date().toISOString() };
+      addLog(wallet, wallet.patient.fullName, `Account ${channel} verified`);
+      persist();
+      send(res, 200, {
+        ok: true,
+        channel,
+        verification: wallet.auth.verification,
+        message: channel === "phone" ? "Your phone number is now verified." : "Your email address is now verified.",
       });
       return;
     }

@@ -73,6 +73,46 @@ class AuthResult {
   final WalletPayload wallet;
 }
 
+/// Phone/email verification state for the signed-in account (WS-1).
+class VerificationStatus {
+  const VerificationStatus({
+    required this.phoneVerified,
+    required this.emailVerified,
+    this.canVerifyPhone = false,
+    this.canVerifyEmail = false,
+    this.required = false,
+  });
+
+  final bool phoneVerified;
+  final bool emailVerified;
+  final bool canVerifyPhone;
+  final bool canVerifyEmail;
+  final bool required;
+
+  bool get needsAttention =>
+      !phoneVerified && !emailVerified;
+
+  /// Signed-out / not yet loaded state.
+  const VerificationStatus.unverified()
+      : phoneVerified = false,
+        emailVerified = false,
+        canVerifyPhone = false,
+        canVerifyEmail = false,
+        required = false;
+
+  factory VerificationStatus.fromJson(Map<String, dynamic> json) {
+    final phone = json['phone'];
+    final email = json['email'];
+    return VerificationStatus(
+      phoneVerified: phone is Map && phone['verified'] == true,
+      emailVerified: email is Map && email['verified'] == true,
+      canVerifyPhone: json['canVerifyPhone'] == true,
+      canVerifyEmail: json['canVerifyEmail'] == true,
+      required: json['required'] == true,
+    );
+  }
+}
+
 class SambaApi {
   SambaApi({String? baseUrl, String? token})
       : baseUrl = resolveApiBaseUrl(baseUrl),
@@ -138,6 +178,32 @@ class SambaApi {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Request a verification code for the signed-in account (WS-1).
+  Future<OtpChallenge> requestVerification({
+    required String channel,
+  }) async {
+    final json = await _post('/v1/auth/verify/request', {
+      'channel': channel,
+    });
+    return OtpChallenge.fromJson(json);
+  }
+
+  /// Confirm a verification code for the signed-in account (WS-1).
+  Future<VerificationStatus> confirmVerification({
+    required String channel,
+    required String code,
+  }) async {
+    final json = await _post('/v1/auth/verify/confirm', {
+      'channel': channel,
+      'code': code,
+    });
+    final verification = json['verification'];
+    if (verification is Map<String, dynamic>) {
+      return VerificationStatus.fromJson(verification);
+    }
+    return const VerificationStatus.unverified();
   }
 
   Map<String, dynamic> _decode(http.Response response) {
@@ -536,6 +602,7 @@ class WalletPayload {
     this.reminders = const [],
     this.careTeam = const [],
     this.refillRequests = const [],
+    this.verification = const VerificationStatus.unverified(),
   });
 
   final List<HealthEvent> records;
@@ -546,14 +613,19 @@ class WalletPayload {
   final List<CareReminder> reminders;
   final List<ClinicianProfile> careTeam;
   final List<RefillRequest> refillRequests;
+  final VerificationStatus verification;
 
   factory WalletPayload.fromJson(Map<String, dynamic> json) {
     final rawAppointment = json['appointment'];
     final rawPatient = json['patient'];
+    final rawVerification = json['verification'];
     return WalletPayload(
       patient: rawPatient is Map<String, dynamic>
           ? patientFromJson(rawPatient)
           : null,
+      verification: rawVerification is Map<String, dynamic>
+          ? VerificationStatus.fromJson(rawVerification)
+          : const VerificationStatus.unverified(),
       records: [
         for (final item in json['records'] as List<dynamic>? ?? const [])
           healthEventFromJson(item as Map<String, dynamic>),

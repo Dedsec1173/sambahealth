@@ -250,6 +250,76 @@ class SambaCard extends StatelessWidget {
   }
 }
 
+/// Compact call-to-action shown while a phone or email is still unverified.
+class VerificationBanner extends StatelessWidget {
+  const VerificationBanner({
+    super.key,
+    required this.title,
+    required this.body,
+    required this.actionLabel,
+    required this.onTap,
+    this.required = false,
+  });
+
+  final String title;
+  final String body;
+  final String actionLabel;
+  final VoidCallback onTap;
+
+  /// When true the account cannot sign in until it is verified.
+  final bool required;
+
+  @override
+  Widget build(BuildContext context) {
+    final tint = required ? AppColors.dangerSoft : AppColors.mintSoft;
+    final ink = required ? AppColors.danger : AppColors.forest;
+    return SambaCard(
+      onTap: onTap,
+      accent: required ? AppColors.danger : AppColors.clay,
+      padding: const EdgeInsets.fromLTRB(18, 16, 14, 16),
+      child: Row(
+        children: [
+          IconTile(
+            icon: required ? Icons.gpp_maybe_rounded : Icons.verified_user_outlined,
+            tint: tint,
+            color: ink,
+            size: 42,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  body,
+                  style: GoogleFonts.manrope(
+                    color: AppColors.muted,
+                    fontSize: 12.5,
+                    height: 1.35,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton.tonal(
+            onPressed: onTap,
+            child: Text(actionLabel),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.light = false});
 

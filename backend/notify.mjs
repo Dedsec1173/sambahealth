@@ -1,0 +1,291 @@
+// Samba Health notifier: SMS + email delivery for OTP codes.
+//
+// Provider selection is env-driven and provider-agnostic:
+//   SMS   → Africa's Talking or Twilio
+//   Email → Brevo (default) or Resend
+//
+// Cameroon note: Africa's Talking does not operate locally in Cameroon (it can
+// only reach +237 as an international destination), while Twilio supports CM
+// directly over an international long code. For a Cameroon pilot, set the
+// TWILIO_* variables; see docs/sms-email-setup.md.
+// When no credentials are configured the notifier runs in "log" mode and
+// only prints the message (previous dev behaviour, preserved).
+//
+// Contract: exported functions NEVER throw. Every send returns
+// { ok, provider, error?, detail? } so callers can decide how to respond.
+// All outbound calls use fetch with a hard timeout (no SDK dependencies).
+
+const NOTIFY_TIMEOUT_MS = Number(process.env.NOTIFY_TIMEOUT_MS || 10_000);
+
+const BREVO_API_KEY = process.env.BREVO_API_KEY || "";
+const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || "";
+const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || "Samba Health";
+const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
+const RESEND_FROM = process.env.RESEND_FROM || "";
+
+const AT_USERNAME = process.env.AFRICASTALKING_USERNAME || "";
+const AT_API_KEY = process.env.AFRICASTALKING_API_KEY || "";
+const AT_SENDER_ID = process.env.AFRICASTALKING_SENDER_ID || "";
+const TWILIO_SID = process.env.TWILIO_ACCOUNT_SID || "";
+const TWILIO_AUTH_TOKEN = process.env.TWILIO_AUTH_TOKEN || "";
+const TWILIO_FROM = process.env.TWILIO_FROM || "";
+
+// Default country code used to build E.164 numbers from local digits
+// (Samba stores Cameroon numbers without the country code).
+const DEFAULT_COUNTRY_CODE = String(process.env.NOTIFY_DEFAULT_COUNTRY || "237").replace(/\D/g, "");
+
+const PURPOSE_LABELS = {
+  login: "sign-in",
+  reset: "PIN reset",
+  verify_phone: "phone verification",
+  verify_email: "email verification",
+};
+
+// ---------------------------------------------------------------------------
+// Pure helpers (unit-tested in backend/notify.test.mjs)
+// ---------------------------------------------------------------------------
+
+/** Build an E.164 number from the digits the app stores (no country code). */
+export function toE164(phone) {
+  let digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  if (digits.startsWith(DEFAULT_COUNTRY_CODE) && digits.length > 9) {
+    return `+${digits}`;
+  }
+  return `+${DEFAULT_COUNTRY_CODE}${digits}`;
+}
+
+/** Mask a destination for API responses and logs. */
+export function maskDestination(channel, dest) {
+  const value = String(dest || "");
+  if (channel === "email") {
+    const [user, domain] = value.split("@");
+    if (!domain) return "***";
+    const safeUser = user.length <= 2 ? `${user[0] || "*"}*` : `${user.slice(0, 2)}***`;
+    return `${safeUser}@${domain}`;
+  }
+  if (value.length < 4) return "***";
+  return `***${value.slice(-4)}`;
+}
+
+/** Plain-text body for an OTP message. Kept short enough for one SMS segment. */
+export function buildOtpMessage({ purpose, code }) {
+  const label = PURPOSE_LABELS[purpose] || "verification";
+  return `Samba Health: your ${label} code is ${code}. It expires in 10 minutes. Never share this code.`;
+}
+
+export function buildOtpEmail({ purpose, code }) {
+  const label = PURPOSE_LABELS[purpose] || "verification";
+  const subject = `Samba Health code: ${code}`;
+  const text =
+    `Your Samba Health ${label} code is ${code}.\n\n` +
+    `This code expires in 10 minutes and allows 5 attempts.\n` +
+    `If you did not request it, ignore this email and your account stays safe.\n\n` +
+    `Samba Health - I am because we are.`;
+  return { subject, text };
+}
+
+function firstConfigured(pairs) {
+  for (const [name, ready] of pairs) {
+    if (ready()) return name;
+  }
+  return null;
+}
+
+const smsReady = {
+  "africastalking": () => Boolean(AT_USERNAME && AT_API_KEY),
+  "twilio": () => Boolean(TWILIO_SID && TWILIO_AUTH_TOKEN && TWILIO_FROM),
+};
+const emailReady = {
+  "brevo": () => Boolean(BREVO_API_KEY && BREVO_SENDER_EMAIL),
+  "resend": () => Boolean(RESEND_API_KEY && RESEND_FROM),
+};
+
+/** Which SMS/email providers are configured right now (null = log mode). */
+export function providerStatus() {
+  return {
+    sms: firstConfigured(Object.entries(smsReady)),
+    email: firstConfigured(Object.entries(emailReady)),
+  };
+}
+
+async function postJson(url, headers, body) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), NOTIFY_TIMEOUT_MS);
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    const text = await response.text();
+    let parsed = null;
+    try {
+      parsed = text ? JSON.parse(text) : null;
+    } catch {
+      parsed = null;
+    }
+    if (!response.ok) {
+      const detail = parsed?.message || parsed?.error || text.slice(0, 200);
+      return { ok: false, status: response.status, detail };
+    }
+    return { ok: true, status: response.status, body: parsed };
+  } catch (error) {
+    const reason = error?.name === "AbortError" ? `timed out after ${NOTIFY_TIMEOUT_MS}ms` : error?.message;
+    return { ok: false, status: 0, detail: reason };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Channel senders
+// ---------------------------------------------------------------------------
+
+async function sendViaAfricastalking({ toE164: to, message }) {
+  const params = new URLSearchParams({
+    username: AT_USERNAME,
+    to,
+    message,
+  });
+  if (AT_SENDER_ID) params.set("from", AT_SENDER_ID);
+  const result = await postJson(
+    "https://api.africastalking.com/version1/messaging",
+    {
+      apiKey: AT_API_KEY,
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json",
+    },
+    params.toString(),
+  );
+  // Africa's Talking returns HTTP 201 with per-recipient status in the body.
+  if (result.ok && result.body?.SMSMessageData?.Recipients?.length) {
+    const status = String(result.body.SMSMessageData.Recipients[0].status || "").toLowerCase();
+    const ok = status !== "failed" && status !== "rejected";
+    return { ok, provider: "africastalking", error: ok ? undefined : `recipients status: ${status}` };
+  }
+  if (result.ok) return { ok: true, provider: "africastalking" };
+  return { ok: false, provider: "africastalking", error: result.detail };
+}
+
+async function sendViaTwilio({ toE164: to, message }) {
+  const params = new URLSearchParams({ To: to, From: TWILIO_FROM, Body: message });
+  const auth = Buffer.from(`${TWILIO_SID}:${TWILIO_AUTH_TOKEN}`).toString("base64");
+  const result = await postJson(
+    `https://api.twilio.com/2010-04-01/Accounts/${TWILIO_SID}/Messages.json`,
+    {
+      Authorization: `Basic ${auth}`,
+      "Content-Type": "application/x-www-form-urlencoded",
+    },
+    params.toString(),
+  );
+  if (result.ok) return { ok: true, provider: "twilio" };
+  return { ok: false, provider: "twilio", error: result.detail };
+}
+
+async function sendViaBrevo({ toEmail, subject, text }) {
+  const result = await postJson(
+    "https://api.brevo.com/v3/smtp/email",
+    {
+      "api-key": BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    {
+      sender: { email: BREVO_SENDER_EMAIL, name: BREVO_SENDER_NAME },
+      to: [{ email: toEmail }],
+      subject,
+      textContent: text,
+    },
+  );
+  if (result.ok) return { ok: true, provider: "brevo" };
+  return { ok: false, provider: "brevo", error: result.detail };
+}
+
+async function sendViaResend({ toEmail, subject, text }) {
+  const result = await postJson(
+    "https://api.resend.com/emails",
+    {
+      Authorization: `Bearer ${RESEND_API_KEY}`,
+      "Content-Type": "application/json",
+    },
+    { from: RESEND_FROM, to: [toEmail], subject, text },
+  );
+  if (result.ok) return { ok: true, provider: "resend" };
+  return { ok: false, provider: "resend", error: result.detail };
+}
+
+// ---------------------------------------------------------------------------
+// Public send API
+// ---------------------------------------------------------------------------
+
+/**
+ * Send an SMS. Returns { ok, provider, error? }; never throws.
+ * Log mode (no provider configured) always reports ok with provider "log".
+ */
+export async function sendSms({ to, message }) {
+  const provider = providerStatus().sms;
+  const text = String(message || "").trim();
+  if (!to || !text) return { ok: false, provider, error: "Missing destination or message." };
+  // Validate the destination in every mode so log mode behaves like live mode.
+  const toE164Value = toE164(to);
+  if (!/^\+\d{8,15}$/.test(toE164Value)) {
+    return { ok: false, provider, error: `Phone number "${maskDestination("phone", to)}" is not a valid E.164 destination.` };
+  }
+  if (!provider) {
+    process.stdout.write(`[NOTIFY:sms] (log mode) to=${maskDestination("phone", toE164Value)} text=${text}\n`);
+    return { ok: true, provider: "log" };
+  }
+  const payload = { toE164: toE164Value, message: text };
+  return provider === "africastalking" ? sendViaAfricastalking(payload) : sendViaTwilio(payload);
+}
+
+/**
+ * Send an email. Returns { ok, provider, error? }; never throws.
+ * Log mode (no provider configured) always reports ok with provider "log".
+ */
+export async function sendEmail({ to, subject, text }) {
+  const provider = providerStatus().email;
+  const title = String(subject || "").trim();
+  const body = String(text || "").trim();
+  if (!to || !title || !body) return { ok: false, provider, error: "Missing destination, subject or body." };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    return { ok: false, provider, error: "Destination email is not valid." };
+  }
+  if (!provider) {
+    process.stdout.write(`[NOTIFY:email] (log mode) to=${maskDestination("email", to)} subject=${title}\n`);
+    return { ok: true, provider: "log" };
+  }
+  const payload = { toEmail: to, subject: title, text: body };
+  return provider === "brevo" ? sendViaBrevo(payload) : sendViaResend(payload);
+}
+
+/**
+ * Deliver an OTP over the requested channel, switching automatically when the
+ * channel is "phone" but no SMS provider is configured while an email provider is.
+ * Returns { ok, provider, channel, dest, maskedDest, error? }.
+ */
+export async function deliverOtpCode({ channel, dest, purpose, code }) {
+  const status = providerStatus();
+  let effectiveChannel = channel === "email" ? "email" : "phone";
+  // If the wanted channel has no provider but the other one does, switch.
+  if (effectiveChannel === "phone" && !status.sms && status.email) effectiveChannel = "email";
+  if (effectiveChannel === "email" && !status.email && status.sms) effectiveChannel = "phone";
+
+  let result;
+  if (effectiveChannel === "email") {
+    const { subject, text } = buildOtpEmail({ purpose, code });
+    result = await sendEmail({ to: dest, subject, text });
+  } else {
+    result = await sendSms({ to: dest, message: buildOtpMessage({ purpose, code }) });
+  }
+  return {
+    ok: Boolean(result.ok),
+    provider: result.provider || "log",
+    channel: effectiveChannel,
+    dest,
+    maskedDest: maskDestination(effectiveChannel, dest),
+    error: result.error,
+  };
+}

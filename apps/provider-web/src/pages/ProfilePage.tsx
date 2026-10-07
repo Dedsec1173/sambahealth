@@ -1,4 +1,5 @@
 import { FormEvent, useMemo, useState } from "react";
+import { api } from "../api";
 import { useAuth } from "../auth";
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -29,7 +30,7 @@ function mediaUrl(path?: string) {
 }
 
 export function ProfilePage() {
-  const { user, profile, updateProfile } = useAuth();
+  const { user, profile, updateProfile, refreshProfile, token } = useAuth();
   const [form, setForm] = useState({
     fullName: profile?.fullName || user?.name || "",
     title: profile?.title || "",
@@ -48,6 +49,13 @@ export function ProfilePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hint, setHint] = useState<string | null>(null);
+  const [verifyOpen, setVerifyOpen] = useState(false);
+  const [verifyCode, setVerifyCode] = useState("");
+  const [verifyBusy, setVerifyBusy] = useState(false);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
+  const [verifyHint, setVerifyHint] = useState<string | null>(null);
+
+  const emailVerified = profile?.verification?.email?.verified === true;
 
   const preview = useMemo(() => {
     if (photoBase64) return photoBase64;
@@ -77,6 +85,54 @@ export function ProfilePage() {
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read photo.");
+    }
+  }
+
+  // Sends a verification code to the clinician's own email address.
+  async function onRequestEmailCode() {
+    if (!token) {
+      setVerifyError("Sign in again to verify your email.");
+      return;
+    }
+    setVerifyBusy(true);
+    setVerifyError(null);
+    setVerifyHint(null);
+    try {
+      const data = (await api.requestVerification("email")) as {
+        maskedDest?: string;
+        devOtp?: string;
+      };
+      setVerifyOpen(true);
+      setVerifyHint(
+        `Code sent to ${data.maskedDest || "your email"}.` +
+          (data.devOtp ? ` Dev code: ${data.devOtp}` : ""),
+      );
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : "Could not send the code.");
+    } finally {
+      setVerifyBusy(false);
+    }
+  }
+
+  // Confirms the emailed code and refreshes the badge state.
+  async function onConfirmEmailCode(event: FormEvent) {
+    event.preventDefault();
+    if (!/^\d{6}$/.test(verifyCode.trim())) {
+      setVerifyError("Enter the 6-digit code you received.");
+      return;
+    }
+    setVerifyBusy(true);
+    setVerifyError(null);
+    try {
+      await api.confirmVerification("email", verifyCode.trim());
+      await refreshProfile();
+      setVerifyOpen(false);
+      setVerifyCode("");
+      setVerifyHint("Email verified.");
+    } catch (err) {
+      setVerifyError(err instanceof Error ? err.message : "Could not verify that code.");
+    } finally {
+      setVerifyBusy(false);
     }
   }
 
@@ -224,6 +280,39 @@ export function ProfilePage() {
               value={form.email}
               onChange={(e) => setForm((c) => ({ ...c, email: e.target.value }))}
             />
+            <span className={`chip ${emailVerified ? "chipVerified" : ""}`}>
+              {emailVerified ? "Email verified" : "Email not verified"}
+            </span>
+            {!emailVerified && token ? (
+              <button
+                className="btn"
+                type="button"
+                onClick={onRequestEmailCode}
+                disabled={verifyBusy}
+              >
+                {verifyBusy ? "Sending…" : "Verify email"}
+              </button>
+            ) : null}
+            {!emailVerified && !token ? (
+              <span className="fieldHint">Sign in with the API to verify your email.</span>
+            ) : null}
+            {verifyOpen ? (
+              <form className="row" onSubmit={onConfirmEmailCode}>
+                <input
+                  className="field"
+                  inputMode="numeric"
+                  maxLength={6}
+                  placeholder="6-digit code"
+                  value={verifyCode}
+                  onChange={(e) => setVerifyCode(e.target.value)}
+                />
+                <button className="btn btnPrimary" type="submit" disabled={verifyBusy}>
+                  {verifyBusy ? "Checking…" : "Confirm code"}
+                </button>
+              </form>
+            ) : null}
+            {verifyHint ? <span className="fieldHint">{verifyHint}</span> : null}
+            {verifyError ? <span className="chipAlert">{verifyError}</span> : null}
           </label>
           <label>
             Years experience

@@ -306,5 +306,39 @@
   "specialtyUrgentCare": "Urgences",
   "specialtyHospital": "Hôpital",
 
+  "verifyAccountTitle": "Vérifiez votre compte",
+  "verifyAccountSubtitle": "Confirmez votre téléphone et votre email pour ne jamais perdre l'accès à votre portefeuille et recevoir les alertes de soins.",
+  "verifyPhoneLabel": "Téléphone",
+  "verifyEmailLabel": "Email",
+  "verifyStatusVerified": "Vérifié",
+  "verifyStatusUnverified": "Non vérifié",
+  "verifyAction": "Vérifier",
+  "verifyAddEmailHint": "Ajoutez un email à votre profil pour le vérifier.",
+  "verifySendCode": "Envoyer le code",
+  "verifySendingCode": "Envoi du code…",
+  "verifyCodeSentTo": "Code envoyé à {dest}",
+  "@verifyCodeSentTo": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "verifyCodeLabel": "Code à 6 chiffres",
+  "verifyConfirmCode": "Confirmer le code",
+  "verifyConfirming": "Vérification…",
+  "verifyResend": "Renvoyer le code",
+  "verifyResendIn": "Renvoyer dans {seconds}s",
+  "@verifyResendIn": {
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "verifySuccessPhone": "Votre numéro de téléphone est vérifié.",
+  "verifySuccessEmail": "Votre email est vérifié.",
+  "verifyRequiredNote": "La vérification est obligatoire avant de vous connecter.",
+  "verifyBannerTitle": "Vérifiez votre compte",
+  "verifyBannerBody": "Ajoutez un téléphone ou un email vérifié pour sécuriser votre portefeuille et vos codes de récupération.",
+  "verifyErrorEnterCode": "Saisissez le code à 6 chiffres reçu.",
+  "verifyCancel": "Annuler",
+
   "genericRequestFailed": "Une erreur est survenue lors de cette demande. Veuillez réessayer."
 }

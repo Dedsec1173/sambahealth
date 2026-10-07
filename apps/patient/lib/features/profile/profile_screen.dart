@@ -14,6 +14,8 @@ import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/api/samba_api.dart';
+import '../auth/verify_sheet.dart';
 
 const _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
 const _sexOptions = [
@@ -116,6 +118,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     setState(() {
       _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
       _clearPhoto = false;
+      _error = null;
+    });
+  }
+
+  /// Opens the verification bottom sheet and refreshes the wallet on success.
+  Future<void> _openVerification(String channel) async {
+    final verified = await showVerificationSheet(context, ref, channel: channel);
+    if (!mounted || !verified) return;
+    await ref.read(walletProvider.notifier).refreshFromApi();
+    if (!mounted) return;
+    setState(() {
+      _hint = channel == 'phone'
+          ? context.l10n.verifySuccessPhone
+          : context.l10n.verifySuccessEmail;
       _error = null;
     });
   }
@@ -533,6 +549,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 14),
               FadeSlideIn(
                 order: 2,
+                child: _VerificationCard(
+                  verification: wallet.verification,
+                  hasEmail: patient.email.isNotEmpty,
+                  onVerify: (channel) => _openVerification(channel),
+                ),
+              ),
+              const SizedBox(height: 14),
+              FadeSlideIn(
+                order: 2,
                 child: SambaCard(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
@@ -748,6 +773,156 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('API set to $saved')),
+    );
+  }
+}
+
+/// Phone/email verification card with live state from the wallet payload.
+class _VerificationCard extends StatelessWidget {
+  const _VerificationCard({
+    required this.verification,
+    required this.hasEmail,
+    required this.onVerify,
+  });
+
+  final VerificationStatus verification;
+  final bool hasEmail;
+  final void Function(String channel) onVerify;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final allVerified = verification.phoneVerified && verification.emailVerified;
+    return SambaCard(
+      accent: allVerified
+          ? AppColors.leaf
+          : (verification.required ? AppColors.danger : AppColors.clay),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              IconTile(
+                icon: allVerified
+                    ? Icons.verified_rounded
+                    : Icons.verified_user_outlined,
+                tint: allVerified ? AppColors.mintSoft : AppColors.infoSoft,
+                color: allVerified ? AppColors.leaf : AppColors.forest,
+                size: 40,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.verifyAccountTitle,
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      l10n.verifyAccountSubtitle,
+                      style: GoogleFonts.manrope(
+                        color: AppColors.muted,
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _VerificationRow(
+            label: l10n.verifyPhoneLabel,
+            verified: verification.phoneVerified,
+            actionLabel: l10n.verifyAction,
+            onVerify: () => onVerify('phone'),
+          ),
+          const Divider(height: 1, color: AppColors.line),
+          _VerificationRow(
+            label: l10n.verifyEmailLabel,
+            verified: verification.emailVerified,
+            actionLabel: l10n.verifyAction,
+            onVerify: hasEmail ? () => onVerify('email') : null,
+            hint: hasEmail ? null : l10n.verifyAddEmailHint,
+          ),
+          if (verification.required && verification.needsAttention) ...[
+            const SizedBox(height: 10),
+            Text(
+              l10n.verifyRequiredNote,
+              style: GoogleFonts.manrope(
+                color: AppColors.danger,
+                fontWeight: FontWeight.w700,
+                fontSize: 12.5,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _VerificationRow extends StatelessWidget {
+  const _VerificationRow({
+    required this.label,
+    required this.verified,
+    required this.actionLabel,
+    this.onVerify,
+    this.hint,
+  });
+
+  final String label;
+  final bool verified;
+  final String actionLabel;
+  final VoidCallback? onVerify;
+  final String? hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  hint ?? (verified ? l10n.verifyStatusVerified : l10n.verifyStatusUnverified),
+                  style: GoogleFonts.manrope(
+                    color: verified ? AppColors.leaf : AppColors.muted,
+                    fontSize: 12.5,
+                    fontWeight: verified ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (verified)
+            const Icon(Icons.check_circle_rounded, color: AppColors.leaf, size: 22)
+          else if (onVerify != null)
+            FilledButton.tonal(
+              onPressed: onVerify,
+              child: Text(actionLabel),
+            ),
+        ],
+      ),
     );
   }
 }

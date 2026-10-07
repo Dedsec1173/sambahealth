@@ -360,6 +360,7 @@ class WalletSnapshot {
     this.reminders = const [],
     this.careTeam = const [],
     this.refillRequests = const [],
+    this.verification = const VerificationStatus.unverified(),
   });
 
   final List<HealthEvent> records;
@@ -373,6 +374,7 @@ class WalletSnapshot {
   final List<CareReminder> reminders;
   final List<ClinicianProfile> careTeam;
   final List<RefillRequest> refillRequests;
+  final VerificationStatus verification;
 
   WalletSnapshot copyWith({
     List<HealthEvent>? records,
@@ -387,6 +389,7 @@ class WalletSnapshot {
     List<CareReminder>? reminders,
     List<ClinicianProfile>? careTeam,
     List<RefillRequest>? refillRequests,
+    VerificationStatus? verification,
   }) {
     return WalletSnapshot(
       records: records ?? this.records,
@@ -400,6 +403,7 @@ class WalletSnapshot {
       reminders: reminders ?? this.reminders,
       careTeam: careTeam ?? this.careTeam,
       refillRequests: refillRequests ?? this.refillRequests,
+      verification: verification ?? this.verification,
     );
   }
 }
@@ -974,6 +978,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           reminders: payload.reminders,
           careTeam: payload.careTeam,
           refillRequests: payload.refillRequests,
+          verification: payload.verification,
           queue: const [],
           apiReachable: true,
         ),
@@ -981,6 +986,21 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     } catch (_) {
       _commit(state.copyWith(apiReachable: false));
     }
+  }
+
+  /// Request a verification code for [channel] ('phone' or 'email').
+  Future<OtpChallenge> requestVerification({required String channel}) {
+    return _api.requestVerification(channel: channel);
+  }
+
+  /// Confirm a verification code; updates local verification state.
+  Future<VerificationStatus> confirmVerification({
+    required String channel,
+    required String code,
+  }) async {
+    final status = await _api.confirmVerification(channel: channel, code: code);
+    _commit(state.copyWith(verification: status));
+    return status;
   }
 }
 

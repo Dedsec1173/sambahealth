@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import '../auth/verify_sheet.dart';
 
 class WalletScreen extends ConsumerWidget {
   const WalletScreen({super.key});
@@ -61,6 +62,30 @@ class WalletScreen extends ConsumerWidget {
                     live: wallet.apiReachable,
                   ),
                 ),
+                if (!wallet.verification.phoneVerified &&
+                    !wallet.verification.emailVerified &&
+                    (wallet.verification.canVerifyPhone ||
+                        wallet.verification.canVerifyEmail)) ...[
+                  const SizedBox(height: 18),
+                  FadeSlideIn(
+                    order: 1,
+                    child: VerificationBanner(
+                      title: l10n.verifyBannerTitle,
+                      body: l10n.verifyBannerBody,
+                      actionLabel: l10n.verifyAction,
+                      required: wallet.verification.required,
+                      onTap: () => showVerificationSheet(
+                        context,
+                        ref,
+                        channel: wallet.verification.canVerifyPhone ? 'phone' : 'email',
+                      ).then((verified) {
+                        if (verified) {
+                          ref.read(walletProvider.notifier).refreshFromApi();
+                        }
+                      }),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 18),
                 FadeSlideIn(order: 2, child: _PulseCard(records: records)),
                 const SizedBox(height: 14),
@@ -475,14 +500,6 @@ class _SummaryCard extends StatelessWidget {
 
   final PatientProfile patient;
 
-  String _numLabel(double? value, String unit) {
-    if (value == null) return 'Not set';
-    final text = value == value.roundToDouble()
-        ? '${value.round()}'
-        : value.toString();
-    return '$text $unit';
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -531,69 +548,6 @@ class _SummaryCard extends StatelessWidget {
             ],
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _SensitiveChip extends StatelessWidget {
-  const _SensitiveChip({
-    required this.icon,
-    required this.label,
-    this.certification,
-    this.empty = false,
-  });
-
-  final IconData icon;
-  final String label;
-  final FieldCertification? certification;
-  final bool empty;
-
-  @override
-  Widget build(BuildContext context) {
-    final certified = certification != null;
-    final color = certified
-        ? AppColors.forest
-        : empty
-            ? AppColors.muted
-            : AppColors.clay;
-    final bg = certified
-        ? AppColors.mintSoft
-        : empty
-            ? AppColors.sand
-            : AppColors.claySoft;
-    return Tooltip(
-      message: certified
-          ? 'Certified by ${certification!.clinicianName} · ${certification!.facility}'
-          : 'Awaiting doctor certification',
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: color.withValues(alpha: 0.18)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 15, color: color),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: GoogleFonts.manrope(
-                fontWeight: FontWeight.w700,
-                fontSize: 13,
-                color: color,
-              ),
-            ),
-            const SizedBox(width: 6),
-            Icon(
-              certified ? Icons.verified_rounded : Icons.hourglass_top_rounded,
-              size: 16,
-              color: color,
-            ),
-          ],
-        ),
       ),
     );
   }

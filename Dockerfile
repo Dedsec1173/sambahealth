@@ -35,6 +35,8 @@ ENV SEED_DEMO=false
 
 COPY backend/package.json ./backend/package.json
 COPY backend/server.mjs ./backend/server.mjs
+COPY backend/notify.mjs ./backend/notify.mjs
+COPY backend/otp-guards.mjs ./backend/otp-guards.mjs
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
@@ -42,6 +44,9 @@ RUN mkdir -p /data \
   && test -f apps/patient/build/web/main.dart.js \
   && test -f apps/patient/build/web/index.html \
   && test -d apps/provider-web/dist \
+  && test -f backend/notify.mjs \
+  && test -f backend/otp-guards.mjs \
+  && node --check backend/server.mjs \
   && echo "Runtime web bundle OK"
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]

@@ -26,6 +26,13 @@ Real registration + PIN sign-in. No demo login button.
 | `SEED_DEMO` | `false` |
 | `PIN_PEPPER` | a long random secret |
 | `PORT` | `8080` (Railway usually injects this) |
+| `NOTIFY_MODE` | `live` to deliver codes, `log` (default) to print them |
+| `BREVO_API_KEY` | Brevo API key (email delivery) |
+| `BREVO_SENDER_EMAIL` | verified Brevo sender address |
+| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` | Twilio SMS credentials (recommended for Cameroon) |
+| `AFRICASTALKING_USERNAME` + `AFRICASTALKING_API_KEY` | Africa's Talking credentials (destination-only for +237) |
+| `AFRICASTALKING_SENDER_ID` | optional alphanumeric sender ID |
+| `REQUIRE_VERIFIED` | `true` to block PIN sign-in until phone or email is verified (default `false`) |
 
 6. After deploy, open the Railway public URL (patient wallet).
 7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (or seed login `nkomo` / PIN `123456`).
@@ -40,12 +47,46 @@ flutter build apk --release --dart-define=SAMBA_API=https://YOUR-APP.up.railway.
 
 Or after install, open **Profile → Shared API** and paste the Railway URL.
 
+## Phone + email verification
+
+Patients and clinicians verify their own phone/email with a 6-digit code.
+Email goes through **Brevo** (free tier, 300/day). SMS goes through **Twilio**
+(supports Cameroon over an international long code) or **Africa's Talking**
+(no local Cameroon operation — it can only reach +237 as a destination).
+Whichever credentials are present is used; no other switch to set.
+Step-by-step credential setup: [`docs/sms-email-setup.md`](docs/sms-email-setup.md).
+
+- No credentials → the notifier runs in **log mode**: the code is printed to the
+  server log and (only then) echoed as `devOtp` in API responses.
+- Credentials present + `NOTIFY_MODE=live` → real delivery, `devOtp` is never returned.
+- `AUTH_OTP_ECHO=false` forces the code out of API responses in every mode.
+
+Endpoints:
+
+| Endpoint | Auth | Purpose |
+| --- | --- | --- |
+| `POST /v1/auth/verify/request` | patient bearer | send a code to the wallet's own `phone` or `email` |
+| `POST /v1/auth/verify/confirm` | patient bearer | confirm the code and mark the channel verified |
+| `POST /v1/provider/verify/request` | clinician bearer | send a code to the clinician's own phone/email |
+| `POST /v1/provider/verify/confirm` | clinician bearer | confirm the code |
+
+Guards on every send: 60-second per-destination cooldown (`OTP_RESEND_COOLDOWN_MS`),
+10 sends per destination per day (`OTP_DAILY_SEND_LIMIT`), 5 confirm attempts per
+code, and a 15-minute lockout after the attempt limit (`VERIFY_FAIL_LOCK_MS`).
+
+UI: the patient app shows a verification banner on the wallet and a card with a
+code sheet on Profile. The provider portal shows an email badge on the clinician
+profile with an inline verify flow.
+
 ## Local development
 
 ```bash
 # API
 cd backend
 SEED_DEMO=false STORE_PATH=./store.json node server.mjs
+
+# Backend unit tests
+node --test "backend/*.test.mjs"
 
 # Patient web (same codebase)
 cd apps/patient

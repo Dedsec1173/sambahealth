@@ -898,6 +898,82 @@ class AppLocalizationsEn extends AppLocalizations {
   String get specialtyHospital => 'Hospital';
 
   @override
+  String get verifyAccountTitle => 'Verify your account';
+
+  @override
+  String get verifyAccountSubtitle =>
+      'Confirm your phone and email so you can always recover your wallet and receive care alerts.';
+
+  @override
+  String get verifyPhoneLabel => 'Phone';
+
+  @override
+  String get verifyEmailLabel => 'Email';
+
+  @override
+  String get verifyStatusVerified => 'Verified';
+
+  @override
+  String get verifyStatusUnverified => 'Not verified';
+
+  @override
+  String get verifyAction => 'Verify';
+
+  @override
+  String get verifyAddEmailHint => 'Add an email on your profile to verify it.';
+
+  @override
+  String get verifySendCode => 'Send code';
+
+  @override
+  String get verifySendingCode => 'Sending code…';
+
+  @override
+  String verifyCodeSentTo(String dest) {
+    return 'Code sent to $dest';
+  }
+
+  @override
+  String get verifyCodeLabel => '6-digit code';
+
+  @override
+  String get verifyConfirmCode => 'Confirm code';
+
+  @override
+  String get verifyConfirming => 'Checking…';
+
+  @override
+  String get verifyResend => 'Resend code';
+
+  @override
+  String verifyResendIn(int seconds) {
+    return 'Resend in ${seconds}s';
+  }
+
+  @override
+  String get verifySuccessPhone => 'Your phone number is verified.';
+
+  @override
+  String get verifySuccessEmail => 'Your email is verified.';
+
+  @override
+  String get verifyRequiredNote =>
+      'Verification is required before you can sign in.';
+
+  @override
+  String get verifyBannerTitle => 'Verify your account';
+
+  @override
+  String get verifyBannerBody =>
+      'Add a verified phone or email to secure your wallet and recovery codes.';
+
+  @override
+  String get verifyErrorEnterCode => 'Enter the 6-digit code you received.';
+
+  @override
+  String get verifyCancel => 'Cancel';
+
+  @override
   String get genericRequestFailed =>
       'Something went wrong while handling that request. Please try again.';
 }

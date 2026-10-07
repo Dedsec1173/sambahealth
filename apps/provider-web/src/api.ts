@@ -51,6 +51,7 @@ export type ClinicianProfile = {
   languages: string[];
   bio: string;
   photoUrl?: string;
+  verification?: VerificationBlock;
 };
 
 export type CarePatient = {
@@ -66,6 +67,12 @@ export type CarePatient = {
   bloodType: string;
 };
 
+export type VerificationChannel = { verified: boolean; at: string | null };
+export type VerificationBlock = {
+  phone: VerificationChannel;
+  email: VerificationChannel;
+};
+
 export const api = {
   providerRegister: (payload: Record<string, unknown>) =>
     request("/v1/auth/provider/register", {
@@ -78,6 +85,16 @@ export const api = {
       body: JSON.stringify({ username, pin }),
     }),
   me: () => request("/v1/provider/me"),
+  requestVerification: (channel: "phone" | "email") =>
+    request("/v1/provider/verify/request", {
+      method: "POST",
+      body: JSON.stringify({ channel }),
+    }),
+  confirmVerification: (channel: "phone" | "email", code: string) =>
+    request("/v1/provider/verify/confirm", {
+      method: "POST",
+      body: JSON.stringify({ channel, code }),
+    }),
   updateProfile: (payload: Record<string, unknown>) =>
     request("/v1/provider/profile", {
       method: "PUT",

@@ -9,6 +9,7 @@ interface AuthContextValue {
   login: (identifier: string, pin: string) => Promise<string | null>;
   register: (payload: Record<string, unknown>) => Promise<string | null>;
   updateProfile: (payload: Record<string, unknown>) => Promise<string | null>;
+  refreshProfile: () => Promise<void>;
   logout: () => void;
 }
 
@@ -134,6 +135,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return null;
         } catch (err) {
           return err instanceof Error ? err.message : "Could not update profile.";
+        }
+      },
+      refreshProfile: async () => {
+        if (!token) return;
+        try {
+          const data = await api.me();
+          const nextProfile = (data.profile || null) as ClinicianProfile | null;
+          setProfile(nextProfile);
+          persist(user, nextProfile, token);
+        } catch {
+          // Keep the cached profile when the API is unreachable; the next
+          // explicit action will surface any real error to the user.
         }
       },
       logout: () => {

@@ -387,5 +387,39 @@
   "specialtyUrgentCare": "Urgent care",
   "specialtyHospital": "Hospital",
 
+  "verifyAccountTitle": "Verify your account",
+  "verifyAccountSubtitle": "Confirm your phone and email so you can always recover your wallet and receive care alerts.",
+  "verifyPhoneLabel": "Phone",
+  "verifyEmailLabel": "Email",
+  "verifyStatusVerified": "Verified",
+  "verifyStatusUnverified": "Not verified",
+  "verifyAction": "Verify",
+  "verifyAddEmailHint": "Add an email on your profile to verify it.",
+  "verifySendCode": "Send code",
+  "verifySendingCode": "Sending code…",
+  "verifyCodeSentTo": "Code sent to {dest}",
+  "@verifyCodeSentTo": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "verifyCodeLabel": "6-digit code",
+  "verifyConfirmCode": "Confirm code",
+  "verifyConfirming": "Checking…",
+  "verifyResend": "Resend code",
+  "verifyResendIn": "Resend in {seconds}s",
+  "@verifyResendIn": {
+    "placeholders": {
+      "seconds": { "type": "int" }
+    }
+  },
+  "verifySuccessPhone": "Your phone number is verified.",
+  "verifySuccessEmail": "Your email is verified.",
+  "verifyRequiredNote": "Verification is required before you can sign in.",
+  "verifyBannerTitle": "Verify your account",
+  "verifyBannerBody": "Add a verified phone or email to secure your wallet and recovery codes.",
+  "verifyErrorEnterCode": "Enter the 6-digit code you received.",
+  "verifyCancel": "Cancel",
+
   "genericRequestFailed": "Something went wrong while handling that request. Please try again."
 }

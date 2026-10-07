@@ -912,6 +912,83 @@ class AppLocalizationsFr extends AppLocalizations {
   String get specialtyHospital => 'Hôpital';
 
   @override
+  String get verifyAccountTitle => 'Vérifiez votre compte';
+
+  @override
+  String get verifyAccountSubtitle =>
+      'Confirmez votre téléphone et votre email pour ne jamais perdre l\'accès à votre portefeuille et recevoir les alertes de soins.';
+
+  @override
+  String get verifyPhoneLabel => 'Téléphone';
+
+  @override
+  String get verifyEmailLabel => 'Email';
+
+  @override
+  String get verifyStatusVerified => 'Vérifié';
+
+  @override
+  String get verifyStatusUnverified => 'Non vérifié';
+
+  @override
+  String get verifyAction => 'Vérifier';
+
+  @override
+  String get verifyAddEmailHint =>
+      'Ajoutez un email à votre profil pour le vérifier.';
+
+  @override
+  String get verifySendCode => 'Envoyer le code';
+
+  @override
+  String get verifySendingCode => 'Envoi du code…';
+
+  @override
+  String verifyCodeSentTo(String dest) {
+    return 'Code envoyé à $dest';
+  }
+
+  @override
+  String get verifyCodeLabel => 'Code à 6 chiffres';
+
+  @override
+  String get verifyConfirmCode => 'Confirmer le code';
+
+  @override
+  String get verifyConfirming => 'Vérification…';
+
+  @override
+  String get verifyResend => 'Renvoyer le code';
+
+  @override
+  String verifyResendIn(int seconds) {
+    return 'Renvoyer dans ${seconds}s';
+  }
+
+  @override
+  String get verifySuccessPhone => 'Votre numéro de téléphone est vérifié.';
+
+  @override
+  String get verifySuccessEmail => 'Votre email est vérifié.';
+
+  @override
+  String get verifyRequiredNote =>
+      'La vérification est obligatoire avant de vous connecter.';
+
+  @override
+  String get verifyBannerTitle => 'Vérifiez votre compte';
+
+  @override
+  String get verifyBannerBody =>
+      'Ajoutez un téléphone ou un email vérifié pour sécuriser votre portefeuille et vos codes de récupération.';
+
+  @override
+  String get verifyErrorEnterCode => 'Saisissez le code à 6 chiffres reçu.';
+
+  @override
+  String get verifyCancel => 'Annuler';
+
+  @override
   String get genericRequestFailed =>
       'Une erreur est survenue lors de cette demande. Veuillez réessayer.';
 }
