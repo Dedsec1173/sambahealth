@@ -18,11 +18,16 @@ Real registration + PIN sign-in. No demo login button.
 1. Push this repo to GitHub.
 2. Railway → **New Project → Deploy from GitHub**.
 3. Root Dockerfile builds Flutter web and starts the API.
-4. Add a **volume** mounted at `/data` (store path is `/data/store.json`).
+4. Set the variables below. With `MONGODB_URI` set the data lives in Atlas and the
+   `/data` volume is no longer required (it is only the JSON fallback).
 5. Set variables:
 
 | Variable | Value |
 | --- | --- |
+| `MONGODB_URI` | Atlas connection string (e.g. `mongodb+srv://user:pass@cluster.mongodb.net/`) |
+| `MONGODB_DB` | database name (default `samba`) |
+| `STORE_SYNC_DEBOUNCE_MS` | debounce window for the dirty-sync writes (default `250`) |
+| `STORE_MAX_FLUSH_INTERVAL_MS` | hard cap on unsynced staleness (default `5000`) |
 | `SEED_DEMO` | `false` |
 | `PIN_PEPPER` | a long random secret |
 | `PORT` | `8080` (Railway usually injects this) |
@@ -46,6 +51,33 @@ flutter build apk --release --dart-define=SAMBA_API=https://YOUR-APP.up.railway.
 ```
 
 Or after install, open **Profile → Shared API** and paste the Railway URL.
+
+## Storage — MongoDB Atlas, cache-first
+
+The API keeps the whole dataset in memory and only swaps its two I/O operations
+(`backend/store.mjs`), so none of the business logic knows where data lives:
+
+- **`MONGODB_URI` set** → one hydration at boot, then debounced dirty-collection
+  sync (upsert by `_id`, delete removed docs). Writes are debounced, and capped so
+  a change is never unsynced for longer than `STORE_MAX_FLUSH_INTERVAL_MS`. Indexes
+  are created on connect, including a **TTL index on `otps.expiresAt`** so expired
+  codes purge themselves. `SIGTERM`/`SIGINT` flush in-flight writes on shutdown
+  (note: Windows cannot deliver `SIGTERM`, so the cap is the real guarantee there).
+- **`MONGODB_URI` unset** → the previous synchronous `store.json` file. Local dev
+  keeps working with no cloud dependency and without the driver installed.
+
+Import an existing `store.json` (idempotent — safe to re-run):
+
+```bash
+MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs
+MONGODB_URI="..." node scripts/migrate-store-to-mongo.mjs --dry-run   # preview counts
+```
+
+Atlas setup: create an **M0** (free) cluster, add a database user, then allow
+Railway's egress IP under **Network Access → Add IP Address** (or `0.0.0.0/0`
+while testing). Copy the SRV connection string into `MONGODB_URI`.
+
+Health check reports the active store: `GET /health` → `store: { mode, db, … }`.
 
 ## Phone + email verification
 
@@ -81,9 +113,13 @@ profile with an inline verify flow.
 ## Local development
 
 ```bash
-# API
+# API — local JSON store (no cloud needed)
 cd backend
 SEED_DEMO=false STORE_PATH=./store.json node server.mjs
+
+# API — against MongoDB Atlas instead
+cd backend
+MONGODB_URI="mongodb+srv://..." SEED_DEMO=false node server.mjs
 
 # Backend unit tests
 node --test "backend/*.test.mjs"

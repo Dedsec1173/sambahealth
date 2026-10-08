@@ -1,10 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deliverOtpCode as deliverOtpCodeLive, providerStatus as notifyProviderStatus } from "./notify.mjs";
 import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
+import { createStoreSync, OTP_SEND_STATE_KEY } from "./store.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -38,7 +39,23 @@ const OTP_RESEND_COOLDOWN_MS = Number(process.env.OTP_RESEND_COOLDOWN_MS || 60 *
 const OTP_DAILY_SEND_LIMIT = Number(process.env.OTP_DAILY_SEND_LIMIT || 10);
 const VERIFY_FAIL_LOCK_MS = Number(process.env.VERIFY_FAIL_LOCK_MS || 15 * 60 * 1000);
 const REQUIRE_VERIFIED = String(process.env.REQUIRE_VERIFIED || "false").toLowerCase() === "true";
-const OTP_SEND_STATE_KEY = "otp-sends";
+
+// --- Persistence (WS-2, cache-first) ---------------------------------------
+// MONGODB_URI set   -> hydrate once from Atlas, debounced dirty-collection sync
+// MONGODB_URI unset -> the previous synchronous JSON store at STORE_PATH
+const MONGODB_URI = String(process.env.MONGODB_URI || "").trim();
+const MONGODB_DB = process.env.MONGODB_DB || "samba";
+const STORE_SYNC_DEBOUNCE_MS = Number(process.env.STORE_SYNC_DEBOUNCE_MS || 250);
+// Hard cap on staleness: a debounced write is forced out within this window even
+// if no signal ever reaches us (SIGTERM cannot be delivered on Windows).
+const STORE_MAX_FLUSH_INTERVAL_MS = Number(process.env.STORE_MAX_FLUSH_INTERVAL_MS || 5000);
+const storeSync = createStoreSync({
+  storePath: STORE_PATH,
+  mongoUri: MONGODB_URI,
+  mongoDb: MONGODB_DB,
+  debounceMs: Number.isFinite(STORE_SYNC_DEBOUNCE_MS) ? STORE_SYNC_DEBOUNCE_MS : 250,
+  maxFlushIntervalMs: Number.isFinite(STORE_MAX_FLUSH_INTERVAL_MS) ? STORE_MAX_FLUSH_INTERVAL_MS : 5000,
+});
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -163,13 +180,15 @@ const seedProviders = {
   },
 };
 
-const store = loadStore();
+const store = await loadStore();
 ensureSeedClinicians();
 let healedRecords = false;
 for (const wallet of Object.values(store.wallets || {})) {
   if (ensureWalletClinicalRecords(wallet)) healedRecords = true;
 }
 if (healedRecords) persist();
+// Make the first (seed/heal) write durable before we start serving.
+await storeSync.flush();
 
 function normalizePhone(value) {
   let digits = String(value || "").replace(/\D/g, "");
@@ -582,63 +601,66 @@ function newSambaId() {
   return `SH-CM-${new Date().getFullYear()}-${stamp}`;
 }
 
-function loadStore() {
-  const empty = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
-  if (!existsSync(STORE_PATH)) {
-    if (SEED_DEMO) {
-      empty.wallets["677124408"] = {
-        patient: structuredClone(demoPatient),
-        auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
-        appointment: {
-          id: "rdv-1",
-          clinicianId: "clin-nkomo",
-          facility: "Deido Health Centre",
-          clinician: "Dr. Samuel Nkomo",
-          specialty: "Internal medicine",
-          city: "Douala",
-          when: "2026-08-26T09:30:00",
-          reason: "Blood pressure follow-up",
-          status: "approved",
-          bookedAt: "2026-08-20T10:00:00.000Z",
-          decidedAt: "2026-08-20T11:00:00.000Z",
-        },
-        records: demoClinicalRecords(),
-        consents: [],
-        logs: [],
-      };
-      empty.appointments = [
-        {
-          id: "rdv-1",
-          patientPhone: "677124408",
-          patientName: demoPatient.fullName,
-          patientSambaId: demoPatient.sambaId,
-          clinicianId: "clin-nkomo",
-          clinician: "Dr. Samuel Nkomo",
-          facility: "Deido Health Centre",
-          specialty: "Internal medicine",
-          city: "Douala",
-          when: "2026-08-26T09:30:00",
-          reason: "Blood pressure follow-up",
-          status: "approved",
-          bookedAt: "2026-08-20T10:00:00.000Z",
-          decidedAt: "2026-08-20T11:00:00.000Z",
-        },
-      ];
-    }
-    return empty;
-  }
-  try {
-    const raw = JSON.parse(readFileSync(STORE_PATH, "utf8"));
-    if (raw.wallets && typeof raw.wallets === "object") {
-      return {
-        wallets: raw.wallets,
-        clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
-        careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
-        messages: Array.isArray(raw.messages) ? raw.messages : [],
-        appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
-        refillRequests: Array.isArray(raw.refillRequests) ? raw.refillRequests : [],
-        otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
-        billing: raw.billing && typeof raw.billing === "object"
+function emptyStore() {
+  return { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
+}
+
+function seedDemoStore(empty) {
+  empty.wallets["677124408"] = {
+    patient: structuredClone(demoPatient),
+    auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
+    appointment: {
+      id: "rdv-1",
+      clinicianId: "clin-nkomo",
+      facility: "Deido Health Centre",
+      clinician: "Dr. Samuel Nkomo",
+      specialty: "Internal medicine",
+      city: "Douala",
+      when: "2026-08-26T09:30:00",
+      reason: "Blood pressure follow-up",
+      status: "approved",
+      bookedAt: "2026-08-20T10:00:00.000Z",
+      decidedAt: "2026-08-20T11:00:00.000Z",
+    },
+    records: demoClinicalRecords(),
+    consents: [],
+    logs: [],
+  };
+  empty.appointments = [
+    {
+      id: "rdv-1",
+      patientPhone: "677124408",
+      patientName: demoPatient.fullName,
+      patientSambaId: demoPatient.sambaId,
+      clinicianId: "clin-nkomo",
+      clinician: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      specialty: "Internal medicine",
+      city: "Douala",
+      when: "2026-08-26T09:30:00",
+      reason: "Blood pressure follow-up",
+      status: "approved",
+      bookedAt: "2026-08-20T10:00:00.000Z",
+      decidedAt: "2026-08-20T11:00:00.000Z",
+    },
+  ];
+}
+
+/** Normalize a raw store snapshot (JSON file or MongoDB) into the in-memory shape. */
+function normalizeSnapshot(raw) {
+  if (raw.wallets && typeof raw.wallets === "object") {
+    return {
+      wallets: raw.wallets,
+      clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
+      careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
+      messages: Array.isArray(raw.messages) ? raw.messages : [],
+      appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
+      refillRequests: Array.isArray(raw.refillRequests) ? raw.refillRequests : [],
+      otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
+      [OTP_SEND_STATE_KEY]:
+        raw[OTP_SEND_STATE_KEY] && typeof raw[OTP_SEND_STATE_KEY] === "object" ? raw[OTP_SEND_STATE_KEY] : {},
+      billing:
+        raw.billing && typeof raw.billing === "object"
           ? {
               accounts: Array.isArray(raw.billing.accounts) ? raw.billing.accounts : [],
               payments: Array.isArray(raw.billing.payments) ? raw.billing.payments : [],
@@ -648,53 +670,75 @@ function loadStore() {
                   : {},
             }
           : { accounts: [], payments: [], preferences: {} },
+    };
+  }
+  // Migrate a legacy single-patient store into wallets-by-phone.
+  const migrated = emptyStore();
+  if (raw.patient || raw.auth) {
+    const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
+    if (phone) {
+      migrated.wallets[phone] = {
+        patient: raw.patient ?? null,
+        auth: raw.auth ?? null,
+        appointment: raw.appointment ?? null,
+        records: Array.isArray(raw.records) ? raw.records : [],
+        consents: Array.isArray(raw.consents) ? raw.consents : [],
+        logs: Array.isArray(raw.logs) ? raw.logs : [],
       };
     }
-    // Migrate legacy single-patient store into wallets-by-phone.
-    const migrated = { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
-    if (raw.patient || raw.auth) {
-      const phone = normalizePhone(raw.auth?.phone || raw.patient?.phone);
-      if (phone) {
-        migrated.wallets[phone] = {
-          patient: raw.patient ?? null,
-          auth: raw.auth ?? null,
-          appointment: raw.appointment ?? null,
-          records: Array.isArray(raw.records) ? raw.records : [],
-          consents: Array.isArray(raw.consents) ? raw.consents : [],
-          logs: Array.isArray(raw.logs) ? raw.logs : [],
-        };
-      }
-    }
-    return migrated;
-  } catch {
+  }
+  return migrated;
+}
+
+/**
+ * Boot the store: connect (Atlas when MONGODB_URI is set), create indexes, then
+ * hydrate the in-memory cache. Falls back to the JSON file, or a fresh (demo-
+ * seeded) store when nothing is stored yet.
+ */
+async function loadStore() {
+  try {
+    await storeSync.connect();
+  } catch (error) {
+    process.stderr.write(
+      `[store] Could not connect to MongoDB (${error?.message || error}). Refusing to start rather than serve an empty store over live data.\n`,
+    );
+    throw error;
+  }
+  await storeSync.createIndexes();
+  let raw = null;
+  try {
+    raw = await storeSync.readRaw();
+  } catch (error) {
+    // Never boot empty over live data in Mongo mode — fail loudly instead.
+    if (storeSync.mode === "mongo") throw error;
+    process.stderr.write(`[store] Could not read the JSON store (${error?.message || error}). Starting empty.\n`);
+    raw = null;
+  }
+  if (!raw) {
+    const empty = emptyStore();
+    if (SEED_DEMO) seedDemoStore(empty);
     return empty;
+  }
+  try {
+    return normalizeSnapshot(raw);
+  } catch (error) {
+    process.stderr.write(`[store] Store contents look corrupt (${error?.message || error}). Starting empty.\n`);
+    return emptyStore();
   }
 }
 
+/**
+ * Mark the store dirty and let the backend write it.
+ * JSON mode: synchronous write (unchanged local behaviour).
+ * Mongo mode: debounced dirty-collection sync to Atlas.
+ */
 function persist() {
-  mkdirSync(dirname(STORE_PATH), { recursive: true });
   if (!Array.isArray(store.messages)) store.messages = [];
   if (!Array.isArray(store.appointments)) store.appointments = [];
   if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   ensureBilling();
-  writeFileSync(
-    STORE_PATH,
-    JSON.stringify(
-      {
-        wallets: store.wallets,
-        clinicians: store.clinicians,
-        careLinks: store.careLinks,
-        messages: store.messages,
-        appointments: store.appointments,
-        refillRequests: store.refillRequests,
-        otps: store.otps,
-        billing: store.billing,
-      },
-      null,
-      2,
-    ),
-  );
+  storeSync.persist(store);
 }
 
 function clinicianPublic(clinician) {
@@ -2194,6 +2238,7 @@ const server = createServer(async (req, res) => {
         ok: true,
         service: "samba-health-api",
         wallets: Object.keys(store.wallets || {}).length,
+        store: storeSync.describe(),
         webRoot: WEB_ROOT,
         webBundle: existsSync(webMain),
       });
@@ -4276,12 +4321,36 @@ if (method === "PUT" && path === "/v1/patient/profile") {
   }
 });
 
+// Flush the store before the process exits so a pending debounced write is not
+// lost. NB: Windows cannot deliver SIGTERM at all (the process is killed without
+// running handlers), so this is a best-effort fast path on Linux/Railway; the
+// max-staleness flush in store.mjs is what actually bounds the loss window.
+let shuttingDown = false;
+async function shutdown(signal) {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  process.stdout.write(`\n[shutdown] ${signal} received — flushing the store...\n`);
+  server.close();
+  try {
+    await storeSync.close();
+    process.stdout.write("[shutdown] store flushed.\n");
+  } catch (error) {
+    process.stderr.write(`[shutdown] store flush failed: ${error?.message || error}\n`);
+  }
+  process.exit(0);
+}
+process.on("SIGTERM", () => void shutdown("SIGTERM"));
+process.on("SIGINT", () => void shutdown("SIGINT"));
+
 server.listen(PORT, "0.0.0.0", () => {
   const webReady = existsSync(WEB_ROOT);
   const webMain = existsSync(join(WEB_ROOT, "main.dart.js"));
   const providerReady = existsSync(PROVIDER_WEB_ROOT);
+  const storeInfo = storeSync.describe();
   process.stdout.write(`Samba Health API on http://0.0.0.0:${PORT}\n`);
-  process.stdout.write(`Store: ${STORE_PATH}\n`);
+  process.stdout.write(
+    `Store: ${storeInfo.mode === "mongo" ? `MongoDB (database ${storeInfo.db})` : STORE_PATH}\n`,
+  );
   process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
   process.stdout.write(`Wallets: ${Object.keys(store.wallets || {}).length}\n`);
   process.stdout.write(

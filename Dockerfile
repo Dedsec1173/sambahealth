@@ -33,8 +33,10 @@ ENV SAMBA_PROVIDER_WEB_ROOT=/app/apps/provider-web/dist
 ENV STORE_PATH=/data/store.json
 ENV SEED_DEMO=false
 
-COPY backend/package.json ./backend/package.json
+COPY backend/package.json backend/package-lock.json ./backend/
+RUN cd backend && npm ci --omit=dev --no-audit --no-fund
 COPY backend/server.mjs ./backend/server.mjs
+COPY backend/store.mjs ./backend/store.mjs
 COPY backend/notify.mjs ./backend/notify.mjs
 COPY backend/otp-guards.mjs ./backend/otp-guards.mjs
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
@@ -46,7 +48,10 @@ RUN mkdir -p /data \
   && test -d apps/provider-web/dist \
   && test -f backend/notify.mjs \
   && test -f backend/otp-guards.mjs \
+  && test -f backend/store.mjs \
+  && test -d backend/node_modules/mongodb \
   && node --check backend/server.mjs \
+  && node --check backend/store.mjs \
   && echo "Runtime web bundle OK"
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]
