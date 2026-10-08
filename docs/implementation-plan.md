@@ -35,13 +35,18 @@
 > in-memory only), so a resend cooldown / daily cap survives a restart. `MONGODB_URI` **unset** keeps
 > the byte-for-byte JSON store, including its synchronous write — local dev needs no cloud and no
 > driver.
-> **Verified:** `store.test.mjs` (12 tests) + `notify.test.mjs` (24) = 36 total → 35 pass, 1 skipped
-> (the live-Atlas test, gated on `MONGODB_TEST_URI`); `node --check` clean on every module; JSON-mode
-> boot + curl smoke test; migration `--dry-run`; `/health` payload.
+> **Verified:** `store.test.mjs` (13 tests) + `notify.test.mjs` (24) = 37 total → 35 pass, 2 skipped
+> (the two live-MongoDB tests, gated on `MONGODB_TEST_URI`; with a live server: 37 pass). Also
+> checked against a local `mongod` 8.2: hydration, persist, delete propagation, **an observed TTL
+> purge**, the migration run twice (idempotent), boot-refusal on an unreachable host, and a full
+> register → sign-in → OTP → verify flow through the API. `node --check` clean on every module;
+> JSON-mode boot + curl smoke test; migration `--dry-run`; `/health` payload.
 > **Not done here (by design):** the folded P2 hardening — `scrypt` PINs (I1), hashed expiring tokens
 > (I2), CORS whitelist (I3) — and the git-history scrub (I5) are **not** part of this change. The
-> scrub needs `git filter-repo` + a force-push, which is outside "commit only". No live Atlas run was
-> possible in this environment (no cluster credentials), and the Docker image was not built here.
+> scrub needs `git filter-repo` + a force-push, which is outside "commit only". No live **Atlas**
+> run was possible (no cluster credentials — verified against a local `mongod` instead), and the
+> Docker image was not built here. The connection walkthrough and the full list of open production
+> items live in [`docs/mongodb-atlas-setup.md`](mongodb-atlas-setup.md).
 
 **Scope source:** Two independent code-level audits of this repo (converged findings), grounded in the actual sources — `backend/server.mjs` (3,870 lines), the OTP machinery, the companion engine, provider routes, and both frontends.
 
