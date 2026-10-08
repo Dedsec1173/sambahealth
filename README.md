@@ -73,9 +73,8 @@ MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs
 MONGODB_URI="..." node scripts/migrate-store-to-mongo.mjs --dry-run   # preview counts
 ```
 
-Atlas setup: create an **M0** (free) cluster, add a database user, then allow
-Railway's egress IP under **Network Access → Add IP Address** (or `0.0.0.0/0`
-while testing). Copy the SRV connection string into `MONGODB_URI`.
+Step-by-step Atlas setup (cluster, database user, network access, migration, Railway
+variables, production hardening): [`docs/mongodb-atlas-setup.md`](mongodb-atlas-setup.md).
 
 Health check reports the active store: `GET /health` → `store: { mode, db, … }`.
 
