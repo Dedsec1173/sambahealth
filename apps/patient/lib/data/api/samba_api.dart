@@ -155,6 +155,13 @@ class SambaApi {
     return _decode(response);
   }
 
+  Future<Map<String, dynamic>> _delete(String path) async {
+    final response = await http
+        .delete(Uri.parse('$baseUrl$path'), headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    return _decode(response);
+  }
+
   Future<Map<String, dynamic>> _put(
     String path,
     Map<String, dynamic> body,
@@ -358,12 +365,24 @@ class SambaApi {
     await _post('/v1/consents/$id/renew', {});
   }
 
-  Future<String> askCompanion(String prompt, {String context = ''}) async {
-    final json = await _post('/v1/companion', {
-      'prompt': prompt,
-      'context': context,
-    });
-    return json['reply'] as String;
+  /// Ask the live AI companion (WS-3). The server assembles the patient's own
+  /// record server-side; the client only sends the question. Throws when the
+  /// assistant is unavailable so the UI can show that honestly instead of a
+  /// canned answer.
+  Future<CompanionReply> askCompanion(String prompt) async {
+    final json = await _post('/v1/companion', {'prompt': prompt});
+    return CompanionReply.fromJson(json);
+  }
+
+  /// The persisted companion conversation for the signed-in patient.
+  Future<CompanionThread> companionThread() async {
+    final json = await _get('/v1/companion/thread');
+    return CompanionThread.fromJson(json);
+  }
+
+  /// Clear the persisted companion conversation.
+  Future<void> resetCompanionThread() async {
+    await _delete('/v1/companion/thread');
   }
 
   Future<List<ClinicianProfile>> listClinicians({

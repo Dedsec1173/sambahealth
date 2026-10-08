@@ -5,7 +5,6 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api/samba_api.dart';
 import '../../data/local/local_store.dart';
-import '../../data/mock/demo_data.dart';
 import '../../data/models/models.dart';
 
 class SessionState {
@@ -1004,79 +1003,162 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   }
 }
 
-class CompanionNotifier extends StateNotifier<List<ChatMessage>> {
-  CompanionNotifier(this._ref)
-      : super([
-          ChatMessage(
-            id: 'm0',
-            fromPatient: false,
-            text:
-                'Hello. I can explain your diagnoses, medication, labs and what to avoid in daily alimentation from your Samba Health profile. I do not replace your clinician.',
-            sentAt: DateTime.now(),
-          ),
-        ]);
+/// Whether the companion can currently generate live answers.
+///
+/// `unavailable` is an honest state: it means the server has no AI provider
+/// configured (or the provider failed). The UI shows that plainly — it never
+/// substitutes prewritten text for an answer.
+enum CompanionEngine { live, unavailable, unknown }
+
+class CompanionState {
+  const CompanionState({
+    this.messages = const <ChatMessage>[],
+    this.engine = CompanionEngine.unknown,
+    this.busy = false,
+    this.error = '',
+    this.model = '',
+  });
+
+  final List<ChatMessage> messages;
+  final CompanionEngine engine;
+  final bool busy;
+  final String error;
+  final String model;
+
+  bool get live => engine == CompanionEngine.live;
+
+  CompanionState copyWith({
+    List<ChatMessage>? messages,
+    CompanionEngine? engine,
+    bool? busy,
+    String? error,
+    String? model,
+  }) {
+    return CompanionState(
+      messages: messages ?? this.messages,
+      engine: engine ?? this.engine,
+      busy: busy ?? this.busy,
+      error: error ?? this.error,
+      model: model ?? this.model,
+    );
+  }
+}
+
+/// Drives the AI companion chat (WS-3).
+///
+/// Every assistant answer comes from the live model on the server. There is no
+/// local rule engine and no canned fallback: if the request fails, the state
+/// flips to [CompanionEngine.unavailable] with the real error message.
+class CompanionNotifier extends StateNotifier<CompanionState> {
+  CompanionNotifier(this._ref) : super(const CompanionState());
 
   final Ref _ref;
 
-  void ask(String prompt, {List<HealthEvent> records = const []}) {
-    final now = DateTime.now();
-    final user = ChatMessage(
-      id: 'u-${now.millisecondsSinceEpoch}',
-      fromPatient: true,
-      text: prompt,
-      sentAt: now,
-    );
-    state = [...state, user];
-    final wallet = _ref.read(walletProvider);
-    final patient = wallet.patient;
-    final contextParts = <String>[
-      if (patient != null) ...[
-        'name: ${patient.fullName}',
-        'birthDate: ${patient.birthDate.toIso8601String().split('T').first}',
-        if (patient.allergies.isNotEmpty)
-          'allergies: ${patient.allergies.join(', ')}',
-        if (patient.conditions.isNotEmpty)
-          'conditions: ${patient.conditions.join(', ')}',
-      ],
-      ...records.take(8).map(
-            (item) => '${item.kind.name}: ${item.title}. ${item.summary}',
-          ),
-    ];
-    final context = contextParts.join(' | ');
-    final api = _ref.read(walletProvider.notifier).apiForCompanion;
-    api.askCompanion(prompt, context: context).then((reply) {
-      _appendReply(reply, now);
-    }, onError: (_) {
-      _appendReply(
-        DemoData.explain(
-          prompt,
-          allergies: patient?.allergies ?? const [],
-          conditions: patient?.conditions ?? const [],
-          birthDate: patient?.birthDate,
-          medications: records
-              .where((item) => item.kind == RecordKind.prescription)
-              .map((item) => item.title)
-              .toList(),
-        ),
-        now,
+  /// Load the persisted conversation and the engine status for this patient.
+  Future<void> open() async {
+    try {
+      final thread =
+          await _ref.read(walletProvider.notifier).apiForCompanion.companionThread();
+      state = state.copyWith(
+        engine: thread.configured
+            ? CompanionEngine.live
+            : CompanionEngine.unavailable,
+        model: thread.model,
+        messages: [
+          for (final turn in thread.messages)
+            ChatMessage(
+              id: 't-${turn.at.microsecondsSinceEpoch}-${turn.role}',
+              fromPatient: turn.fromPatient,
+              text: turn.text,
+              sentAt: turn.at,
+            ),
+        ],
+        error: '',
       );
-    });
+    } on Exception {
+      // The thread is a convenience; a failure here must not block the chat.
+      state = state.copyWith(engine: CompanionEngine.unavailable);
+    }
   }
 
-  void _appendReply(String text, DateTime now) {
-    state = [
-      ...state,
-      ChatMessage(
-        id: 'a-${now.millisecondsSinceEpoch}',
-        fromPatient: false,
-        text: text,
-        sentAt: now,
-      ),
-    ];
+  Future<void> ask(String prompt) async {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty || state.busy) return;
+    final now = DateTime.now();
+    state = state.copyWith(
+      messages: [
+        ...state.messages,
+        ChatMessage(
+          id: 'u-${now.microsecondsSinceEpoch}',
+          fromPatient: true,
+          text: trimmed,
+          sentAt: now,
+        ),
+      ],
+      busy: true,
+      error: '',
+    );
+    try {
+      final reply =
+          await _ref.read(walletProvider.notifier).apiForCompanion.askCompanion(trimmed);
+      final at = DateTime.now();
+      state = state.copyWith(
+        messages: [
+          ...state.messages,
+          ChatMessage(
+            id: 'a-${at.microsecondsSinceEpoch}',
+            fromPatient: false,
+            text: reply.reply,
+            sentAt: at,
+          ),
+        ],
+        engine: reply.isLive ? CompanionEngine.live : CompanionEngine.unavailable,
+        model: reply.model.isEmpty ? state.model : reply.model,
+        busy: false,
+        error: '',
+      );
+    } on Exception catch (error) {
+      // Honest failure path: surface the real reason, never fake an answer.
+      state = state.copyWith(
+        busy: false,
+        engine: CompanionEngine.unavailable,
+        error: _friendlyError(error),
+      );
+    }
+  }
+
+  /// Clear the persisted conversation (the "new conversation" action).
+  Future<void> reset() async {
+    try {
+      await _ref.read(walletProvider.notifier).apiForCompanion.resetCompanionThread();
+    } on Exception {
+      // Clearing a remote thread is best-effort; the local list still clears.
+    }
+    state = CompanionState(engine: state.engine, model: state.model);
+  }
+
+  /// Re-send the last question after a failure (the failed turn is discarded).
+  Future<void> retry() async {
+    if (state.busy) return;
+    final index = state.messages.lastIndexWhere((message) => message.fromPatient);
+    if (index < 0) return;
+    final prompt = state.messages[index].text;
+    state = state.copyWith(
+      messages: state.messages.sublist(0, index),
+      error: '',
+    );
+    await ask(prompt);
+  }
+
+  String _friendlyError(Object error) {
+    final text = error.toString().replaceFirst('Exception: ', '').trim();
+    return text.isEmpty
+        ? 'The assistant is temporarily unavailable. Please try again.'
+        : text;
   }
 }
 
 final companionProvider =
-    StateNotifierProvider<CompanionNotifier, List<ChatMessage>>((ref) {
+    StateNotifierProvider<CompanionNotifier, CompanionState>((ref) {
   return CompanionNotifier(ref);
 });

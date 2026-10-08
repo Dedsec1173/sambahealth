@@ -6,6 +6,14 @@ import { fileURLToPath } from "node:url";
 import { deliverOtpCode as deliverOtpCodeLive, providerStatus as notifyProviderStatus } from "./notify.mjs";
 import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
 import { createStoreSync, OTP_SEND_STATE_KEY } from "./store.mjs";
+import {
+  AiError,
+  buildRecordContext,
+  describeAi,
+  loadAiConfig,
+  runCompanionAgent,
+  sanitizeHistory,
+} from "./ai.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -56,6 +64,15 @@ const storeSync = createStoreSync({
   debounceMs: Number.isFinite(STORE_SYNC_DEBOUNCE_MS) ? STORE_SYNC_DEBOUNCE_MS : 250,
   maxFlushIntervalMs: Number.isFinite(STORE_MAX_FLUSH_INTERVAL_MS) ? STORE_MAX_FLUSH_INTERVAL_MS : 5000,
 });
+
+// --- AI companion (WS-3) ---------------------------------------------------
+// The companion is a REAL LLM agent (backend/ai.mjs): every answer is generated
+// live by the configured provider, ground-mounted on the patient's own record.
+// With no AI_API_KEY the assistant reports itself unavailable — it never serves
+// canned text as if it were an answer.
+const AI_CONFIG = loadAiConfig();
+const AI_STATUS = describeAi();
+const AI_MAX_PROMPT_CHARS = 2000;
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -1642,140 +1659,6 @@ function ensureWalletClinicalRecords(wallet) {
   return true;
 }
 
-function patientAgeYears(patient) {
-  const raw = String(patient?.birthDate || "").trim();
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
-  const birth = new Date(`${raw}T12:00:00`);
-  if (Number.isNaN(birth.getTime())) return null;
-  const now = new Date();
-  let age = now.getFullYear() - birth.getFullYear();
-  const month = now.getMonth() - birth.getMonth();
-  if (month < 0 || (month === 0 && now.getDate() < birth.getDate())) age -= 1;
-  return age >= 0 && age < 130 ? age : null;
-}
-
-function explain(wallet, prompt, contextText) {
-  const q = String(prompt || "").toLowerCase();
-  const extra = String(contextText || "").trim();
-  const patient = wallet.patient || {};
-  const records = Array.isArray(wallet.records) ? wallet.records : [];
-  const latestLab = records.find((item) => item.kind === "lab");
-  const latestVisit = records.find((item) => item.kind === "visit");
-  const prescriptions = records.filter((item) => item.kind === "prescription");
-  const latestRx = prescriptions[0];
-  const age = patientAgeYears(patient);
-  const allergies = Array.isArray(patient.allergies)
-    ? patient.allergies.map((item) => String(item)).filter(Boolean)
-    : [];
-  const conditions = Array.isArray(patient.conditions)
-    ? patient.conditions.map((item) => String(item)).filter(Boolean)
-    : [];
-  const conditionText = conditions.join(", ").toLowerCase();
-  const allergyText = allergies.join(", ").toLowerCase();
-  const hasHtn =
-    conditionText.includes("hypertension") ||
-    conditionText.includes("htn") ||
-    conditionText.includes("blood pressure") ||
-    /hypertension|tension|pression/.test(q);
-  const wantsDiet =
-    /aliment|diet|food|eat|manger|repas|salt|sel|alcool|alcohol|sugar|sucre|cafe|coffee|fast.?food|boisson|drink|nutrition/.test(
-      q,
-    );
-  const wantsPrevent =
-    /avoid|évite|evite|prevent|ne dois pas|should not|interdit|danger|warning|attention|safe|sûr|sur/.test(
-      q,
-    ) || wantsDiet;
-
-  const profileBits = [];
-  if (patient.fullName) profileBits.push(patient.fullName.split(" ")[0]);
-  if (age != null) profileBits.push(`${age} years old`);
-  if (conditions.length) profileBits.push(`conditions: ${conditions.join(", ")}`);
-  if (allergies.length) profileBits.push(`allergies: ${allergies.join(", ")}`);
-  const profileLine = profileBits.length
-    ? `Based on your Samba Health profile (${profileBits.join(" · ")}): `
-    : "Based on your Samba Health record: ";
-
-  const guardrails = [];
-  if (allergies.length) {
-    guardrails.push(
-      `Do not take medicines or foods linked to your allergies (${allergies.join(", ")}). Tell every clinician and pharmacist before treatment.`,
-    );
-  }
-  if (hasHtn || latestRx?.title?.toLowerCase().includes("amlodipine")) {
-    guardrails.push(
-      "For blood pressure care, limit salty foods, pinches of bouillon, processed snacks and excess alcohol. Prefer water, vegetables, fruit and regular walking.",
-    );
-    if (age != null && age >= 50) {
-      guardrails.push(
-        "At your age, stand up slowly when you feel dizzy, and keep evening meals lighter if ankles swell.",
-      );
-    }
-  }
-  if (age != null && age < 18) {
-    guardrails.push(
-      "You are under 18. Do not start adult painkillers, diet products or alcohol. Ask a parent or guardian and a paediatric clinician first.",
-    );
-  }
-  if (age != null && age >= 65) {
-    guardrails.push(
-      "Extra caution with sedating medicines, dehydration and skipped meals. Keep a simple daily food and tablet routine.",
-    );
-  }
-  if (latestRx) {
-    guardrails.push(
-      `Keep taking ${latestRx.title} as prescribed (${latestRx.subtitle || "see dose on your medication list"}). Do not stop on your own.`,
-    );
-  }
-
-  if (wantsDiet || wantsPrevent) {
-    const advice = [
-      profileLine + "here is what to avoid or watch in daily alimentation.",
-      ...guardrails,
-      "This companion gives prevention tips from your record. It does not diagnose and it does not replace your doctor or pharmacist.",
-    ];
-    return advice.filter(Boolean).join(" ");
-  }
-
-  if (
-    q.includes("amlodipine") ||
-    q.includes("prescription") ||
-    q.includes("medicine") ||
-    q.includes("medication") ||
-    q.includes("médicament") ||
-    q.includes("medicament")
-  ) {
-    const rxList = prescriptions.length
-      ? ` Your medication list: ${prescriptions.map((item) => item.title).join(", ")}.`
-      : " No active prescription is on your medication list yet.";
-    const rx = latestRx ? ` Latest: ${latestRx.title}. ${latestRx.summary}` : "";
-    return `${profileLine}Amlodipine helps blood vessels relax, which lowers blood pressure.${rx}${rxList} Possible effects include swollen ankles or headache. ${
-      allergies.length ? `Because of allergies (${allergies.join(", ")}), confirm any new drug with your pharmacist. ` : ""
-    }This is not a new prescription. If you feel unwell, talk to your doctor or pharmacist.`;
-  }
-
-  if (q.includes("pressure") || q.includes("hypertension") || q.includes("diagnos") || q.includes("visit") || q.includes("tension")) {
-    const visit = latestVisit ? ` Latest visit: ${latestVisit.summary}` : "";
-    return `${profileLine}Hypertension means the pressure of blood in your arteries is too high too often.${visit} That is not an emergency on its own, but it needs follow-up. Less salt, walking, and your morning tablet help. ${guardrails.slice(0, 2).join(" ")} The companion explains. It does not replace your clinician.`;
-  }
-
-  if (q.includes("lab") || q.includes("creatinine") || q.includes("result") || q.includes("analys")) {
-    const lab = latestLab ? ` Latest lab: ${latestLab.title}. ${latestLab.summary}` : "";
-    return `${profileLine}Lab results describe how organs are working, they are not a diagnosis.${lab} Discuss any change with your clinician.`;
-  }
-
-  if (extra) {
-    return `${profileLine}${extra.split(" | ")[0]} ${
-      guardrails[0] || ""
-    } I can explain a diagnosis, a prescription, diet limits or a lab result in plain language. I do not diagnose and I do not replace a health professional.`;
-  }
-
-  const opener = profileBits.length
-    ? `${profileLine}ask me about your medication, blood pressure, labs or what foods to avoid.`
-    : "I can explain a diagnosis, a prescription or a lab result in plain language.";
-  return `${opener} I use your Samba Health record. I do not diagnose and I do not replace a health professional.`;
-}
-
-
 function ensureBilling() {
   if (!store.billing || typeof store.billing !== "object") {
     store.billing = { accounts: [], payments: [], preferences: {} };
@@ -1919,6 +1802,81 @@ function billingSummaryFor(phone) {
     policy:
       "Pay open visit accounts in full or in part. Statements are electronic when paperless billing is on.",
   };
+}
+
+// --- AI companion threads + quota (WS-3) -----------------------------------
+
+/** Store slot that holds one AI companion thread per patient phone. */
+function ensureCompanionThreads() {
+  if (!store.companionThreads || typeof store.companionThreads !== "object") {
+    store.companionThreads = {};
+  }
+}
+
+/** Get (or lazily create) the persisted thread for a signed-in wallet. */
+function companionThreadFor(wallet) {
+  ensureCompanionThreads();
+  const phone = wallet?.auth?.phone || normalizePhone(wallet?.patient?.phone);
+  if (!phone) return null;
+  let thread = store.companionThreads[phone];
+  if (!thread || typeof thread !== "object") {
+    thread = {
+      patientPhone: phone,
+      updatedAt: new Date().toISOString(),
+      messages: [],
+      usage: { day: "", count: 0 },
+    };
+    store.companionThreads[phone] = thread;
+  }
+  if (!Array.isArray(thread.messages)) thread.messages = [];
+  if (!thread.usage || typeof thread.usage !== "object") thread.usage = { day: "", count: 0 };
+  return thread;
+}
+
+function companionDayKey() {
+  return new Date().toISOString().slice(0, 10);
+}
+
+/** Rolling per-patient daily allowance; resets when the UTC day changes. */
+function companionQuota(thread) {
+  const day = companionDayKey();
+  if (thread.usage.day !== day) {
+    thread.usage.day = day;
+    thread.usage.count = 0;
+  }
+  return {
+    day,
+    limit: AI_CONFIG.dailyMessageLimit,
+    remaining: Math.max(0, AI_CONFIG.dailyMessageLimit - thread.usage.count),
+  };
+}
+
+function threadHistoryTurns(thread) {
+  return thread.messages.map((turn) => ({ role: turn.role, content: turn.text }));
+}
+
+function appendCompanionTurn(thread, role, text, extra = {}) {
+  thread.messages.push({ role, text: String(text || ""), at: new Date().toISOString(), ...extra });
+  if (thread.messages.length > AI_CONFIG.threadMaxTurns) {
+    thread.messages = thread.messages.slice(-AI_CONFIG.threadMaxTurns);
+  }
+  thread.updatedAt = new Date().toISOString();
+}
+
+/** Assemble the record context the model is allowed to read (patient's own data only). */
+function companionRecordContext(wallet) {
+  const phone = wallet?.auth?.phone || normalizePhone(wallet?.patient?.phone);
+  ensureRefills();
+  const refills = phone
+    ? store.refillRequests.filter((item) => item.patientPhone === phone)
+    : [];
+  const appointment = wallet?.appointment;
+  const scheduled =
+    appointment &&
+    appointment.id !== "none" &&
+    !["none", "declined"].includes(String(appointment.status || "").toLowerCase()) &&
+    !String(appointment.reason || "").toLowerCase().includes("no appointment");
+  return buildRecordContext(wallet, { refills, nextAppointment: scheduled ? appointment : null });
 }
 
 function walletPayload(wallet) {
@@ -2239,6 +2197,7 @@ const server = createServer(async (req, res) => {
         service: "samba-health-api",
         wallets: Object.keys(store.wallets || {}).length,
         store: storeSync.describe(),
+        ai: AI_STATUS,
         webRoot: WEB_ROOT,
         webBundle: existsSync(webMain),
       });
@@ -4290,11 +4249,202 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       return;
     }
 
-    if (method === "POST" && path === "/v1/companion") {
+    if (
+      path === "/v1/companion" ||
+      path === "/v1/companion/stream" ||
+      path === "/v1/companion/thread"
+    ) {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
+      const thread = companionThreadFor(wallet);
+      if (!thread) {
+        send(res, 400, {
+          error: "Your wallet has no phone number, so no conversation can be saved.",
+          code: "AI_NO_THREAD",
+        });
+        return;
+      }
+
+      if (method === "GET" && path === "/v1/companion/thread") {
+        send(res, 200, {
+          engine: AI_STATUS.configured ? "llm" : null,
+          configured: AI_STATUS.configured,
+          model: AI_STATUS.model,
+          messages: thread.messages.map((turn) => ({
+            role: turn.role,
+            text: turn.text,
+            at: turn.at,
+          })),
+          updatedAt: thread.updatedAt,
+        });
+        return;
+      }
+
+      if (method === "DELETE" && path === "/v1/companion/thread") {
+        thread.messages = [];
+        thread.updatedAt = new Date().toISOString();
+        persist();
+        send(res, 200, { deleted: true, messages: [] });
+        return;
+      }
+
+      if (method !== "POST") {
+        send(res, 405, { error: "Method not allowed." });
+        return;
+      }
+
+      const streaming = path === "/v1/companion/stream";
       const body = await readBody(req);
-      send(res, 200, { reply: explain(wallet, body.prompt, body.context) });
+      const prompt = String(body.prompt || body.message || "").trim();
+      if (!prompt) {
+        send(res, 400, {
+          error: "Ask a question so the assistant can answer.",
+          code: "AI_EMPTY_PROMPT",
+        });
+        return;
+      }
+      if (prompt.length > AI_MAX_PROMPT_CHARS) {
+        send(res, 413, {
+          error: `That message is too long. Please keep it under ${AI_MAX_PROMPT_CHARS} characters.`,
+          code: "AI_PROMPT_TOO_LONG",
+        });
+        return;
+      }
+
+      const quota = companionQuota(thread);
+      if (quota.remaining <= 0) {
+        send(res, 429, {
+          error: `You have reached today's limit of ${quota.limit} assistant messages. Please try again tomorrow.`,
+          code: "AI_DAILY_LIMIT",
+        });
+        return;
+      }
+
+      // Server thread is the source of truth; a stateless client may pass its own
+      // bounded history only until the first turn is persisted.
+      const history = thread.messages.length
+        ? threadHistoryTurns(thread).slice(-AI_CONFIG.maxHistory)
+        : sanitizeHistory(body.messages, AI_CONFIG.maxHistory);
+      const context = companionRecordContext(wallet);
+
+      // Reserve the slot up front so a burst cannot slip past the daily cap;
+      // released again if the provider call fails.
+      thread.usage.day = quota.day;
+      thread.usage.count += 1;
+      const releaseQuota = () => {
+        thread.usage.count = Math.max(0, thread.usage.count - 1);
+      };
+
+      if (streaming) {
+        const abort = new AbortController();
+        const onClose = () => abort.abort();
+        req.on("close", onClose);
+        let headersSent = false;
+        const ensureHeaders = () => {
+          if (headersSent) return;
+          headersSent = true;
+          res.writeHead(200, {
+            "Content-Type": "text/event-stream; charset=utf-8",
+            "Cache-Control": "no-cache, no-transform",
+            Connection: "keep-alive",
+            "X-Accel-Buffering": "no",
+            ...corsHeaders(),
+          });
+        };
+        const writeEvent = (payload) => {
+          if (res.writableEnded) return;
+          ensureHeaders();
+          res.write(`data: ${JSON.stringify(payload)}\n\n`);
+        };
+        try {
+          const result = await runCompanionAgent({
+            context,
+            prompt,
+            history,
+            stream: true,
+            signal: abort.signal,
+            onDelta: (text) => writeEvent({ delta: text }),
+          });
+          appendCompanionTurn(thread, "user", prompt);
+          appendCompanionTurn(thread, "assistant", result.reply, {
+            engine: "llm",
+            emergency: result.emergency,
+            tools: result.toolsUsed,
+            model: result.model,
+          });
+          persist();
+          writeEvent({
+            done: true,
+            engine: "llm",
+            language: result.language,
+            emergency: result.emergency,
+            toolsUsed: result.toolsUsed,
+            model: result.model,
+            guardrailCorrected: result.guardrailCorrected,
+          });
+        } catch (error) {
+          releaseQuota();
+          const status = error instanceof AiError ? error.status : 502;
+          const code = error instanceof AiError ? error.code : "AI_UNAVAILABLE";
+          process.stderr.write(`[ai] companion stream failed: ${error?.message || error}\n`);
+          if (!headersSent) {
+            send(res, status, {
+              error:
+                error instanceof AiError
+                  ? error.message
+                  : "The assistant is temporarily unavailable. Please try again.",
+              code,
+              engine: null,
+            });
+          } else {
+            writeEvent({
+              error:
+                error instanceof AiError
+                  ? error.message
+                  : "The assistant is temporarily unavailable. Please try again.",
+              code,
+            });
+          }
+        } finally {
+          req.off("close", onClose);
+          if (headersSent && !res.writableEnded) res.end();
+        }
+        return;
+      }
+
+      try {
+        const result = await runCompanionAgent({ context, prompt, history });
+        appendCompanionTurn(thread, "user", prompt);
+        appendCompanionTurn(thread, "assistant", result.reply, {
+          engine: "llm",
+          emergency: result.emergency,
+          tools: result.toolsUsed,
+          model: result.model,
+        });
+        persist();
+        send(res, 200, {
+          reply: result.reply,
+          engine: "llm",
+          language: result.language,
+          emergency: result.emergency,
+          toolsUsed: result.toolsUsed,
+          model: result.model,
+          guardrailCorrected: result.guardrailCorrected,
+        });
+      } catch (error) {
+        releaseQuota();
+        const status = error instanceof AiError ? error.status : 502;
+        const code = error instanceof AiError ? error.code : "AI_UNAVAILABLE";
+        process.stderr.write(`[ai] companion request failed: ${error?.message || error}\n`);
+        send(res, status, {
+          error:
+            error instanceof AiError
+              ? error.message
+              : "The assistant is temporarily unavailable. Please try again.",
+          code,
+          engine: null,
+        });
+      }
       return;
     }
 
@@ -4352,6 +4502,11 @@ server.listen(PORT, "0.0.0.0", () => {
     `Store: ${storeInfo.mode === "mongo" ? `MongoDB (database ${storeInfo.db})` : STORE_PATH}\n`,
   );
   process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
+  process.stdout.write(
+    AI_STATUS.configured
+      ? `AI companion: live (model ${AI_STATUS.model} via ${AI_STATUS.baseUrl})\n`
+      : "AI companion: not configured (set AI_API_KEY + AI_MODEL to enable live answers)\n",
+  );
   process.stdout.write(`Wallets: ${Object.keys(store.wallets || {}).length}\n`);
   process.stdout.write(
     webReady && webMain

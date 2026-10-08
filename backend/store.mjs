@@ -69,6 +69,13 @@ export const STORE_COLLECTIONS = [
     kind: "map",
     idOf: (value, mapKey) => mapKey,
   },
+  // WS-3: one persisted AI companion thread per patient (keyed by the phone).
+  {
+    key: "companionThreads",
+    collection: "companionThreads",
+    kind: "map",
+    idOf: (value, mapKey) => mapKey,
+  },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */
@@ -90,6 +97,9 @@ export const STORE_INDEXES = [
   { collection: "careLinks", keys: { patientPhone: 1 }, options: { name: "carelink_patient" } },
   { collection: "careLinks", keys: { clinicianId: 1 }, options: { name: "carelink_clinician" } },
   { collection: "messages", keys: { threadId: 1, createdAt: -1 }, options: { name: "message_thread" } },
+  // Companion threads are read for the active patient and only ever grow, so
+  // sorting by last activity is the one query that matters.
+  { collection: "companionThreads", keys: { updatedAt: -1 }, options: { name: "companion_thread_updated" } },
 ];
 
 // --- pure helpers (unit-tested without a database) -------------------------

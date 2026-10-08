@@ -143,7 +143,7 @@ test("diffCollections reports only new, changed and removed documents", () => {
   assert.equal(second.deletions.get("messages").length, 0);
 });
 
-test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-sends", () => {
+test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-sends and companion-threads", () => {
   const snapshot = storeSnapshot(sampleStore());
   assert.deepEqual(Object.keys(snapshot), [
     "wallets",
@@ -155,7 +155,36 @@ test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-
     "otps",
     "billing",
     OTP_SEND_STATE_KEY,
+    "companionThreads",
   ]);
+});
+
+test("companion threads round-trip through the map collection", () => {
+  const store = sampleStore();
+  store.companionThreads = {
+    "677124408": {
+      patientPhone: "677124408",
+      updatedAt: "2026-10-08T09:00:00.000Z",
+      messages: [{ role: "user", text: "What is amlodipine for?", at: "2026-10-08T09:00:00.000Z" }],
+      usage: { day: "2026-10-08", count: 1 },
+    },
+  };
+
+  const split = splitStore(store);
+  const docs = split.get("companionThreads");
+  assert.equal(docs.size, 1);
+  assert.equal(docs.get("677124408")._id, "677124408");
+  assert.equal(docs.get("677124408").messages[0].text, "What is amlodipine for?");
+
+  const merged = mergeCollections(split);
+  assert.deepEqual(merged.companionThreads, store.companionThreads);
+});
+
+test("the companion thread index is declared", () => {
+  const index = STORE_INDEXES.find((spec) => spec.options.name === "companion_thread_updated");
+  assert.ok(index, "an index exists for the companion thread query");
+  assert.equal(index.collection, "companionThreads");
+  assert.deepEqual(index.keys, { updatedAt: -1 });
 });
 
 test("JSON backend writes and reloads the snapshot synchronously", async () => {
