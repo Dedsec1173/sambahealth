@@ -7,6 +7,16 @@ import { deliverOtpCode as deliverOtpCodeLive, providerStatus as notifyProviderS
 import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
 import { createStoreSync, OTP_SEND_STATE_KEY } from "./store.mjs";
 import {
+  CLINIC_TZ,
+  clinicDayKey,
+  defaultAvailability,
+  isWithinAvailability,
+  listOpenSlots,
+  normalizeAvailability,
+  normalizeTimeOff,
+  normalizeWindow,
+} from "./availability.mjs";
+import {
   AiError,
   buildRecordContext,
   describeAi,
@@ -26,6 +36,12 @@ const PROVIDER_WEB_ROOT = process.env.SAMBA_PROVIDER_WEB_ROOT
   ? process.env.SAMBA_PROVIDER_WEB_ROOT
   : join(__dirname, "..", "apps", "provider-web", "dist");
 const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
+// Demo clinician logins (nkomo / deido / bonanjo / admin, PIN 123456) are the
+// pilot's documented demo accounts. They used to be created on EVERY boot even
+// with SEED_DEMO=false, so a production database always carried four accounts
+// whose PIN is published in the README. Set DEMO_CLINICIANS=false on a real
+// deployment; the default keeps the current pilot behaviour unchanged.
+const DEMO_CLINICIANS = String(process.env.DEMO_CLINICIANS ?? "true").toLowerCase() !== "false";
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
 const AVATAR_MAX_BYTES = 900 * 1024;
@@ -837,54 +853,6 @@ function serveMedia(req, res, urlPath) {
   return true;
 }
 
-function defaultAvailability() {
-  return {
-    slotMinutes: 30,
-    weekly: [
-      { day: 1, start: "09:00", end: "12:00" },
-      { day: 1, start: "14:00", end: "17:00" },
-      { day: 2, start: "09:00", end: "12:00" },
-      { day: 2, start: "14:00", end: "17:00" },
-      { day: 3, start: "09:00", end: "12:00" },
-      { day: 3, start: "14:00", end: "17:00" },
-      { day: 4, start: "09:00", end: "12:00" },
-      { day: 4, start: "14:00", end: "17:00" },
-      { day: 5, start: "09:00", end: "12:00" },
-    ],
-  };
-}
-
-function normalizeAvailability(raw) {
-  const fallback = defaultAvailability();
-  if (!raw || typeof raw !== "object") return fallback;
-  const slotMinutes = Number(raw.slotMinutes || fallback.slotMinutes);
-  const weekly = Array.isArray(raw.weekly)
-    ? raw.weekly
-        .map((item) => ({
-          day: Number(item.day),
-          start: String(item.start || "").trim(),
-          end: String(item.end || "").trim(),
-        }))
-        .filter(
-          (item) =>
-            Number.isInteger(item.day) &&
-            item.day >= 0 &&
-            item.day <= 6 &&
-            /^\d{2}:\d{2}$/.test(item.start) &&
-            /^\d{2}:\d{2}$/.test(item.end),
-        )
-    : fallback.weekly;
-  return {
-    slotMinutes: Number.isFinite(slotMinutes) && slotMinutes >= 15 ? slotMinutes : 30,
-    weekly: weekly.length ? weekly : fallback.weekly,
-  };
-}
-
-function parseHm(value) {
-  const [h, m] = String(value || "00:00").split(":").map((part) => Number(part));
-  return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
-}
-
 function ensureAppointments() {
   if (!Array.isArray(store.appointments)) store.appointments = [];
 }
@@ -898,110 +866,25 @@ function clinicianDisplayNameLocal(clinician) {
   return rawName || title || "Doctor";
 }
 
-const CLINIC_TZ = "Africa/Douala";
-
-function pad2(value) {
-  return String(value).padStart(2, "0");
-}
-
-function clinicWallParts(whenDate) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-GB", {
-      timeZone: CLINIC_TZ,
-      weekday: "short",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(whenDate)
-      .filter((part) => part.type !== "literal")
-      .map((part) => [part.type, part.value]),
-  );
-  const dayMap = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
-  return {
-    day: dayMap[parts.weekday] ?? whenDate.getUTCDay(),
-    year: Number(parts.year),
-    month: Number(parts.month),
-    date: Number(parts.day),
-    hour: Number(parts.hour),
-    minute: Number(parts.minute),
-    minutes: Number(parts.hour) * 60 + Number(parts.minute),
-  };
-}
-
-function weekdayFromYmd(dayYmd) {
-  const parts = String(dayYmd || "").split("-").map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
-    return -1;
-  }
-  const [year, month, day] = parts;
-  // Noon UTC avoids DST edge cases when deriving weekday for Cameroon.
-  const stamp = new Date(Date.UTC(year, month - 1, day, 11, 0, 0));
-  return clinicWallParts(stamp).day;
-}
-
-function isWithinAvailability(availability, whenDate) {
-  const wall = clinicWallParts(whenDate);
-  const windows = (availability.weekly || []).filter((item) => item.day === wall.day);
-  if (!windows.length) return false;
-  return windows.some((item) => {
-    const start = parseHm(item.start);
-    const end = parseHm(item.end);
-    return wall.minutes >= start && wall.minutes < end;
-  });
-}
-
-function listOpenSlots(clinician, dayYmd) {
-  const availability = normalizeAvailability(clinician.availability);
-  const parts = String(dayYmd || "").split("-").map((part) => Number(part));
-  if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) {
-    return [];
-  }
-  const [year, month, day] = parts;
-  const weekday = weekdayFromYmd(dayYmd);
-  if (weekday < 0) return [];
-  const windows = (availability.weekly || []).filter((item) => item.day === weekday);
-  const step = availability.slotMinutes || 30;
+/**
+ * Open booking slots for a clinician on one clinic day (WS-4).
+ * Collects the appointments that already occupy a slot, then hands the
+ * wall-clock maths to `availability.mjs`.
+ */
+function openSlotsFor(clinician, dayYmd) {
   ensureAppointments();
-  const taken = new Set(
-    (store.appointments || [])
-      .filter(
-        (item) =>
-          item.clinicianId === clinician.id &&
-          ["negotiating", "approved", "pending"].includes(item.status),
-      )
-      .map((item) => {
-        const stamp = new Date(item.when);
-        if (Number.isNaN(stamp.getTime())) return "";
-        const wall = clinicWallParts(stamp);
-        return `${wall.year}-${pad2(wall.month)}-${pad2(wall.date)}T${pad2(wall.hour)}:${pad2(wall.minute)}`;
-      })
-      .filter(Boolean),
-  );
-  const slots = [];
-  const now = Date.now();
-  for (const window of windows) {
-    const start = parseHm(window.start);
-    const end = parseHm(window.end);
-    for (let minutes = start; minutes + step <= end; minutes += step) {
-      const hours = Math.floor(minutes / 60);
-      const mins = minutes % 60;
-      // Wall-clock Cameroon time without Z so clients keep the clinic hour.
-      const whenLocal = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hours)}:${pad2(mins)}:00`;
-      const probe = new Date(`${whenLocal}+01:00`);
-      if (Number.isNaN(probe.getTime()) || probe.getTime() < now) continue;
-      const key = `${year}-${pad2(month)}-${pad2(day)}T${pad2(hours)}:${pad2(mins)}`;
-      if (taken.has(key)) continue;
-      slots.push({
-        when: whenLocal,
-        label: `${pad2(hours)}:${pad2(mins)}`,
-      });
-    }
-  }
-  return slots;
+  const takenWhens = store.appointments
+    .filter(
+      (item) =>
+        item.clinicianId === clinician.id &&
+        ["negotiating", "approved", "pending"].includes(item.status),
+    )
+    .map((item) => item.when);
+  return listOpenSlots({
+    availability: normalizeAvailability(clinician.availability),
+    dayYmd,
+    takenWhens,
+  });
 }
 
 function formatWhenLabel(iso) {
@@ -1433,8 +1316,9 @@ function markThreadRead(threadId, viewer) {
 function ensureSeedClinicians() {
   if (!store.clinicians || typeof store.clinicians !== "object") store.clinicians = {};
   if (!Array.isArray(store.careLinks)) store.careLinks = [];
+  const seeds = DEMO_CLINICIANS ? Object.entries(seedProviders) : [];
   let changed = false;
-  for (const [username, seed] of Object.entries(seedProviders)) {
+  for (const [username, seed] of seeds) {
     if (store.clinicians[username]) continue;
     store.clinicians[username] = {
       id: `clin-${username}`,
@@ -2508,7 +2392,7 @@ const server = createServer(async (req, res) => {
           clinicianId: clinician.id,
           date: day,
           availability: normalizeAvailability(clinician.availability),
-          slots: listOpenSlots(clinician, day),
+          slots: openSlotsFor(clinician, day),
         });
         return;
       }
@@ -3115,6 +2999,201 @@ const server = createServer(async (req, res) => {
       });
       return;
     }
+
+    // --- WS-4 doctor workspace: availability --------------------------------
+
+    if (method === "GET" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      send(res, 200, {
+        availability: normalizeAvailability(clinician.availability),
+        timezone: CLINIC_TZ,
+      });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/availability") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors publish booking availability." });
+        return;
+      }
+      const body = await readBody(req);
+      const submitted = body.availability != null ? body.availability : body;
+      if (!submitted || typeof submitted !== "object") {
+        send(res, 400, { error: "Send an availability object with slotMinutes and weekly windows." });
+        return;
+      }
+      if (Array.isArray(submitted.weekly)) {
+        const invalid = submitted.weekly.filter((item) => !normalizeWindow(item));
+        if (invalid.length) {
+          send(res, 400, {
+            error: "Each booking window needs a weekday and valid start/end times (end after start).",
+          });
+          return;
+        }
+      }
+      if (Array.isArray(submitted.timeOff)) {
+        const invalid = submitted.timeOff.filter((item) => !normalizeTimeOff(item));
+        if (invalid.length) {
+          send(res, 400, { error: "Each time-off block needs a start and a later end time." });
+          return;
+        }
+      }
+      const availability = normalizeAvailability(submitted);
+      clinician.availability = availability;
+      persist();
+      send(res, 200, {
+        availability,
+        timezone: CLINIC_TZ,
+        message: availability.weekly.length
+          ? "Availability saved. Patients only see open slots inside these hours."
+          : "Availability saved. You are not taking new bookings until you add a window.",
+      });
+      return;
+    }
+
+    // --- WS-4 doctor workspace: overview aggregate --------------------------
+
+    if (method === "GET" && path === "/v1/provider/overview") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureAppointments();
+      ensureRefills();
+      const links = linksForClinician(clinician.id).filter((item) => item.status === "active");
+      const todayKey = clinicDayKey(new Date().toISOString());
+      const nowMs = Date.now();
+      const mine = store.appointments.filter((item) => item.clinicianId === clinician.id);
+      const decorate = (item) => {
+        const wallet = walletByPhone(item.patientPhone);
+        return {
+          id: item.id,
+          when: item.when,
+          whenLabel: formatWhenLabel(item.when),
+          dayKey: clinicDayKey(item.when),
+          patientName: wallet?.patient?.fullName || item.patientName || "Patient",
+          patientPhone: item.patientPhone,
+          patientSambaId: wallet?.patient?.sambaId || item.patientSambaId || "",
+          reason: item.reason || "Consultation",
+          status: item.status,
+          threadId: item.threadId || threadIdFor(item.patientPhone, clinician.id),
+          facility: item.facility || clinician.facility || "",
+        };
+      };
+      const today = mine
+        .filter(
+          (item) =>
+            ["approved", "negotiating"].includes(item.status) && clinicDayKey(item.when) === todayKey,
+        )
+        .sort((a, b) => String(a.when).localeCompare(String(b.when)))
+        .map(decorate);
+      const pendingRequests = mine
+        .filter(
+          (item) =>
+            item.status === "negotiating" &&
+            new Date(item.when).getTime() >= nowMs - 60 * 60 * 1000,
+        )
+        .sort((a, b) => String(a.when).localeCompare(String(b.when)))
+        .map(decorate);
+      const threads = listThreadsForClinician(clinician.id);
+      const unreadMessages = threads.reduce((sum, item) => sum + (item.unreadCount || 0), 0);
+      const pendingRefills = store.refillRequests.filter((item) => item.status === "pending").length;
+      send(res, 200, {
+        overview: {
+          generatedAt: new Date().toISOString(),
+          timezone: CLINIC_TZ,
+          doctor: {
+            id: clinician.id,
+            fullName: clinician.fullName,
+            title: clinician.title || "",
+            specialty: clinician.specialty || "",
+            facility: clinician.facility || "",
+            photoUrl: clinician.photoUrl || "",
+          },
+          counts: {
+            linkedPatients: links.length,
+            todayAppointments: today.length,
+            pendingRequests: pendingRequests.length,
+            pendingRefills,
+            unreadMessages,
+          },
+          today,
+          pendingRequests,
+          recentThreads: threads.slice(0, 5).map((item) => ({
+            id: item.id,
+            patientName: item.patientName,
+            patientPhone: item.patientPhone,
+            unreadCount: item.unreadCount || 0,
+            updatedAt: item.updatedAt || "",
+            lastMessage: item.lastMessage ? item.lastMessage.body : "",
+          })),
+        },
+      });
+      return;
+    }
+
+    // --- Administration: cross-wallet operations snapshot -------------------
+
+    if (method === "GET" && path === "/v1/admin/ops") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "admin") {
+        send(res, 403, { error: "Administrator access only." });
+        return;
+      }
+      const consents = [];
+      const logs = [];
+      const ledger = [];
+      for (const wallet of allWallets()) {
+        const patientName = wallet?.patient?.fullName || "Patient";
+        const patientSambaId = wallet?.patient?.sambaId || "";
+        for (const item of wallet.consents || []) {
+          consents.push({
+            id: item.id,
+            patientName,
+            patientSambaId,
+            providerName: item.providerName || "Provider",
+            role: item.role || "Doctor",
+            status: item.status || "active",
+            scope: item.scope || "Record",
+            expiresAt: item.expiresAt || "",
+            shareCode: item.shareCode || "",
+          });
+        }
+        for (const item of wallet.logs || []) {
+          logs.push({
+            id: item.id,
+            patientName,
+            actor: item.actor || "System",
+            action: item.action || "",
+            at: item.at || "",
+            pending: Boolean(item.pending),
+          });
+        }
+        for (const item of wallet.records || []) {
+          ledger.push({
+            id: item.id,
+            patientName,
+            kind: item.kind || "record",
+            date: item.date || "",
+            actor: item.actor || "",
+            hash: item.hash || "",
+          });
+        }
+      }
+      consents.sort((a, b) => String(b.expiresAt).localeCompare(String(a.expiresAt)));
+      logs.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      ledger.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        consents: consents.slice(0, 200),
+        logs: logs.slice(0, 200),
+        ledger: { entries: ledger.slice(0, 200) },
+      });
+      return;
+    }
+
 
     // --- Account verification (WS-1) for clinician accounts ----------------
 

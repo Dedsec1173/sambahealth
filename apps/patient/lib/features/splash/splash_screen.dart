@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -31,11 +32,15 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
     duration: const Duration(milliseconds: 2560),
   )..repeat();
 
+  // Held as a cancellable Timer (not Future.delayed) so leaving the splash early
+  // cannot leave a pending timer behind that fires after dispose.
+  Timer? _leaveTimer;
+
   @override
   void initState() {
     super.initState();
     _intro.forward();
-    Future<void>.delayed(const Duration(milliseconds: 3600), _leave);
+    _leaveTimer = Timer(const Duration(milliseconds: 3600), _leave);
   }
 
   void _leave() {
@@ -58,6 +63,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen>
 
   @override
   void dispose() {
+    _leaveTimer?.cancel();
+    _leaveTimer = null;
     _intro.dispose();
     _beat.dispose();
     _ecg.dispose();

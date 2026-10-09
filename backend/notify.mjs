@@ -112,11 +112,16 @@ export function providerStatus() {
 async function postJson(url, headers, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NOTIFY_TIMEOUT_MS);
+  // Twilio and Africa's Talking take an application/x-www-form-urlencoded body
+  // that the caller has already serialised. Stringifying that string again would
+  // wrap it in quotes and turn the first parameter name into `"To` / `"username`,
+  // so every live SMS would be rejected. Only real objects get JSON-encoded.
+  const payload = typeof body === "string" ? body : JSON.stringify(body);
   try {
     const response = await fetch(url, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: payload,
       signal: controller.signal,
     });
     const text = await response.text();

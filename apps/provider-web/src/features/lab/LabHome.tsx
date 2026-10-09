@@ -1,9 +1,9 @@
 import { FormEvent, useState } from "react";
-import type { Patient } from "../data/demo";
-import { patient as demoPatient } from "../data/demo";
-import { api } from "../api";
-import { useAuth } from "../auth";
-import { ScanCode } from "./ScanCode";
+import type { Patient } from "../../data/demo";
+import { patient as demoPatient } from "../../data/demo";
+import { api } from "../../shared/api";
+import { useAuth } from "../../shared/auth";
+import { ScanCode } from "../scan/ScanCode";
 
 export function LabHome() {
   const { user } = useAuth();

@@ -72,10 +72,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [localStoreProvider.overrideWithValue(store)],
-          child: MaterialApp(
+          child: const MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
+            home: Scaffold(
               body: VerificationSheet(channel: 'phone'),
             ),
           ),
@@ -101,10 +101,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [localStoreProvider.overrideWithValue(store)],
-          child: MaterialApp(
+          child: const MaterialApp(
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const Scaffold(
+            home: Scaffold(
               body: VerificationSheet(channel: 'phone'),
             ),
           ),

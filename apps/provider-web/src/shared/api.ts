@@ -35,6 +35,11 @@ async function request(path: string, init?: RequestInit) {
   return body;
 }
 
+/** Same transport as `request`, but with an explicit response type (WS-4). */
+async function requestTyped<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await request(path, init)) as T;
+}
+
 export type ClinicianProfile = {
   id: string;
   username: string;
@@ -100,7 +105,8 @@ export const api = {
       method: "PUT",
       body: JSON.stringify(payload),
     }),
-  myPatients: () => request("/v1/care/patients"),
+  myPatients: () =>
+    requestTyped<{ patients: CarePatient[]; clinician: ClinicianProfile }>("/v1/care/patients"),
   linkPatient: (payload: {
     patientPhone: string;
     shareCode: string;
@@ -117,7 +123,7 @@ export const api = {
       body: "{}",
     }),
   patientByPhone: (phone: string) =>
-    request(`/v1/provider/patient?phone=${encodeURIComponent(phone)}`),
+    requestTyped<PatientChart>(`/v1/provider/patient?phone=${encodeURIComponent(phone)}`),
   certifyVitals: (payload: {
     patientPhone: string;
     bloodType?: string;
@@ -199,6 +205,19 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  providerOverview: () => requestTyped<{ overview: ProviderOverview }>("/v1/provider/overview"),
+  providerAppointments: (status = "") =>
+    requestTyped<{ appointments: DoctorAppointment[]; availability: DoctorAvailability }>(
+      `/v1/provider/appointments${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  providerAvailability: () =>
+    requestTyped<{ availability: DoctorAvailability; timezone: string }>("/v1/provider/availability"),
+  saveProviderAvailability: (availability: DoctorAvailability) =>
+    requestTyped<{ availability: DoctorAvailability; timezone: string; message: string }>(
+      "/v1/provider/availability",
+      { method: "PUT", body: JSON.stringify(availability) },
+    ),
+  ops: () => requestTyped<OpsSnapshot>("/v1/admin/ops"),
 };
 
 export type ThreadMessage = {
@@ -239,4 +258,153 @@ export type MessageThread = {
   unreadCount: number;
   lastMessage?: ThreadMessage | null;
   updatedAt?: string | null;
+};
+
+// --- WS-4 doctor workspace -------------------------------------------------
+
+export type AvailabilityWindow = { day: number; start: string; end: string };
+
+export type TimeOffBlock = { from: string; to: string; reason: string };
+
+export type DoctorAvailability = {
+  slotMinutes: number;
+  weekly: AvailabilityWindow[];
+  timeOff: TimeOffBlock[];
+};
+
+export type AppointmentStatus = "negotiating" | "approved" | "declined" | "cancelled" | string;
+
+export type DoctorAppointment = {
+  id: string;
+  when: string;
+  whenLabel?: string;
+  dayKey?: string;
+  patientName: string;
+  patientPhone: string;
+  patientSambaId?: string;
+  reason: string;
+  status: AppointmentStatus;
+  threadId?: string;
+  facility?: string;
+  clinicianId?: string;
+  clinician?: string;
+  specialty?: string;
+  bookedAt?: string;
+  decidedAt?: string | null;
+};
+
+export type ProviderOverview = {
+  generatedAt: string;
+  timezone: string;
+  doctor: {
+    id: string;
+    fullName: string;
+    title: string;
+    specialty: string;
+    facility: string;
+    photoUrl: string;
+  };
+  counts: {
+    linkedPatients: number;
+    todayAppointments: number;
+    pendingRequests: number;
+    pendingRefills: number;
+    unreadMessages: number;
+  };
+  today: DoctorAppointment[];
+  pendingRequests: DoctorAppointment[];
+  recentThreads: {
+    id: string;
+    patientName: string;
+    patientPhone: string;
+    unreadCount: number;
+    updatedAt: string;
+    lastMessage: string;
+  }[];
+};
+
+/** One hashed clinical event from the patient's wallet (visit, prescription, lab…). */
+export type ClinicalRecord = {
+  id: string;
+  kind: string;
+  title: string;
+  subtitle: string;
+  facility: string;
+  actor: string;
+  date: string;
+  summary: string;
+  hash: string;
+  details?: Record<string, string>;
+};
+
+export type VitalsCertification = {
+  clinicianId: string;
+  clinicianName: string;
+  facility: string;
+  certifiedAt: string;
+  value: string;
+};
+
+export type PatientProfile = {
+  sambaId: string;
+  fullName: string;
+  phone: string;
+  birthDate?: string;
+  city?: string;
+  bloodType?: string;
+  sex?: string;
+  allergies?: string[];
+  conditions?: string[];
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  photoUrl?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  certifications?: Record<string, VitalsCertification>;
+};
+
+/** Everything GET /v1/provider/patient returns for a consented patient. */
+export type PatientChart = {
+  patient: PatientProfile;
+  records: ClinicalRecord[];
+  appointment?: DoctorAppointment | null;
+  logs?: { id: string; actor: string; action: string; at: string }[];
+  careLink?: CarePatient | null;
+};
+
+export type OpsConsent = {
+  id: string;
+  patientName?: string;
+  patientSambaId?: string;
+  providerName: string;
+  role: string;
+  status: string;
+  scope: string;
+  expiresAt: string;
+  shareCode: string;
+};
+
+export type OpsLog = {
+  id: string;
+  patientName?: string;
+  actor: string;
+  action: string;
+  at: string;
+  pending?: boolean;
+};
+
+export type OpsLedgerEntry = {
+  id: string;
+  patientName?: string;
+  kind: string;
+  date: string;
+  actor: string;
+  hash: string;
+};
+
+export type OpsSnapshot = {
+  generatedAt: string;
+  consents: OpsConsent[];
+  logs: OpsLog[];
+  ledger: { entries: OpsLedgerEntry[] };
 };

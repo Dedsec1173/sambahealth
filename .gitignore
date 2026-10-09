@@ -50,3 +50,6 @@ backend/store.json.backup-*
 coverage/
 **/.cxx/
 docs/pptx-assets/
+
+# Live self-check scratch output (scripts/verify-live)
+scripts/verify-live/work/

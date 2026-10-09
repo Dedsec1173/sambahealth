@@ -1,9 +1,9 @@
 import { FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useTranslation } from "react-i18next";
-import { Logo } from "../brand/Logo";
-import { useAuth } from "../auth";
-import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
+import { Logo } from "../../brand/Logo";
+import { useAuth } from "../../shared/auth";
+import { LanguageSwitcher } from "../../i18n/LanguageSwitcher";
 
 export function LoginPage() {
   const { login } = useAuth();

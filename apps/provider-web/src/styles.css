@@ -1259,3 +1259,767 @@ label {
     max-height: 280px;
   }
 }
+/* ==========================================================================
+   WS-4 — Doctor workspace
+   Tabbed clinical panel: tabs, stat cards, roster/chart timeline,
+   visit notes, prescriptions, appointments, availability, inbox.
+   ========================================================================== */
+
+.stack {
+  display: grid;
+  gap: 18px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.grid3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.heroPanel {
+  display: grid;
+  gap: 4px;
+  padding: 22px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(227, 242, 253, 0.72));
+  box-shadow: var(--shadow);
+}
+
+/* Toolbar ---------------------------------------------------------------- */
+
+.workspaceToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tabBar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.tabButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 15px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(21, 101, 192, 0.18);
+  background: #fff;
+  color: var(--forest-deep);
+  font-weight: 800;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, box-shadow 160ms ease,
+    border-color 160ms ease;
+}
+
+.tabButton:hover {
+  background: #e3f2fd;
+}
+
+.tabButton.isActive {
+  background: linear-gradient(180deg, #42a5f5, var(--forest));
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 10px 22px rgba(21, 101, 192, 0.24);
+}
+
+.tabIcon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.tabPanel {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+}
+
+/* Stat cards ------------------------------------------------------------- */
+
+.doctorWorkspace .statStrip {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+}
+
+.statCard {
+  display: grid;
+  gap: 2px;
+}
+
+.statStrip .statCardHint {
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--muted);
+}
+
+.statCard.is-warn strong {
+  color: var(--danger);
+}
+
+.statCard.is-ok strong {
+  color: var(--clay);
+}
+
+.cardHeadActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Shared states ---------------------------------------------------------- */
+
+.emptyState {
+  display: grid;
+  gap: 4px;
+  padding: 18px;
+  border-radius: 16px;
+  border: 1px dashed var(--line);
+  background: rgba(21, 101, 192, 0.045);
+}
+
+.emptyState strong {
+  font-size: 14px;
+}
+
+.emptyState span {
+  font-size: 13px;
+}
+
+.loadingRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 0;
+}
+
+.spinner {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 2.5px solid rgba(21, 101, 192, 0.22);
+  border-top-color: var(--forest);
+  animation: spin 780ms linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation-duration: 2.4s;
+  }
+}
+
+.errorBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(198, 40, 40, 0.24);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
+.errorBanner > span {
+  flex: 1 1 180px;
+}
+
+.errorBanner .btn {
+  min-height: 40px;
+  padding: 8px 14px;
+  width: auto;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--gold-soft);
+  color: var(--forest-deep);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: capitalize;
+  white-space: nowrap;
+}
+
+.statusPill.is-ok {
+  background: var(--mint-soft);
+  color: var(--clay);
+}
+
+.statusPill.is-warn {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.btnSmall {
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 13px;
+}
+
+.btnDanger {
+  background: linear-gradient(180deg, #ef5350, #c62828);
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 12px 24px rgba(198, 40, 40, 0.24);
+}
+
+.btnDanger:hover {
+  background: linear-gradient(180deg, #e53935, #b71c1c);
+}
+
+.crumb {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--forest);
+}
+
+.fieldLabel {
+  display: block;
+}
+
+.fieldInline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.fieldInline .field {
+  flex: 0 1 220px;
+  margin: 0;
+}
+
+/* Patients --------------------------------------------------------------- */
+
+.patientLayout {
+  display: grid;
+  grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.45fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.patientName {
+  margin: 0 0 4px;
+  font-size: clamp(20px, 3.4vw, 26px);
+}
+
+.avatarSmall {
+  width: 40px;
+  height: 40px;
+  border-radius: 13px;
+  font-size: 15px;
+}
+
+.avatarSmall.avatarPhoto {
+  border-radius: 13px;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.chipRow .chip {
+  margin: 0;
+}
+
+.rosterList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.rosterItem {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  text-align: left;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.rosterItem:hover {
+  background: #f0fafb;
+}
+
+.rosterItem.isActive {
+  border-color: rgba(21, 101, 192, 0.42);
+  background: rgba(21, 101, 192, 0.07);
+}
+
+.rosterBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rosterBody strong {
+  font-size: 14px;
+}
+
+.rosterBody .muted {
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Timeline (record history) --------------------------------------------- */
+
+.timelineList {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.timelineItem {
+  display: grid;
+  grid-template-columns: 128px minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  border-left-width: 4px;
+  background: #fff;
+}
+
+.timelineItem.kind-visit {
+  border-left-color: var(--forest);
+}
+
+.timelineItem.kind-prescription {
+  border-left-color: var(--clay);
+}
+
+.timelineItem.kind-lab {
+  border-left-color: #7e57c2;
+}
+
+.timelineItem.kind-radiology {
+  border-left-color: #5c6bc0;
+}
+
+.timelineItem.kind-vaccine {
+  border-left-color: #43a047;
+}
+
+.timelineMeta {
+  display: grid;
+  align-content: start;
+  gap: 4px;
+}
+
+.timelineBody {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.timelineBody p {
+  margin: 2px 0 0;
+}
+
+.timelineFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.timelineFoot .chip {
+  margin: 0;
+}
+
+.detailGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 8px 14px;
+  margin: 8px 0 0;
+}
+
+.detailGrid dt {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.detailGrid dd {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  word-break: break-word;
+}
+
+/* Notes & prescriptions -------------------------------------------------- */
+
+.noteArea {
+  min-height: 160px;
+}
+
+.noteList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.noteList > li {
+  display: grid;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.noteHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.noteFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.noteFoot .chip {
+  margin: 0;
+}
+
+/* Refills ---------------------------------------------------------------- */
+
+.refillList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.refillItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.refillBody {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+.refillBody p {
+  margin: 2px 0 0;
+}
+
+/* Appointments ----------------------------------------------------------- */
+
+.appointmentList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+
+.appointmentItem {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid rgba(21, 101, 192, 0.2);
+  background: rgba(227, 242, 253, 0.42);
+}
+
+.appointmentHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.appointmentHead p {
+  margin: 4px 0 0;
+}
+
+.appointmentActions {
+  display: grid;
+  gap: 10px;
+}
+
+.appointmentActions .fieldLabel {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.scheduleList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.scheduleItem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.scheduleTime {
+  min-width: 132px;
+  font-weight: 800;
+  color: var(--forest-deep);
+}
+
+.scheduleBody {
+  display: grid;
+  gap: 2px;
+  flex: 1 1 180px;
+  min-width: 0;
+}
+
+.scheduleActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
+}
+
+/* Availability ----------------------------------------------------------- */
+
+.availabilityList {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.availabilityRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+
+.availabilityRow .field {
+  flex: 1 1 130px;
+  min-width: 130px;
+  margin: 0;
+}
+
+.availabilityRow .btn {
+  flex: 0 0 auto;
+}
+
+/* Inbox preview + quick actions ----------------------------------------- */
+
+.threadSummaryList {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.threadSummary {
+  width: 100%;
+  display: grid;
+  gap: 2px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: #fff;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.threadSummary:hover {
+  background: #f0fafb;
+}
+
+.threadMeta {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.quickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.quickActions .btn {
+  flex: 1 1 180px;
+}
+
+.quickActions .btn + .btn,
+.cardHeadActions .btn + .btn,
+.scheduleActions .btn + .btn,
+.rowGap .btn + .btn {
+  margin-top: 0;
+}
+
+/* Responsive ------------------------------------------------------------- */
+
+@media (max-width: 980px) {
+  .doctorWorkspace .statStrip {
+    grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  }
+
+  .btnSmall {
+    width: auto;
+    min-height: 44px;
+    padding: 10px 14px;
+  }
+
+  .tabBar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+
+  .tabBar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .tabButton {
+    flex: 0 0 auto;
+  }
+
+  .quickActions .btn {
+    flex: 1 1 140px;
+  }
+}
+
+@media (max-width: 900px) {
+  .patientLayout,
+  .grid3 {
+    grid-template-columns: 1fr;
+  }
+
+  .timelineItem {
+    grid-template-columns: 1fr;
+  }
+
+  .scheduleTime {
+    min-width: 0;
+  }
+
+  .scheduleActions {
+    margin-left: 0;
+    width: 100%;
+  }
+
+  .refillItem {
+    flex-direction: column;
+  }
+}
+
+/* Grid blow-out guards: a stacked grid must shrink to its container so wide
+   controls (e.g. datetime-local inputs) wrap instead of overflowing the
+   viewport. Without an explicit `minmax(0, 1fr)` track the implicit `auto`
+   track grows to the widest item and ignores the parent width. */
+.doctorWorkspace,
+.tabPanel,
+.stack,
+.availabilityList {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (max-width: 980px) {
+  .availabilityRow .btn {
+    width: auto;
+  }
+}
+
+/* Placeholder while a code-split screen (role home, messages, profile) loads. */
+.routeFallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 220px;
+  padding: 28px 0;
+}

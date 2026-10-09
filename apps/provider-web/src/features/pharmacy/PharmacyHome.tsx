@@ -1,8 +1,8 @@
 import { FormEvent, useEffect, useState } from "react";
-import { events, patient as demoPatient } from "../data/demo";
-import type { HealthEvent, Patient } from "../data/demo";
-import { api } from "../api";
-import { ScanCode } from "./ScanCode";
+import { events, patient as demoPatient } from "../../data/demo";
+import type { HealthEvent, Patient } from "../../data/demo";
+import { api } from "../../shared/api";
+import { ScanCode } from "../scan/ScanCode";
 
 type RefillRequest = {
   id: string;

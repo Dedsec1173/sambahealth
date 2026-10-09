@@ -1,7 +1,7 @@
 import { FormEvent, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Logo } from "../brand/Logo";
-import { useAuth } from "../auth";
+import { Logo } from "../../brand/Logo";
+import { useAuth } from "../../shared/auth";
 
 const specialties = [
   "General practice",

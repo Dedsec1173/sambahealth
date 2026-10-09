@@ -975,8 +975,6 @@ class _InfoTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
-    this.onTap,
-    this.last = false,
   });
 
   final IconData icon;
@@ -985,48 +983,40 @@ class _InfoTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget? trailing;
-  final VoidCallback? onTap;
-  final bool last;
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(4, 14, 4, last ? 14 : 14),
-        child: Row(
-          children: [
-            IconTile(icon: icon, tint: tint, color: color, size: 40),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: GoogleFonts.manrope(
-                      fontWeight: FontWeight.w800,
-                      color: AppColors.ink,
-                    ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
+      child: Row(
+        children: [
+          IconTile(icon: icon, tint: tint, color: color, size: 40),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.ink,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: GoogleFonts.manrope(
-                      color: AppColors.muted,
-                      height: 1.35,
-                      fontSize: 13,
-                    ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: GoogleFonts.manrope(
+                    color: AppColors.muted,
+                    height: 1.35,
+                    fontSize: 13,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            if (trailing != null)
-              trailing!
-            else if (onTap != null)
-              const Icon(Icons.chevron_right_rounded, color: AppColors.muted),
-          ],
-        ),
+          ),
+          ?trailing,
+        ],
       ),
     );
   }

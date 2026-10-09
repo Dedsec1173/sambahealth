@@ -1,14 +1,34 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { useAuth } from "./auth";
-import { LoginPage } from "./pages/LoginPage";
-import { RegisterPage } from "./pages/RegisterPage";
-import { Shell } from "./pages/Shell";
-import { DoctorHome } from "./pages/DoctorHome";
-import { PharmacyHome } from "./pages/PharmacyHome";
-import { LabHome } from "./pages/LabHome";
-import { AdminHome } from "./pages/AdminHome";
-import { MessagesPage } from "./pages/MessagesPage";
-import { ProfilePage } from "./pages/ProfilePage";
+import { useTranslation } from "react-i18next";
+import { useAuth } from "./shared/auth";
+import { LoginPage } from "./features/auth/LoginPage";
+import { RegisterPage } from "./features/auth/RegisterPage";
+import { Shell } from "./shared/Shell";
+import { Spinner } from "./shared/ui";
+
+// The role homes and the secondary screens are code-split. Sign-in only needs
+// the auth pages, so a signed-out visitor must not download the clinical
+// workspace or the QR scanner's html5-qrcode dependency (Performance rules:
+// lazy-load heavy routes, keep the bundle small).
+const DoctorWorkspace = lazy(() =>
+  import("./features/doctor/DoctorWorkspace").then((mod) => ({ default: mod.DoctorWorkspace })),
+);
+const PharmacyHome = lazy(() =>
+  import("./features/pharmacy/PharmacyHome").then((mod) => ({ default: mod.PharmacyHome })),
+);
+const LabHome = lazy(() =>
+  import("./features/lab/LabHome").then((mod) => ({ default: mod.LabHome })),
+);
+const AdminHome = lazy(() =>
+  import("./features/admin/AdminHome").then((mod) => ({ default: mod.AdminHome })),
+);
+const MessagesPage = lazy(() =>
+  import("./features/messages/MessagesPage").then((mod) => ({ default: mod.MessagesPage })),
+);
+const ProfilePage = lazy(() =>
+  import("./features/profile/ProfilePage").then((mod) => ({ default: mod.ProfilePage })),
+);
 
 export function App() {
   const { user } = useAuth();
@@ -28,12 +48,14 @@ export function App() {
         element={
           user ? (
             <Shell>
-              <Routes>
-                <Route path="/" element={<HomeByRole />} />
-                <Route path="/messages" element={<MessagesPage />} />
-                <Route path="/profile" element={<ProfilePage />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <Suspense fallback={<RouteFallback />}>
+                <Routes>
+                  <Route path="/" element={<HomeByRole />} />
+                  <Route path="/messages" element={<MessagesPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </Suspense>
             </Shell>
           ) : (
             <Navigate to="/login" replace />
@@ -44,10 +66,21 @@ export function App() {
   );
 }
 
+/** Placeholder shown while a code-split screen is being fetched. */
+function RouteFallback() {
+  const { t } = useTranslation();
+  return (
+    <div className="routeFallback">
+      <Spinner label={t("common.loading")} />
+    </div>
+  );
+}
+
+/** Each clinician role keeps its own home; only doctors get the full workspace. */
 function HomeByRole() {
   const { user } = useAuth();
   if (user?.role === "pharmacist") return <PharmacyHome />;
   if (user?.role === "lab") return <LabHome />;
   if (user?.role === "admin") return <AdminHome />;
-  return <DoctorHome />;
+  return <DoctorWorkspace />;
 }

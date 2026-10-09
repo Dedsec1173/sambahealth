@@ -154,7 +154,7 @@ class _ThreadTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          IconTile(
+          const IconTile(
             icon: Icons.medical_services_rounded,
             tint: AppColors.mintSoft,
             color: AppColors.forest,

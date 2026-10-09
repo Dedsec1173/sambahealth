@@ -44,7 +44,20 @@ Two values:
 | `BREVO_SENDER_EMAIL` | the **verified** sender address from step 2 |
 | `BREVO_SENDER_NAME` | optional, defaults to `Samba Health` |
 
-### Prove it works
+### Prove it works (no key needed first)
+
+Before spending a real credential, the live branches are already asserted end to end against an
+emulated provider — the exact URL, auth header, form/JSON payload and every failure path:
+
+```bash
+# Unit level: the four provider branches, timeouts, 4xx bodies, E.164 validation
+cd backend && node --test notify-live.test.mjs
+
+# Server level: real HTTP, fake keys, emulated provider, Mongo round-trip, 44 checks
+node ../scripts/verify-live/run.mjs     # needs a scratch MongoDB (PROBE_MONGO)
+```
+
+### Prove it works with your key
 
 ```bash
 cd backend

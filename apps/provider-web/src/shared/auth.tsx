@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { accounts, pinByLogin, type Role, type SessionUser } from "./data/demo";
+import { accounts, pinByLogin, type Role, type SessionUser } from "../data/demo";
 import { api, setApiToken, type ClinicianProfile } from "./api";
 
 interface AuthContextValue {

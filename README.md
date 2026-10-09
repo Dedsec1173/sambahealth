@@ -42,6 +42,7 @@ Real registration + PIN sign-in. No demo login button.
 | `AI_BASE_URL` | OpenAI-compatible base URL, e.g. `https://api.groq.com/openai/v1` (default `https://api.openai.com/v1`) |
 | `AI_MODEL` | Model id, e.g. `llama-3.3-70b-versatile` (default `gpt-4o-mini`) |
 | `AI_DAILY_MESSAGE_LIMIT` | Per-patient daily companion message cap (default `40`) |
+| `DEMO_CLINICIANS` | `false` on a real deployment — disables the four demo logins below (default `true`, which seeds them on every boot) |
 
 6. After deploy, open the Railway public URL (patient wallet).
 7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (or seed login `nkomo` / PIN `123456`).
@@ -82,6 +83,14 @@ variables, production hardening): [`docs/mongodb-atlas-setup.md`](mongodb-atlas-
 
 Health check reports the active store: `GET /health` → `store: { mode, db, … }`.
 
+Before trusting a deployment with real credentials, run the live self-check — it boots the API with
+fake provider keys and an emulated provider, then asserts every outbound request (URL, auth header,
+payload, `devOtp` suppression, 502 on rejection) plus the AI agent turn and the Mongo round-trip:
+
+```bash
+node scripts/verify-live/run.mjs          # needs a scratch MongoDB (PROBE_MONGO, default 127.0.0.1:27018)
+```
+
 ## Phone + email verification
 
 Patients and clinicians verify their own phone/email with a 6-digit code.
@@ -95,6 +104,8 @@ Step-by-step credential setup: [`docs/sms-email-setup.md`](docs/sms-email-setup.
   server log and (only then) echoed as `devOtp` in API responses.
 - Credentials present + `NOTIFY_MODE=live` → real delivery, `devOtp` is never returned.
 - `AUTH_OTP_ECHO=false` forces the code out of API responses in every mode.
+- The live SMS branch is covered by `backend/notify-live.test.mjs` (stubbed transport), so the exact
+  Twilio/Africa's Talking/Brevo/Resend request shapes are asserted without any key.
 
 Endpoints:
 
@@ -177,3 +188,36 @@ npm run dev
 ```
 
 Clinic demo logins: `nkomo` / `deido` / `bonanjo` / `admin`, PIN `123456`.
+
+These four accounts are created on every boot. Set **`DEMO_CLINICIANS=false`** on a deployment that
+must not carry logins whose PIN is published here; the doctor panel then starts empty and clinicians
+register through the normal provider flow.
+
+### Doctor panel (WS-4)
+
+The doctor role lands on a tabbed clinical workspace — **Overview, Patients, Visit notes,
+Prescriptions & refills, Appointments, Availability, Messages** — so a full visit (find patient →
+open the consented record → write a hashed note → prescribe → confirm the visit) happens in one
+place. A phone-sized viewport is a first-class target: tabs scroll horizontally, every control is
+≥ 44 px, and the layouts stack to a single column.
+
+Source layout (`apps/provider-web/src`):
+
+```
+shared/     api.ts · auth.tsx · Shell.tsx · format.ts · ui.tsx   (cross-feature primitives)
+features/   auth/ doctor/ pharmacy/ lab/ admin/ messages/ profile/ scan/   (one folder per role)
+```
+
+Patient-facing and clinician-facing surfaces are separate folders and separate route trees; the only
+shared code is `shared/`. Backend work for this phase: `backend/availability.mjs` holds the clinic
+scheduling rules (unit-tested in isolation), `server.mjs` exposes
+`GET/PUT /v1/provider/availability`, `GET /v1/provider/overview` (one aggregate request for the first
+screen) and `GET /v1/admin/ops`. All of them sit behind the existing clinician auth + care-link
+consent gate.
+
+Build the portal the way the Dockerfile does (the base path matters when it is served from `/provider`):
+
+```bash
+cd apps/provider-web
+VITE_BASE=/provider/ npx vite build
+```

@@ -516,7 +516,7 @@ class SambaApi {
       'conditions': conditions,
       'emergencyContactName': emergencyContactName,
       'emergencyContactPhone': emergencyContactPhone,
-      if (photoBase64 != null) 'photoBase64': photoBase64,
+      'photoBase64': ?photoBase64,
       if (clearPhoto) 'clearPhoto': true,
     });
     return WalletPayload.fromJson(json);
@@ -566,8 +566,8 @@ class SambaApi {
     bool? autopay,
   }) async {
     final json = await _put('/v1/billing/preferences', {
-      if (paperless != null) 'paperless': paperless,
-      if (autopay != null) 'autopay': autopay,
+      'paperless': ?paperless,
+      'autopay': ?autopay,
     });
     return billingSummaryFromJson(json['summary'] as Map<String, dynamic>);
   }

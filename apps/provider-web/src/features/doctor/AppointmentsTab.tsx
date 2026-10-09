@@ -1,0 +1,185 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { api, type DoctorAppointment } from "../../shared/api";
+import { formatWhen, toLocalInputValue } from "../../shared/format";
+import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared/ui";
+
+/** Appointments tab: negotiate incoming requests without leaving the panel. */
+export function AppointmentsTab({
+  onOpenThread,
+  onChanged,
+}: {
+  onOpenThread: (threadId: string) => void;
+  onChanged: () => void;
+}) {
+  const { t } = useTranslation();
+  const [appointments, setAppointments] = useState<DoctorAppointment[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [proposals, setProposals] = useState<Record<string, string>>({});
+  const [notes, setNotes] = useState<Record<string, string>>({});
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const data = await api.providerAppointments();
+      setAppointments(data.appointments || []);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.appointmentsError"));
+    } finally {
+      setLoading(false);
+    }
+  }, [t]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const { negotiating, others } = useMemo(() => {
+    const active: DoctorAppointment[] = [];
+    const rest: DoctorAppointment[] = [];
+    for (const item of appointments) {
+      if (item.status === "negotiating") active.push(item);
+      else rest.push(item);
+    }
+    return { negotiating: active, others: rest };
+  }, [appointments]);
+
+  async function act(item: DoctorAppointment, action: "propose" | "confirm" | "decline") {
+    const when = proposals[item.id];
+    if (action === "propose" && !when) {
+      setError(t("doctor.pickTimeFirst"));
+      return;
+    }
+    setBusyId(item.id);
+    setError(null);
+    try {
+      await api.negotiateAppointment(item.id, {
+        action,
+        ...(action === "propose" ? { when: new Date(when).toISOString() } : {}),
+        ...(notes[item.id]?.trim() ? { note: notes[item.id].trim() } : {}),
+      });
+      setNotes((current) => ({ ...current, [item.id]: "" }));
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.negotiateError"));
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="stack">
+      {error ? <ErrorBanner message={error} /> : null}
+
+      <Card
+        kicker={t("doctor.requestsKicker")}
+        title={t("doctor.requestsTitle")}
+        actions={
+          <button className="btn btnGhost btnSmall" type="button" onClick={() => void load()}>
+            {t("doctor.refresh")}
+          </button>
+        }
+      >
+        {loading ? <Spinner label={t("doctor.loadingAppointments")} /> : null}
+        {!loading && negotiating.length === 0 ? (
+          <EmptyState title={t("doctor.noRequests")} hint={t("doctor.noRequestsHint")} />
+        ) : null}
+        <ul className="appointmentList">
+          {negotiating.map((item) => (
+            <li key={item.id} className="appointmentItem">
+              <div className="appointmentHead">
+                <div>
+                  <strong>{item.patientName}</strong>
+                  <p className="muted">
+                    {t("doctor.preferredTime")}: {formatWhen(item.when)} · {item.reason}
+                  </p>
+                </div>
+                <StatusPill status={item.status} label={t(`doctor.status.${item.status}`, item.status)} />
+              </div>
+              <div className="appointmentActions">
+                <label className="fieldLabel">
+                  {t("doctor.suggestTime")}
+                  <input
+                    className="field"
+                    type="datetime-local"
+                    value={proposals[item.id] || toLocalInputValue(item.when)}
+                    onChange={(e) => setProposals((c) => ({ ...c, [item.id]: e.target.value }))}
+                  />
+                </label>
+                <label className="fieldLabel">
+                  {t("doctor.noteOptional")}
+                  <input
+                    className="field"
+                    value={notes[item.id] || ""}
+                    onChange={(e) => setNotes((c) => ({ ...c, [item.id]: e.target.value }))}
+                    placeholder={t("doctor.notePlaceholder")}
+                  />
+                </label>
+                <div className="rowGap">
+                  <button
+                    className="btn btnSecondary btnSmall"
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void act(item, "propose")}
+                  >
+                    {t("doctor.proposeOther")}
+                  </button>
+                  <button
+                    className="btn btnPrimary btnSmall"
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void act(item, "confirm")}
+                  >
+                    {t("doctor.confirmTime")}
+                  </button>
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    disabled={busyId === item.id}
+                    onClick={() => void act(item, "decline")}
+                  >
+                    {t("doctor.decline")}
+                  </button>
+                  {item.threadId ? (
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      onClick={() => onOpenThread(item.threadId as string)}
+                    >
+                      {t("doctor.openThread")}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </Card>
+
+      <Card kicker={t("doctor.scheduleKicker")} title={t("doctor.scheduleTitle")}>
+        {!loading && others.length === 0 ? (
+          <EmptyState title={t("doctor.noScheduled")} />
+        ) : (
+          <ul className="scheduleList">
+            {others.map((item) => (
+              <li key={item.id} className="scheduleItem">
+                <div className="scheduleTime">{formatWhen(item.when)}</div>
+                <div className="scheduleBody">
+                  <strong>{item.patientName}</strong>
+                  <span className="muted">
+                    {item.reason} · {item.patientPhone}
+                  </span>
+                </div>
+                <StatusPill status={item.status} label={t(`doctor.status.${item.status}`, item.status)} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </div>
+  );
+}

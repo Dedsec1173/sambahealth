@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BrandLockup } from "../brand/Logo";
-import { useAuth } from "../auth";
+import { useAuth } from "./auth";
 import { LanguageSwitcher } from "../i18n/LanguageSwitcher";
 
 export function Shell({ children }: { children: ReactNode }) {

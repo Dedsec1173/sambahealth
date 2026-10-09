@@ -1,6 +1,7 @@
 import { FormEvent, useMemo, useState } from "react";
-import { api } from "../api";
-import { useAuth } from "../auth";
+import { api } from "../../shared/api";
+import { useAuth } from "../../shared/auth";
+import { mediaUrl } from "../../shared/format";
 
 function fileToDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -11,23 +12,6 @@ function fileToDataUrl(file: File): Promise<string> {
   });
 }
 
-function mediaUrl(path?: string) {
-  if (!path) return "";
-  if (path.startsWith("http://") || path.startsWith("https://") || path.startsWith("data:")) {
-    return path;
-  }
-  const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
-  if (fromEnv) return `${fromEnv}${path}`;
-  if (typeof window === "undefined") return path;
-  const { protocol, hostname, port } = window.location;
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
-    return `${protocol}//${hostname}:8080${path}`;
-  }
-  if (port && port !== "80" && port !== "443") {
-    return `${protocol}//${hostname}:${port}${path}`;
-  }
-  return `${protocol}//${hostname}${path}`;
-}
 
 export function ProfilePage() {
   const { user, profile, updateProfile, refreshProfile, token } = useAuth();
