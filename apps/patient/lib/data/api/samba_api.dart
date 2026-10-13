@@ -609,6 +609,17 @@ class SambaApi {
     });
     return threadMessageFromJson(json['message'] as Map<String, dynamic>);
   }
+
+  Future<ThreadMessage> submitSurvey({
+    required String surveyMessageId,
+    required Map<String, dynamic> answers,
+  }) async {
+    final json = await _post(
+      '/v1/messages/surveys/${Uri.encodeComponent(surveyMessageId)}/submit',
+      {'answers': answers},
+    );
+    return threadMessageFromJson(json['message'] as Map<String, dynamic>);
+  }
 }
 
 class WalletPayload {

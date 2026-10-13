@@ -4,21 +4,48 @@ import {
   api,
   type MessageThread,
   type Negotiation,
+  type SurveyQuestion,
+  type SurveyTemplate,
   type ThreadMessage,
 } from "../../shared/api";
 import { formatDateTime } from "../../shared/format";
 import { EmptyState, ErrorBanner, Spinner } from "../../shared/ui";
 
+function answerLabel(question: SurveyQuestion, value: unknown, fr: boolean): string {
+  if (question.type === "multi" && Array.isArray(value)) {
+    const labels = (question.options || [])
+      .filter((option) => value.includes(option.id))
+      .map((option) => (fr && option.labelFr ? option.labelFr : option.label));
+    return labels.length ? labels.join(", ") : fr ? "Aucune sélection" : "None selected";
+  }
+  if (question.type === "single") {
+    const match = (question.options || []).find((option) => option.id === value);
+    if (!match) {
+      return value == null || value === ""
+        ? fr
+          ? "Sans réponse"
+          : "Not answered"
+        : String(value);
+    }
+    return fr && match.labelFr ? match.labelFr : match.label;
+  }
+  if (value == null || value === "") return fr ? "Sans réponse" : "Not answered";
+  return String(value);
+}
+
 /**
- * Provider inbox: patient conversations plus in-thread visit negotiation.
- * Presentation only — safe to embed in a tab or a full page.
+ * Provider inbox: patient conversations, visit negotiation, and clinical surveys.
  */
 export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const fr = Boolean(i18n.language?.startsWith("fr"));
   const [threads, setThreads] = useState<MessageThread[]>([]);
   const [selectedId, setSelectedId] = useState<string>(initialThreadId);
   const [messages, setMessages] = useState<ThreadMessage[]>([]);
   const [negotiation, setNegotiation] = useState<Negotiation | null>(null);
+  const [templates, setTemplates] = useState<SurveyTemplate[]>([]);
+  const [selectedFormId, setSelectedFormId] = useState("");
+  const [surveyNote, setSurveyNote] = useState("");
   const [draft, setDraft] = useState("");
   const [proposeWhen, setProposeWhen] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -28,6 +55,11 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
   const selected = useMemo(
     () => threads.find((item) => item.id === selectedId) || null,
     [threads, selectedId],
+  );
+
+  const selectedTemplate = useMemo(
+    () => templates.find((item) => item.id === selectedFormId) || null,
+    [templates, selectedFormId],
   );
 
   const refreshThreads = useCallback(async () => {
@@ -54,7 +86,15 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
     (async () => {
       try {
         setLoading(true);
-        await refreshThreads();
+        const [threadData, surveyData] = await Promise.all([
+          api.messageThreads(),
+          api.surveyTemplates(),
+        ]);
+        if (!alive) return;
+        setThreads((threadData.threads as MessageThread[]) || []);
+        const list = (surveyData.templates as SurveyTemplate[]) || [];
+        setTemplates(list);
+        if (list[0]) setSelectedFormId(list[0].id);
         if (initialThreadId) await openThread(initialThreadId);
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : t("messages.empty"));
@@ -65,7 +105,7 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
     return () => {
       alive = false;
     };
-  }, [refreshThreads, openThread, initialThreadId, t]);
+  }, [openThread, initialThreadId, t]);
 
   async function onSend(event: FormEvent) {
     event.preventDefault();
@@ -82,6 +122,26 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
       await openThread(selected.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onSendSurvey() {
+    if (!selected || !selectedFormId) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.sendSurvey({
+        formId: selectedFormId,
+        threadId: selected.id,
+        patientPhone: selected.patientPhone,
+        note: surveyNote.trim() || undefined,
+      });
+      setSurveyNote("");
+      await openThread(selected.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("messages.surveySendError"));
     } finally {
       setBusy(false);
     }
@@ -211,19 +271,111 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
                 messages.map((message) => {
                   const mine = message.sender === "clinician";
                   const availability = message.kind === "availability";
+                  const survey = message.kind === "survey";
+                  const surveyResponse = message.kind === "survey_response";
+                  const title =
+                    fr && message.meta?.formTitleFr
+                      ? message.meta.formTitleFr
+                      : message.meta?.formTitle;
                   return (
                     <div
                       key={message.id}
-                      className={`bubble${mine ? " mine" : ""}${availability ? " availability" : ""}`}
+                      className={`bubble${mine ? " mine" : ""}${availability ? " availability" : ""}${survey || surveyResponse ? " survey" : ""}`}
                     >
-                      {availability ? <small className="availTag">{t("messages.availability")}</small> : null}
-                      <p>{message.body}</p>
+                      {availability ? (
+                        <small className="availTag">{t("messages.availability")}</small>
+                      ) : null}
+                      {survey ? <small className="availTag">{t("messages.surveyTag")}</small> : null}
+                      {surveyResponse ? (
+                        <small className="availTag">{t("messages.surveyResponseTag")}</small>
+                      ) : null}
+                      {survey && title ? (
+                        <>
+                          <p className="surveyTitle">{title}</p>
+                          <p className="surveyStatus">
+                            {message.meta?.status === "completed"
+                              ? t("messages.surveyCompleted")
+                              : t("messages.surveyPending")}
+                          </p>
+                          {message.meta?.note ? <p>{message.meta.note}</p> : null}
+                          {message.meta?.status === "completed" &&
+                          message.meta.questions &&
+                          message.meta.answers ? (
+                            <ul className="surveyAnswers">
+                              {message.meta.questions.map((question) => (
+                                <li key={question.id}>
+                                  <strong>
+                                    {fr && question.labelFr ? question.labelFr : question.label}
+                                  </strong>
+                                  <span>
+                                    {answerLabel(
+                                      question,
+                                      message.meta?.answers?.[question.id],
+                                      fr,
+                                    )}
+                                  </span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
+                          )}
+                        </>
+                      ) : (
+                        <p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
+                      )}
                       <small>{formatDateTime(message.createdAt)}</small>
                     </div>
                   );
                 })
               )}
             </div>
+
+            <div className="surveyComposer">
+              <div className="surveyComposerHead">
+                <strong>{t("messages.sendSurvey")}</strong>
+                <p className="muted">{t("messages.sendSurveyHint")}</p>
+              </div>
+              <label className="fieldLabel">
+                {t("messages.surveyForm")}
+                <select
+                  className="field"
+                  value={selectedFormId}
+                  onChange={(e) => setSelectedFormId(e.target.value)}
+                >
+                  {templates.map((template) => (
+                    <option key={template.id} value={template.id}>
+                      {fr && template.titleFr ? template.titleFr : template.title}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedTemplate ? (
+                <p className="muted surveyDesc">
+                  {fr && selectedTemplate.descriptionFr
+                    ? selectedTemplate.descriptionFr
+                    : selectedTemplate.description}
+                </p>
+              ) : null}
+              <label className="fieldLabel">
+                {t("messages.surveyNote")}
+                <input
+                  className="field"
+                  value={surveyNote}
+                  onChange={(e) => setSurveyNote(e.target.value)}
+                  placeholder={t("messages.surveyNotePlaceholder")}
+                />
+              </label>
+              <button
+                className="btn btnSecondary"
+                type="button"
+                disabled={busy || !selectedFormId}
+                onClick={() => void onSendSurvey()}
+              >
+                {busy ? t("messages.sending") : t("messages.sendSurveyAction")}
+              </button>
+            </div>
+
             <form className="composer" onSubmit={onSend}>
               <textarea
                 className="field"

@@ -46,7 +46,18 @@ export function PatientsTab({
     const needle = query.trim().toLowerCase();
     if (!needle) return chart.roster;
     return chart.roster.filter((item) =>
-      [item.fullName, item.patientPhone, item.phone, item.sambaId]
+      [
+        item.fullName,
+        item.patientPhone,
+        item.phone,
+        item.sambaId,
+        item.city,
+        item.email,
+        item.bloodType,
+        item.username,
+        ...(item.allergies || []),
+        ...(item.conditions || []),
+      ]
         .join(" ")
         .toLowerCase()
         .includes(needle),
@@ -222,8 +233,32 @@ export function PatientsTab({
                   <span className="rosterBody">
                     <strong>{item.fullName}</strong>
                     <span className="muted">
-                      {item.relationship} · {item.phone}
+                      {[
+                        item.relationship,
+                        item.age != null ? t("doctor.ageYears", { count: item.age }) : null,
+                        item.city,
+                        item.bloodType
+                          ? t("doctor.bloodGroup", { type: item.bloodType })
+                          : null,
+                        item.phone,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                     </span>
+                    {(item.allergies?.length || item.conditions?.length) ? (
+                      <span className="chipRow">
+                        {(item.allergies || []).slice(0, 2).map((allergy) => (
+                          <span className="chip chipAlert" key={`${item.linkId}-a-${allergy}`}>
+                            {t("doctor.allergy", { item: allergy })}
+                          </span>
+                        ))}
+                        {(item.conditions || []).slice(0, 2).map((condition) => (
+                          <span className="chip" key={`${item.linkId}-c-${condition}`}>
+                            {condition}
+                          </span>
+                        ))}
+                      </span>
+                    ) : null}
                   </span>
                 </button>
               </li>
@@ -271,6 +306,65 @@ export function PatientsTab({
                         {t("doctor.relationshipChip", { value: detail.careLink.relationship })}
                       </p>
                     ) : null}
+                    <dl className="demoGrid">
+                      <div>
+                        <dt>{t("doctor.demoPhone")}</dt>
+                        <dd>{detail.patient.phone || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.demoEmail")}</dt>
+                        <dd>{detail.patient.email || chart.selectedLink?.email || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.demoSex")}</dt>
+                        <dd>
+                          {t(`doctor.sex.${detail.patient.sex || chart.selectedLink?.sex || "unspecified"}`, {
+                            defaultValue: detail.patient.sex || chart.selectedLink?.sex || "—",
+                          })}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.demoBirth")}</dt>
+                        <dd>
+                          {detail.patient.birthDate
+                            ? String(detail.patient.birthDate).slice(0, 10)
+                            : "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.demoHeight")}</dt>
+                        <dd>
+                          {detail.patient.heightCm != null
+                            ? `${detail.patient.heightCm} cm`
+                            : chart.selectedLink?.heightCm != null
+                              ? `${chart.selectedLink.heightCm} cm`
+                              : "—"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.demoWeight")}</dt>
+                        <dd>
+                          {detail.patient.weightKg != null
+                            ? `${detail.patient.weightKg} kg`
+                            : chart.selectedLink?.weightKg != null
+                              ? `${chart.selectedLink.weightKg} kg`
+                              : "—"}
+                        </dd>
+                      </div>
+                      <div className="span2">
+                        <dt>{t("doctor.demoEmergency")}</dt>
+                        <dd>
+                          {detail.patient.emergencyContactName ||
+                          chart.selectedLink?.emergencyContactName
+                            ? `${detail.patient.emergencyContactName || chart.selectedLink?.emergencyContactName} · ${
+                                detail.patient.emergencyContactPhone ||
+                                chart.selectedLink?.emergencyContactPhone ||
+                                ""
+                              }`
+                            : "—"}
+                        </dd>
+                      </div>
+                    </dl>
                     <div className="chipRow">
                       {(detail.patient.allergies || []).map((item) => (
                         <span className="chip chipAlert" key={`a-${item}`}>

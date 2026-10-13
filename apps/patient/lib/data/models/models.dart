@@ -532,6 +532,10 @@ class ThreadMessage {
 
   bool get fromPatient => sender == 'patient';
   bool get isAvailability => kind == 'availability';
+  bool get isSurvey => kind == 'survey';
+  bool get isSurveyResponse => kind == 'survey_response';
+  bool get surveyPending =>
+      isSurvey && (meta['status'] as String? ?? 'pending') != 'completed';
 }
 
 class MessageThread {

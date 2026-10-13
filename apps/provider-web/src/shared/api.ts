@@ -64,12 +64,25 @@ export type CarePatient = {
   relationship: string;
   linkedAt: string;
   shareCode: string;
+  notes?: string;
   patientPhone: string;
   sambaId: string;
   fullName: string;
+  username?: string;
   phone: string;
+  email?: string;
+  birthDate?: string;
+  age?: number | null;
   city: string;
   bloodType: string;
+  sex?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  allergies?: string[];
+  conditions?: string[];
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  photoUrl?: string;
 };
 
 export type VerificationChannel = { verified: boolean; at: string | null };
@@ -197,6 +210,22 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  surveyTemplates: () => request("/v1/surveys/templates"),
+  sendSurvey: (payload: {
+    formId: string;
+    threadId?: string;
+    patientPhone?: string;
+    note?: string;
+  }) =>
+    request("/v1/messages/surveys", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  submitSurvey: (surveyMessageId: string, answers: Record<string, unknown>) =>
+    request(`/v1/messages/surveys/${encodeURIComponent(surveyMessageId)}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ answers }),
+    }),
   negotiateAppointment: (
     appointmentId: string,
     payload: { action: "propose" | "confirm" | "decline"; when?: string; note?: string },
@@ -220,6 +249,32 @@ export const api = {
   ops: () => requestTyped<OpsSnapshot>("/v1/admin/ops"),
 };
 
+export type SurveyOption = {
+  id: string;
+  label: string;
+  labelFr?: string;
+};
+
+export type SurveyQuestion = {
+  id: string;
+  type: "text" | "single" | "multi" | "scale";
+  label: string;
+  labelFr?: string;
+  required?: boolean;
+  min?: number | null;
+  max?: number | null;
+  options?: SurveyOption[] | null;
+};
+
+export type SurveyTemplate = {
+  id: string;
+  title: string;
+  titleFr?: string;
+  description: string;
+  descriptionFr?: string;
+  questions: SurveyQuestion[];
+};
+
 export type ThreadMessage = {
   id: string;
   sender: string;
@@ -231,6 +286,17 @@ export type ThreadMessage = {
     appointmentId?: string;
     action?: string;
     when?: string | null;
+    formId?: string;
+    formTitle?: string;
+    formTitleFr?: string;
+    description?: string;
+    descriptionFr?: string;
+    questions?: SurveyQuestion[];
+    status?: string;
+    answers?: Record<string, unknown> | null;
+    note?: string | null;
+    submittedAt?: string | null;
+    surveyMessageId?: string;
   } | null;
 };
 
@@ -349,6 +415,7 @@ export type PatientProfile = {
   sambaId: string;
   fullName: string;
   phone: string;
+  email?: string;
   birthDate?: string;
   city?: string;
   bloodType?: string;

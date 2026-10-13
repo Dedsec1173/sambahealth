@@ -912,6 +912,16 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     );
   }
 
+  Future<ThreadMessage> submitSurvey({
+    required String surveyMessageId,
+    required Map<String, dynamic> answers,
+  }) {
+    return _api.submitSurvey(
+      surveyMessageId: surveyMessageId,
+      answers: answers,
+    );
+  }
+
   Future<List<ClinicianProfile>> fetchCareTeam() {
     return _api.careTeam();
   }

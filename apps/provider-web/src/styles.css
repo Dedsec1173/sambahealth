@@ -650,6 +650,33 @@ label {
   align-items: flex-start;
 }
 
+.demoGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+  margin: 14px 0 8px;
+}
+
+.demoGrid dt {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted, #6b7c8f);
+  margin-bottom: 2px;
+}
+
+.demoGrid dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ink, #1a2b3c);
+  word-break: break-word;
+}
+
+.demoGrid .span2 {
+  grid-column: 1 / -1;
+}
+
 .avatar {
   width: 58px;
   height: 58px;
@@ -1202,6 +1229,74 @@ label {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   font-size: 10px;
+}
+
+.bubble.survey {
+  background: #e8f5e9;
+  border: 1px solid rgba(46, 125, 50, 0.18);
+  max-width: 95%;
+}
+
+.bubble.mine.survey {
+  background: #1b5e20;
+  color: #fff;
+}
+
+.surveyTitle {
+  font-weight: 800 !important;
+  margin-bottom: 4px !important;
+}
+
+.surveyStatus {
+  opacity: 0.85;
+  font-size: 13px;
+  margin-bottom: 6px !important;
+}
+
+.surveyAnswers {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.surveyAnswers li {
+  display: grid;
+  gap: 2px;
+}
+
+.surveyAnswers strong {
+  font-size: 12px;
+  opacity: 0.85;
+}
+
+.surveyComposer {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 14px;
+  border-radius: 16px;
+  background: #f1f8e9;
+  border: 1px solid rgba(46, 125, 50, 0.16);
+}
+
+.surveyComposerHead {
+  display: grid;
+  gap: 4px;
+}
+
+.surveyComposer .fieldLabel {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted, #6b7c8f);
+}
+
+.surveyDesc {
+  margin: 0;
+  font-size: 13px;
 }
 
 .messageBubbles {

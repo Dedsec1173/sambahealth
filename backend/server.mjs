@@ -144,10 +144,14 @@ const demoPatient = {
   birthDate: "1992-03-18",
   city: "Douala",
   bloodType: "O+",
+  sex: "female",
+  heightCm: 165,
+  weightKg: 71,
   allergies: ["Penicillin"],
   conditions: ["Hypertension"],
   emergencyContactName: "Paul Fouda",
   emergencyContactPhone: "699112233",
+  photoUrl: "",
 };
 
 const seedProviders = {
@@ -949,6 +953,435 @@ function publicMessage(item) {
   };
 }
 
+const surveyTemplates = [
+  {
+    id: "symptom-intake",
+    title: "Symptom intake",
+    titleFr: "Bilan des symptômes",
+    description: "Capture the main complaint, onset, and severity before the visit.",
+    descriptionFr: "Recueille le motif principal, le début et la sévérité avant la visite.",
+    questions: [
+      {
+        id: "main_problem",
+        type: "text",
+        label: "What is the main problem today?",
+        labelFr: "Quel est le problème principal aujourd'hui ?",
+        required: true,
+      },
+      {
+        id: "onset",
+        type: "single",
+        label: "When did it start?",
+        labelFr: "Quand cela a-t-il commencé ?",
+        required: true,
+        options: [
+          { id: "today", label: "Today", labelFr: "Aujourd'hui" },
+          { id: "1-3d", label: "1 to 3 days ago", labelFr: "Il y a 1 à 3 jours" },
+          { id: "1w", label: "About a week", labelFr: "Environ une semaine" },
+          { id: "longer", label: "Longer than a week", labelFr: "Plus d'une semaine" },
+        ],
+      },
+      {
+        id: "severity",
+        type: "scale",
+        label: "How severe is it right now? (0 = none, 10 = worst)",
+        labelFr: "Quelle est la sévérité maintenant ? (0 = aucune, 10 = maximale)",
+        required: true,
+        min: 0,
+        max: 10,
+      },
+      {
+        id: "associated",
+        type: "multi",
+        label: "Any associated symptoms?",
+        labelFr: "Y a-t-il des symptômes associés ?",
+        required: false,
+        options: [
+          { id: "fever", label: "Fever", labelFr: "Fièvre" },
+          { id: "nausea", label: "Nausea", labelFr: "Nausées" },
+          { id: "fatigue", label: "Fatigue", labelFr: "Fatigue" },
+          { id: "dizziness", label: "Dizziness", labelFr: "Vertiges" },
+          { id: "none", label: "None of these", labelFr: "Aucun de ceux-ci" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "pain-assessment",
+    title: "Pain assessment",
+    titleFr: "Évaluation de la douleur",
+    description: "Locate and characterize pain to guide the clinical exam.",
+    descriptionFr: "Localise et caractérise la douleur pour guider l'examen clinique.",
+    questions: [
+      {
+        id: "location",
+        type: "text",
+        label: "Where is the pain located?",
+        labelFr: "Où se situe la douleur ?",
+        required: true,
+      },
+      {
+        id: "character",
+        type: "single",
+        label: "How would you describe the pain?",
+        labelFr: "Comment décririez-vous la douleur ?",
+        required: true,
+        options: [
+          { id: "sharp", label: "Sharp / stabbing", labelFr: "Aiguë / en coup de poignard" },
+          { id: "dull", label: "Dull / aching", labelFr: "Sourde / lancinante" },
+          { id: "burning", label: "Burning", labelFr: "Brûlure" },
+          { id: "pressure", label: "Pressure / squeezing", labelFr: "Pression / serrement" },
+        ],
+      },
+      {
+        id: "intensity",
+        type: "scale",
+        label: "Pain intensity (0 to 10)",
+        labelFr: "Intensité de la douleur (0 à 10)",
+        required: true,
+        min: 0,
+        max: 10,
+      },
+      {
+        id: "worsens",
+        type: "multi",
+        label: "What makes it worse?",
+        labelFr: "Qu'est-ce qui l'aggrave ?",
+        required: false,
+        options: [
+          { id: "movement", label: "Movement", labelFr: "Le mouvement" },
+          { id: "rest", label: "Rest", labelFr: "Le repos" },
+          { id: "eating", label: "Eating", labelFr: "Manger" },
+          { id: "breathing", label: "Breathing deeply", labelFr: "Respirer profondément" },
+          { id: "unknown", label: "Not sure", labelFr: "Je ne sais pas" },
+        ],
+      },
+    ],
+  },
+  {
+    id: "respiratory-check",
+    title: "Respiratory check",
+    titleFr: "Bilan respiratoire",
+    description: "Screen cough, breathing difficulty, and red-flag signs.",
+    descriptionFr: "Évalue la toux, la gêne respiratoire et les signes d'alerte.",
+    questions: [
+      {
+        id: "cough",
+        type: "single",
+        label: "Do you have a cough?",
+        labelFr: "Avez-vous de la toux ?",
+        required: true,
+        options: [
+          { id: "no", label: "No", labelFr: "Non" },
+          { id: "dry", label: "Yes, dry", labelFr: "Oui, sèche" },
+          { id: "productive", label: "Yes, with mucus", labelFr: "Oui, avec mucosités" },
+        ],
+      },
+      {
+        id: "breathing",
+        type: "single",
+        label: "Is breathing difficult?",
+        labelFr: "La respiration est-elle difficile ?",
+        required: true,
+        options: [
+          { id: "no", label: "No", labelFr: "Non" },
+          { id: "mild", label: "Mild", labelFr: "Légère" },
+          { id: "moderate", label: "Moderate", labelFr: "Modérée" },
+          { id: "severe", label: "Severe", labelFr: "Sévère" },
+        ],
+      },
+      {
+        id: "flags",
+        type: "multi",
+        label: "Any of these symptoms?",
+        labelFr: "Avez-vous l'un de ces symptômes ?",
+        required: false,
+        options: [
+          { id: "chest_pain", label: "Chest pain", labelFr: "Douleur thoracique" },
+          { id: "fever", label: "Fever", labelFr: "Fièvre" },
+          { id: "wheeze", label: "Wheezing", labelFr: "Sifflements" },
+          { id: "blood", label: "Blood in sputum", labelFr: "Sang dans les crachats" },
+          { id: "none", label: "None", labelFr: "Aucun" },
+        ],
+      },
+      {
+        id: "duration_note",
+        type: "text",
+        label: "Anything else your doctor should know?",
+        labelFr: "Autre chose que votre médecin devrait savoir ?",
+        required: false,
+      },
+    ],
+  },
+  {
+    id: "digestive-symptoms",
+    title: "Digestive symptoms",
+    titleFr: "Symptômes digestifs",
+    description: "Clarify abdominal discomfort, appetite, and stool changes.",
+    descriptionFr: "Précise les gênes abdominales, l'appétit et les changements de selles.",
+    questions: [
+      {
+        id: "abdomen",
+        type: "single",
+        label: "Abdominal pain or discomfort?",
+        labelFr: "Douleur ou gêne abdominale ?",
+        required: true,
+        options: [
+          { id: "none", label: "None", labelFr: "Aucune" },
+          { id: "upper", label: "Upper abdomen", labelFr: "Haut de l'abdomen" },
+          { id: "lower", label: "Lower abdomen", labelFr: "Bas de l'abdomen" },
+          { id: "general", label: "All over", labelFr: "Partout" },
+        ],
+      },
+      {
+        id: "appetite",
+        type: "single",
+        label: "How is your appetite?",
+        labelFr: "Comment est votre appétit ?",
+        required: true,
+        options: [
+          { id: "normal", label: "Normal", labelFr: "Normal" },
+          { id: "reduced", label: "Reduced", labelFr: "Diminué" },
+          { id: "none", label: "Almost none", labelFr: "Presque aucun" },
+        ],
+      },
+      {
+        id: "stool",
+        type: "multi",
+        label: "Any stool changes?",
+        labelFr: "Changements de selles ?",
+        required: false,
+        options: [
+          { id: "diarrhea", label: "Diarrhea", labelFr: "Diarrhée" },
+          { id: "constipation", label: "Constipation", labelFr: "Constipation" },
+          { id: "blood", label: "Blood in stool", labelFr: "Sang dans les selles" },
+          { id: "none", label: "No change", labelFr: "Pas de changement" },
+        ],
+      },
+      {
+        id: "note",
+        type: "text",
+        label: "Describe what you notice most",
+        labelFr: "Décrivez ce que vous remarquez le plus",
+        required: false,
+      },
+    ],
+  },
+  {
+    id: "med-side-effects",
+    title: "Medication side effects",
+    titleFr: "Effets indésirables des médicaments",
+    description: "Check how current medicines are tolerated.",
+    descriptionFr: "Vérifie comment les médicaments actuels sont tolérés.",
+    questions: [
+      {
+        id: "taking_as_prescribed",
+        type: "single",
+        label: "Are you taking medicines as prescribed?",
+        labelFr: "Prenez-vous les médicaments comme prescrit ?",
+        required: true,
+        options: [
+          { id: "yes", label: "Yes", labelFr: "Oui" },
+          { id: "mostly", label: "Mostly", labelFr: "Presque" },
+          { id: "no", label: "No", labelFr: "Non" },
+        ],
+      },
+      {
+        id: "effects",
+        type: "multi",
+        label: "Any side effects?",
+        labelFr: "Y a-t-il des effets indésirables ?",
+        required: false,
+        options: [
+          { id: "nausea", label: "Nausea", labelFr: "Nausées" },
+          { id: "rash", label: "Rash / itch", labelFr: "Éruption / démangeaisons" },
+          { id: "drowsiness", label: "Drowsiness", labelFr: "Somnolence" },
+          { id: "stomach", label: "Stomach upset", labelFr: "Maux d'estomac" },
+          { id: "none", label: "None", labelFr: "Aucun" },
+        ],
+      },
+      {
+        id: "details",
+        type: "text",
+        label: "Describe the side effect or missed doses",
+        labelFr: "Décrivez l'effet indésirable ou les doses manquées",
+        required: false,
+      },
+    ],
+  },
+  {
+    id: "visit-followup",
+    title: "Visit follow-up",
+    titleFr: "Suivi après consultation",
+    description: "See how the patient feels after the last visit or treatment.",
+    descriptionFr: "Voir comment le patient se sent après la dernière visite ou le traitement.",
+    questions: [
+      {
+        id: "improvement",
+        type: "single",
+        label: "Compared with your last visit, how do you feel?",
+        labelFr: "Par rapport à votre dernière visite, comment vous sentez-vous ?",
+        required: true,
+        options: [
+          { id: "better", label: "Better", labelFr: "Mieux" },
+          { id: "same", label: "About the same", labelFr: "À peu près pareil" },
+          { id: "worse", label: "Worse", labelFr: "Moins bien" },
+        ],
+      },
+      {
+        id: "plan_followed",
+        type: "single",
+        label: "Were you able to follow the care plan?",
+        labelFr: "Avez-vous pu suivre le plan de soins ?",
+        required: true,
+        options: [
+          { id: "yes", label: "Yes", labelFr: "Oui" },
+          { id: "partial", label: "Partly", labelFr: "En partie" },
+          { id: "no", label: "No", labelFr: "Non" },
+        ],
+      },
+      {
+        id: "concern",
+        type: "text",
+        label: "What still concerns you most?",
+        labelFr: "Qu'est-ce qui vous préoccupe encore le plus ?",
+        required: false,
+      },
+    ],
+  },
+];
+
+function findSurveyTemplate(formId) {
+  return surveyTemplates.find((item) => item.id === formId) || null;
+}
+
+function publicSurveyTemplate(item) {
+  return {
+    id: item.id,
+    title: item.title,
+    titleFr: item.titleFr,
+    description: item.description,
+    descriptionFr: item.descriptionFr,
+    questions: item.questions.map((question) => ({
+      id: question.id,
+      type: question.type,
+      label: question.label,
+      labelFr: question.labelFr,
+      required: Boolean(question.required),
+      min: question.min ?? null,
+      max: question.max ?? null,
+      options: Array.isArray(question.options)
+        ? question.options.map((option) => ({
+            id: option.id,
+            label: option.label,
+            labelFr: option.labelFr,
+          }))
+        : null,
+    })),
+  };
+}
+
+function normalizeSurveyAnswers(template, rawAnswers) {
+  const answers = rawAnswers && typeof rawAnswers === "object" ? rawAnswers : {};
+  const normalized = {};
+  for (const question of template.questions) {
+    const value = answers[question.id];
+    if (question.type === "multi") {
+      const list = Array.isArray(value)
+        ? value.map((item) => String(item)).filter(Boolean)
+        : [];
+      const allowed = new Set((question.options || []).map((item) => item.id));
+      normalized[question.id] = list.filter((item) => allowed.has(item));
+      if (question.required && normalized[question.id].length === 0) {
+        return { error: `Answer required: ${question.label}` };
+      }
+      continue;
+    }
+    if (question.type === "scale") {
+      const num = Number(value);
+      const min = Number(question.min ?? 0);
+      const max = Number(question.max ?? 10);
+      if (question.required && (value === undefined || value === null || value === "")) {
+        return { error: `Answer required: ${question.label}` };
+      }
+      if (value !== undefined && value !== null && value !== "") {
+        if (!Number.isFinite(num) || num < min || num > max) {
+          return { error: `Use a number from ${min} to ${max} for: ${question.label}` };
+        }
+        normalized[question.id] = num;
+      } else {
+        normalized[question.id] = null;
+      }
+      continue;
+    }
+    if (question.type === "single") {
+      const choice = value == null ? "" : String(value);
+      const allowed = new Set((question.options || []).map((item) => item.id));
+      if (question.required && !choice) {
+        return { error: `Answer required: ${question.label}` };
+      }
+      if (choice && !allowed.has(choice)) {
+        return { error: `Invalid choice for: ${question.label}` };
+      }
+      normalized[question.id] = choice || null;
+      continue;
+    }
+    const text = value == null ? "" : String(value).trim();
+    if (question.required && !text) {
+      return { error: `Answer required: ${question.label}` };
+    }
+    if (text.length > 1000) {
+      return { error: `Keep answers under 1000 characters: ${question.label}` };
+    }
+    normalized[question.id] = text || null;
+  }
+  return { answers: normalized };
+}
+
+function formatSurveyAnswerSummary(template, answers) {
+  const lines = [];
+  for (const question of template.questions) {
+    const value = answers[question.id];
+    let display = "Not answered";
+    if (question.type === "multi" && Array.isArray(value)) {
+      const labels = (question.options || [])
+        .filter((option) => value.includes(option.id))
+        .map((option) => option.label);
+      display = labels.length ? labels.join(", ") : "None selected";
+    } else if (question.type === "single") {
+      const match = (question.options || []).find((option) => option.id === value);
+      display = match?.label || (value ? String(value) : "Not answered");
+    } else if (question.type === "scale") {
+      display = value == null ? "Not answered" : String(value);
+    } else if (value) {
+      display = String(value);
+    }
+    lines.push(`${question.label}: ${display}`);
+  }
+  return lines.join("\n");
+}
+
+function parseThreadParticipants(threadId) {
+  if (!String(threadId || "").startsWith("th-")) return null;
+  const rest = threadId.slice(3);
+  const clinicianMatch = Object.values(store.clinicians || {}).find((item) =>
+    rest.endsWith(`-${item.id}`),
+  );
+  if (!clinicianMatch) return null;
+  const patientPhone = rest.slice(0, rest.length - clinicianMatch.id.length - 1);
+  if (!patientPhone) return null;
+  return { patientPhone, clinicianId: clinicianMatch.id, clinician: clinicianMatch };
+}
+
+function canClinicianMessagePatient(clinicianId, patientPhone) {
+  return Boolean(
+    activeCareLink(clinicianId, patientPhone) ||
+      messagesForThread(threadIdFor(patientPhone, clinicianId)).length > 0 ||
+      walletByPhone(patientPhone)?.appointment?.clinicianId === clinicianId ||
+      activeNegotiation(patientPhone, clinicianId),
+  );
+}
+
 function postAvailabilityMessage({
   patientPhone,
   clinicianId,
@@ -1348,6 +1781,27 @@ function ensureSeedClinicians() {
       changed = true;
     }
   }
+  if (SEED_DEMO && walletByPhone("677124408")?.patient) {
+    const hasDemoLink = (store.careLinks || []).some(
+      (item) =>
+        item.clinicianId === "clin-nkomo" &&
+        item.patientPhone === "677124408" &&
+        item.status === "active",
+    );
+    if (!hasDemoLink) {
+      store.careLinks.unshift({
+        id: "link-demo-amina-nkomo",
+        clinicianId: "clin-nkomo",
+        patientPhone: "677124408",
+        relationship: "attending",
+        notes: "Hypertension follow-up panel",
+        shareCode: "SH-DEMO-AMINA",
+        status: "active",
+        linkedAt: "2026-08-12T10:20:00.000Z",
+      });
+      changed = true;
+    }
+  }
   if (changed) persist();
 }
 
@@ -1377,6 +1831,18 @@ function activeCareLink(clinicianId, patientPhone) {
 
 function linksForClinician(clinicianId) {
   return (store.careLinks || []).filter((item) => item.clinicianId === clinicianId);
+}
+
+function ageFromBirthDate(birthDate) {
+  const raw = String(birthDate || "").trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const born = new Date(`${raw}T00:00:00Z`);
+  if (Number.isNaN(born.getTime())) return null;
+  const now = new Date();
+  let age = now.getUTCFullYear() - born.getUTCFullYear();
+  const month = now.getUTCMonth() - born.getUTCMonth();
+  if (month < 0 || (month === 0 && now.getUTCDate() < born.getUTCDate())) age -= 1;
+  return age >= 0 && age < 130 ? age : null;
 }
 
 function allWallets() {
@@ -2797,6 +3263,163 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "GET" && path === "/v1/surveys/templates") {
+      const patient = walletByToken(bearerToken(req));
+      const clinician = clinicianByToken(bearerToken(req));
+      if (!patient && !clinician) {
+        send(res, 401, { error: "Sign in required." });
+        return;
+      }
+      send(res, 200, { templates: surveyTemplates.map(publicSurveyTemplate) });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/messages/surveys") {
+      const clinicianActor = clinicianByToken(bearerToken(req));
+      if (!clinicianActor || clinicianActor.role !== "doctor") {
+        send(res, 403, { error: "Only doctors can send clinical surveys." });
+        return;
+      }
+      const body = await readBody(req);
+      const formId = String(body.formId || "").trim();
+      const template = findSurveyTemplate(formId);
+      if (!template) {
+        send(res, 404, { error: "Survey form not found." });
+        return;
+      }
+      let patientPhone = normalizePhone(body.patientPhone);
+      let clinicianId = clinicianActor.id;
+      if (!patientPhone && body.threadId) {
+        const parsed = parseThreadParticipants(String(body.threadId));
+        if (!parsed || parsed.clinicianId !== clinicianId) {
+          send(res, 404, { error: "Thread not found." });
+          return;
+        }
+        patientPhone = parsed.patientPhone;
+      }
+      if (!patientPhone) {
+        send(res, 400, { error: "Choose a patient for this survey." });
+        return;
+      }
+      if (!canClinicianMessagePatient(clinicianId, patientPhone)) {
+        send(res, 403, {
+          error: "Link this patient with a consent code, or wait for them to message you first.",
+        });
+        return;
+      }
+      const note = String(body.note || "").trim();
+      if (note.length > 500) {
+        send(res, 400, { error: "Keep the survey note under 500 characters." });
+        return;
+      }
+      ensureMessages();
+      const threadId = threadIdFor(patientPhone, clinicianId);
+      const form = publicSurveyTemplate(template);
+      const message = {
+        id: randomUUID(),
+        threadId,
+        clinicianId,
+        patientPhone,
+        sender: "clinician",
+        body: note
+          ? `Survey: ${template.title}\n${note}`
+          : `Survey: ${template.title}. Please complete this form to help your doctor understand your symptoms.`,
+        kind: "survey",
+        meta: {
+          formId: form.id,
+          formTitle: form.title,
+          formTitleFr: form.titleFr,
+          description: form.description,
+          descriptionFr: form.descriptionFr,
+          questions: form.questions,
+          status: "pending",
+          answers: null,
+          note: note || null,
+          submittedAt: null,
+        },
+        createdAt: new Date().toISOString(),
+        readAt: null,
+      };
+      store.messages.push(message);
+      persist();
+      send(res, 201, {
+        message: publicMessage(message),
+        thread: buildThreadSummary(patientPhone, clinicianId, "clinician"),
+      });
+      return;
+    }
+
+    if (method === "POST" && path.startsWith("/v1/messages/surveys/") && path.endsWith("/submit")) {
+      const surveyId = decodeURIComponent(
+        path.slice("/v1/messages/surveys/".length, path.length - "/submit".length),
+      );
+      const patient = walletByToken(bearerToken(req));
+      if (!patient?.auth?.phone) {
+        send(res, 401, { error: "Sign in required." });
+        return;
+      }
+      ensureMessages();
+      const survey = store.messages.find((item) => item.id === surveyId && item.kind === "survey");
+      if (!survey) {
+        send(res, 404, { error: "Survey not found." });
+        return;
+      }
+      if (survey.patientPhone !== patient.auth.phone) {
+        send(res, 403, { error: "You cannot submit this survey." });
+        return;
+      }
+      if (survey.meta?.status === "completed") {
+        send(res, 409, { error: "This survey was already completed." });
+        return;
+      }
+      const template = findSurveyTemplate(survey.meta?.formId);
+      if (!template) {
+        send(res, 404, { error: "Survey form not found." });
+        return;
+      }
+      const body = await readBody(req);
+      const normalized = normalizeSurveyAnswers(template, body.answers);
+      if (normalized.error) {
+        send(res, 400, { error: normalized.error });
+        return;
+      }
+      const submittedAt = new Date().toISOString();
+      survey.meta = {
+        ...(survey.meta || {}),
+        status: "completed",
+        answers: normalized.answers,
+        submittedAt,
+      };
+      const summary = formatSurveyAnswerSummary(template, normalized.answers);
+      const responseMessage = {
+        id: randomUUID(),
+        threadId: survey.threadId,
+        clinicianId: survey.clinicianId,
+        patientPhone: survey.patientPhone,
+        sender: "patient",
+        body: `Completed survey: ${template.title}\n${summary}`,
+        kind: "survey_response",
+        meta: {
+          surveyMessageId: survey.id,
+          formId: template.id,
+          formTitle: template.title,
+          formTitleFr: template.titleFr,
+          answers: normalized.answers,
+          submittedAt,
+        },
+        createdAt: submittedAt,
+        readAt: null,
+      };
+      store.messages.push(responseMessage);
+      persist();
+      send(res, 201, {
+        message: publicMessage(responseMessage),
+        survey: publicMessage(survey),
+        thread: buildThreadSummary(survey.patientPhone, survey.clinicianId, "patient"),
+      });
+      return;
+    }
+
     if (method === "GET" && path === "/v1/ledger") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
@@ -3386,19 +4009,41 @@ const server = createServer(async (req, res) => {
         .filter((item) => item.status === "active")
         .map((link) => {
           const wallet = walletByPhone(link.patientPhone);
+          const patient = wallet?.patient || {};
+          const birthDate = String(patient.birthDate || "").trim();
+          const allergies = Array.isArray(patient.allergies)
+            ? patient.allergies.map((item) => String(item).trim()).filter(Boolean)
+            : [];
+          const conditions = Array.isArray(patient.conditions)
+            ? patient.conditions.map((item) => String(item).trim()).filter(Boolean)
+            : [];
           return {
             linkId: link.id,
             relationship: link.relationship,
             linkedAt: link.linkedAt,
-            shareCode: link.shareCode,
+            shareCode: link.shareCode || "",
+            notes: link.notes || "",
             patientPhone: link.patientPhone,
-            sambaId: wallet?.patient?.sambaId || "",
-            fullName: wallet?.patient?.fullName || "Unknown patient",
-            phone: wallet?.patient?.phone || `+237 ${link.patientPhone}`,
-            city: wallet?.patient?.city || "",
-            bloodType: wallet?.patient?.bloodType || "",
+            sambaId: patient.sambaId || "",
+            fullName: patient.fullName || "Unknown patient",
+            username: patient.username || "",
+            phone: patient.phone || `+237 ${link.patientPhone}`,
+            email: patient.email || "",
+            birthDate,
+            age: ageFromBirthDate(birthDate),
+            city: patient.city || "",
+            bloodType: patient.bloodType || "",
+            sex: patient.sex || "unspecified",
+            heightCm: patient.heightCm ?? null,
+            weightKg: patient.weightKg ?? null,
+            allergies,
+            conditions,
+            emergencyContactName: patient.emergencyContactName || "",
+            emergencyContactPhone: patient.emergencyContactPhone || "",
+            photoUrl: patient.photoUrl || "",
           };
-        });
+        })
+        .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName)));
       send(res, 200, { patients, clinician: clinicianPublic(clinician) });
       return;
     }
