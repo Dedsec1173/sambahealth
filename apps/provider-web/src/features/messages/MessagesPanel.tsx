@@ -36,7 +36,13 @@ function answerLabel(question: SurveyQuestion, value: unknown, fr: boolean): str
 /**
  * Provider inbox: patient conversations, visit negotiation, and clinical surveys.
  */
-export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: string }) {
+export function MessagesPanel({
+  initialThreadId = "",
+  initialPatientPhone = "",
+}: {
+  initialThreadId?: string;
+  initialPatientPhone?: string;
+}) {
   const { t, i18n } = useTranslation();
   const fr = Boolean(i18n.language?.startsWith("fr"));
   const [threads, setThreads] = useState<MessageThread[]>([]);
@@ -100,7 +106,15 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
         } catch {
           if (alive) setTemplates([]);
         }
-        if (initialThreadId) await openThread(initialThreadId);
+        if (initialThreadId) {
+          await openThread(initialThreadId);
+        } else if (initialPatientPhone) {
+          const phone = initialPatientPhone.replace(/\D/g, "");
+          const match = ((threadData.threads as MessageThread[]) || []).find(
+            (item) => String(item.patientPhone || "").replace(/\D/g, "") === phone,
+          );
+          if (match) await openThread(match.id);
+        }
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : t("messages.empty"));
       } finally {
@@ -110,7 +124,7 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
     return () => {
       alive = false;
     };
-  }, [openThread, initialThreadId, t]);
+  }, [openThread, initialThreadId, initialPatientPhone, t]);
 
   async function onSend(event: FormEvent) {
     event.preventDefault();

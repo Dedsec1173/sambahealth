@@ -1644,6 +1644,67 @@ label {
   margin: 0;
 }
 
+/* Sticky patient chrome -------------------------------------------------- */
+
+.patientStrip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 12px 16px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(21, 101, 192, 0.2);
+  background:
+    linear-gradient(120deg, rgba(227, 242, 253, 0.95), rgba(240, 250, 251, 0.98)),
+    #fff;
+  box-shadow: 0 10px 24px rgba(21, 101, 192, 0.08);
+  position: sticky;
+  top: 8px;
+  z-index: 4;
+  animation: stripIn 280ms ease;
+}
+
+@keyframes stripIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.patientStripIdentity {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.patientStripText {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.patientStripText strong {
+  font-size: 15px;
+  color: var(--forest-deep);
+}
+
+.patientStripChips {
+  margin-top: 4px;
+}
+
+.patientStripActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Patients --------------------------------------------------------------- */
 
 .patientLayout {
@@ -1651,6 +1712,182 @@ label {
   grid-template-columns: minmax(250px, 0.85fr) minmax(0, 1.45fr);
   gap: 18px;
   align-items: start;
+}
+
+.rosterLinkBtn {
+  margin-top: 10px;
+}
+
+.rosterMeta {
+  font-size: 12px !important;
+}
+
+.chartColumn {
+  min-width: 0;
+}
+
+.chartHeroCard .heroPatient {
+  align-items: start;
+}
+
+.chartHeroCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(180px, 0.85fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.chartHeroBody {
+  min-width: 0;
+}
+
+.chartQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.chartRdv {
+  border-radius: 18px;
+  padding: 16px;
+  display: grid;
+  gap: 6px;
+  align-content: start;
+}
+
+.chartRdv.isEmpty {
+  background: linear-gradient(160deg, #e3f2fd, #bbdefb);
+  color: var(--forest-deep);
+}
+
+.chartRdv.isEmpty .kicker,
+.chartRdv.isEmpty .muted,
+.chartRdv.isEmpty strong {
+  color: var(--forest-deep);
+}
+
+.chartSegmentBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.chartSegment {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(21, 101, 192, 0.16);
+  background: #fff;
+  color: var(--forest-deep);
+  font-weight: 800;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.chartSegment:hover {
+  background: #e3f2fd;
+}
+
+.chartSegment.isActive {
+  background: linear-gradient(180deg, #42a5f5, var(--forest));
+  color: #fff;
+  border-color: transparent;
+  box-shadow: 0 8px 18px rgba(21, 101, 192, 0.22);
+}
+
+.segmentCount {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chartSegment:not(.isActive) .segmentCount {
+  background: rgba(21, 101, 192, 0.1);
+  color: var(--forest-deep);
+}
+
+.chartSectionPanel {
+  animation: sectionIn 220ms ease;
+}
+
+@keyframes sectionIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.latestPulse {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 16px;
+  border: 1px solid rgba(21, 101, 192, 0.14);
+  background: linear-gradient(160deg, #f0fafb, #fff);
+  display: grid;
+  gap: 4px;
+}
+
+.kindFilterBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.kindChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.kindChip span {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.kindChip.isActive {
+  border-color: rgba(21, 101, 192, 0.4);
+  background: rgba(21, 101, 192, 0.08);
+  color: var(--forest-deep);
+}
+
+.kindChip.isActive span {
+  color: var(--forest-deep);
+}
+
+.accessLog {
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.careLinkMeta {
+  margin-bottom: 14px;
 }
 
 .patientName {
@@ -2093,7 +2330,8 @@ label {
 
 @media (max-width: 900px) {
   .patientLayout,
-  .grid3 {
+  .grid3,
+  .chartHeroCard {
     grid-template-columns: 1fr;
   }
 
@@ -2112,6 +2350,32 @@ label {
 
   .refillItem {
     flex-direction: column;
+  }
+
+  .patientStrip {
+    position: static;
+  }
+
+  .patientStripActions {
+    width: 100%;
+  }
+
+  .patientStripActions .btn {
+    flex: 1 1 120px;
+  }
+
+  .chartSegmentBar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chartSegmentBar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .chartSegment {
+    flex: 0 0 auto;
   }
 }
 

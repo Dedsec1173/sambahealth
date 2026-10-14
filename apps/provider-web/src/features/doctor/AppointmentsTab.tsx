@@ -7,9 +7,11 @@ import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared
 /** Appointments tab: negotiate incoming requests without leaving the panel. */
 export function AppointmentsTab({
   onOpenThread,
+  onOpenPatient,
   onChanged,
 }: {
   onOpenThread: (threadId: string) => void;
+  onOpenPatient: (phone: string) => void;
   onChanged: () => void;
 }) {
   const { t } = useTranslation();
@@ -144,6 +146,13 @@ export function AppointmentsTab({
                   >
                     {t("doctor.decline")}
                   </button>
+                  <button
+                    className="btn btnSecondary btnSmall"
+                    type="button"
+                    onClick={() => onOpenPatient(item.patientPhone)}
+                  >
+                    {t("doctor.openChart")}
+                  </button>
                   {item.threadId ? (
                     <button
                       className="btn btnGhost btnSmall"
@@ -174,7 +183,16 @@ export function AppointmentsTab({
                     {item.reason} · {item.patientPhone}
                   </span>
                 </div>
-                <StatusPill status={item.status} label={t(`doctor.status.${item.status}`, item.status)} />
+                <div className="scheduleActions">
+                  <StatusPill status={item.status} label={t(`doctor.status.${item.status}`, item.status)} />
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    onClick={() => onOpenPatient(item.patientPhone)}
+                  >
+                    {t("doctor.openChart")}
+                  </button>
+                </div>
               </li>
             ))}
           </ul>

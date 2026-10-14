@@ -24,10 +24,12 @@ export function PrescriptionsTab({
   chart,
   onGoto,
   onChanged,
+  onOpenChart,
 }: {
   chart: DoctorChartState;
   onGoto: (tab: DoctorTabId) => void;
   onChanged: () => void;
+  onOpenChart: (phone: string) => void;
 }) {
   const { user, profile } = useAuth();
   const { t } = useTranslation();
@@ -252,7 +254,7 @@ export function PrescriptionsTab({
                 <button
                   className="btn btnSecondary btnSmall"
                   type="button"
-                  onClick={() => chart.selectPatient(request.patientPhone)}
+                  onClick={() => onOpenChart(request.patientPhone)}
                 >
                   {t("doctor.openChart")}
                 </button>

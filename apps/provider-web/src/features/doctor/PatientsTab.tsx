@@ -8,6 +8,8 @@ import type { DoctorChartState } from "./useDoctorChart";
 import type { DoctorTabId } from "./tabs";
 
 const RECORD_KINDS = ["visit", "prescription", "lab", "radiology", "vaccine"] as const;
+type ChartSection = "summary" | "history" | "vitals" | "care";
+type RecordKindFilter = "all" | (typeof RECORD_KINDS)[number];
 
 function formatVitalNum(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(Number(value))) return "";
@@ -67,13 +69,19 @@ export function PatientsTab({
   chart,
   onGoto,
   onChanged,
+  onMessage,
+  initialSection = "summary",
 }: {
   chart: DoctorChartState;
   onGoto: (tab: DoctorTabId) => void;
   onChanged: () => void;
+  onMessage?: (patientPhone: string) => void;
+  initialSection?: ChartSection;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
+  const [section, setSection] = useState<ChartSection>(initialSection);
+  const [kindFilter, setKindFilter] = useState<RecordKindFilter>("all");
   const [linkOpen, setLinkOpen] = useState(false);
   const [linkForm, setLinkForm] = useState({
     shareCode: "",
@@ -121,6 +129,30 @@ export function PatientsTab({
     [detail],
   );
 
+  const filteredRecords = useMemo(
+    () => (kindFilter === "all" ? records : records.filter((item) => item.kind === kindFilter)),
+    [records, kindFilter],
+  );
+
+  const kindCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: records.length };
+    for (const kind of RECORD_KINDS) counts[kind] = 0;
+    for (const record of records) {
+      if (RECORD_KINDS.includes(record.kind as (typeof RECORD_KINDS)[number])) {
+        counts[record.kind] = (counts[record.kind] || 0) + 1;
+      }
+    }
+    return counts;
+  }, [records]);
+
+  const logs = useMemo(
+    () =>
+      [...(detail?.logs || [])]
+        .sort((a, b) => String(b.at).localeCompare(String(a.at)))
+        .slice(0, 8),
+    [detail],
+  );
+
   useEffect(() => {
     if (!detail?.patient) return;
     setVitals({
@@ -139,6 +171,12 @@ export function PatientsTab({
     detail?.patient?.certifications?.weightKg?.certifiedAt,
   ]);
 
+  useEffect(() => {
+    setSection(initialSection);
+    setKindFilter("all");
+    setConfirmEnd(false);
+  }, [chart.selectedPhone, initialSection]);
+
   async function onLinkPatient(event: FormEvent) {
     event.preventDefault();
     setLinkBusy(true);
@@ -156,6 +194,7 @@ export function PatientsTab({
       setLinkForm({ shareCode: "", patientPhone: "", relationship: "attending", notes: "" });
       await chart.refreshRoster(linkedPhone || undefined);
       onChanged();
+      setSection("summary");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.linkError"));
     } finally {
@@ -201,73 +240,27 @@ export function PatientsTab({
     }
   }
 
+  const sections: { id: ChartSection; label: string }[] = [
+    { id: "summary", label: t("doctor.chartSummary") },
+    { id: "history", label: t("doctor.chartHistory") },
+    { id: "vitals", label: t("doctor.chartVitals") },
+    { id: "care", label: t("doctor.chartCare") },
+  ];
+
   return (
     <div className="stack">
       {error ? <ErrorBanner message={error} /> : null}
 
-      <Card
-        kicker={t("doctor.careKicker")}
-        title={t("doctor.careTitle")}
-        actions={
-          <button className="btn btnGhost btnSmall" type="button" onClick={() => setLinkOpen((v) => !v)}>
-            {linkOpen ? t("doctor.hideForm") : t("doctor.showForm")}
-          </button>
-        }
-      >
-        <p className="muted">{t("doctor.careHint")}</p>
-        {linkOpen ? (
-          <form className="linkForm" onSubmit={onLinkPatient}>
-            <label className="span2">
-              {t("doctor.shareCode")}
-              <input
-                className="field"
-                required
-                value={linkForm.shareCode}
-                onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
-                placeholder="SH-MYDO-A1B2"
-              />
-            </label>
-            <label>
-              {t("doctor.patientPhone")}
-              <input
-                className="field"
-                value={linkForm.patientPhone}
-                onChange={(e) => setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))}
-                placeholder="699342134"
-              />
-            </label>
-            <label>
-              {t("doctor.relationship")}
-              <select
-                className="field"
-                value={linkForm.relationship}
-                onChange={(e) => setLinkForm((c) => ({ ...c, relationship: e.target.value }))}
-              >
-                <option value="attending">{t("doctor.attending")}</option>
-                <option value="consultant">{t("doctor.consultant")}</option>
-                <option value="followup">{t("doctor.followup")}</option>
-                <option value="referring">{t("doctor.referring")}</option>
-              </select>
-            </label>
-            <label className="span2">
-              {t("doctor.clinicalNote")}
-              <input
-                className="field"
-                value={linkForm.notes}
-                onChange={(e) => setLinkForm((c) => ({ ...c, notes: e.target.value }))}
-                placeholder={t("doctor.clinicalNotePlaceholder")}
-              />
-            </label>
-            <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
-              {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
-            </button>
-          </form>
-        ) : null}
-        {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
-      </Card>
-
       <div className="patientLayout">
-        <Card kicker={t("doctor.roster")} title={t("doctor.rosterHint")}>
+        <Card
+          kicker={t("doctor.roster")}
+          title={t("doctor.rosterHint")}
+          actions={
+            <span className="chip chipInfo">
+              {t("doctor.rosterCount", { count: chart.roster.length })}
+            </span>
+          }
+        >
           <label className="fieldLabel" htmlFor="patient-search">
             {t("doctor.searchPatients")}
             <input
@@ -278,6 +271,16 @@ export function PatientsTab({
               placeholder={t("doctor.searchPlaceholder")}
             />
           </label>
+          <button
+            className="btn btnGhost btnSmall btnBlock rosterLinkBtn"
+            type="button"
+            onClick={() => {
+              setSection("care");
+              setLinkOpen(true);
+            }}
+          >
+            {t("doctor.showForm")}
+          </button>
           {chart.rosterLoading ? <Spinner label={t("doctor.loadingRoster")} /> : null}
           {chart.rosterError ? (
             <ErrorBanner message={chart.rosterError} onRetry={() => void chart.refreshRoster()} />
@@ -294,20 +297,31 @@ export function PatientsTab({
                 <button
                   type="button"
                   className={`rosterItem${item.patientPhone === chart.selectedPhone ? " isActive" : ""}`}
-                  onClick={() => chart.selectPatient(item.patientPhone)}
+                  onClick={() => {
+                    chart.selectPatient(item.patientPhone);
+                    setSection("summary");
+                  }}
                 >
-                  <span className="avatar avatarSmall">{initials(item.fullName) || "SH"}</span>
+                  {item.photoUrl ? (
+                    <img className="avatar avatarSmall avatarPhoto" src={mediaUrl(item.photoUrl)} alt="" />
+                  ) : (
+                    <span className="avatar avatarSmall">{initials(item.fullName) || "SH"}</span>
+                  )}
                   <span className="rosterBody">
                     <strong>{item.fullName}</strong>
                     <span className="muted">
                       {[
-                        item.relationship,
+                        item.sambaId,
                         item.age != null ? t("doctor.ageYears", { count: item.age }) : null,
                         item.city,
-                        item.bloodType
-                          ? t("doctor.bloodGroup", { type: item.bloodType })
-                          : null,
-                        item.phone,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                    <span className="muted rosterMeta">
+                      {[
+                        item.relationship,
+                        item.bloodType ? t("doctor.bloodGroup", { type: item.bloodType }) : null,
                       ]
                         .filter(Boolean)
                         .join(" · ")}
@@ -323,7 +337,7 @@ export function PatientsTab({
                           {t("doctor.allergy", { item: allergy })}
                         </span>
                       ))}
-                      {(item.conditions || []).slice(0, 2).map((condition) => (
+                      {(item.conditions || []).slice(0, 1).map((condition) => (
                         <span className="chip" key={`${item.linkId}-c-${condition}`}>
                           {condition}
                         </span>
@@ -336,7 +350,7 @@ export function PatientsTab({
           </ul>
         </Card>
 
-        <div className="stack">
+        <div className="stack chartColumn">
           {chart.detailLoading ? <Spinner label={t("doctor.loadingPatient")} /> : null}
           {chart.detailError ? (
             <ErrorBanner message={chart.detailError} onRetry={() => void chart.refreshDetail()} />
@@ -348,22 +362,26 @@ export function PatientsTab({
             </Card>
           ) : (
             <>
-              <Card>
+              <Card className="chartHeroCard">
                 <div className="heroPatient">
                   {detail.patient.photoUrl ? (
                     <img className="avatar avatarPhoto" src={mediaUrl(detail.patient.photoUrl)} alt="" />
                   ) : (
                     <div className="avatar">{initials(detail.patient.fullName) || "SH"}</div>
                   )}
-                  <div>
+                  <div className="chartHeroBody">
                     <h2 className="patientName">{detail.patient.fullName}</h2>
                     <p className="muted">{detail.patient.sambaId}</p>
                     <p className="muted">
                       {[
                         detail.patient.city,
-                        detail.patient.bloodType ? t("doctor.bloodGroup", { type: detail.patient.bloodType }) : "",
+                        detail.patient.bloodType
+                          ? t("doctor.bloodGroup", { type: detail.patient.bloodType })
+                          : "",
                         ageFromBirthDate(detail.patient.birthDate) != null
-                          ? t("doctor.ageYears", { count: ageFromBirthDate(detail.patient.birthDate) as number })
+                          ? t("doctor.ageYears", {
+                              count: ageFromBirthDate(detail.patient.birthDate) as number,
+                            })
                           : detail.patient.birthDate
                             ? t("doctor.born", { date: detail.patient.birthDate.slice(0, 10) })
                             : "",
@@ -371,11 +389,100 @@ export function PatientsTab({
                         .filter(Boolean)
                         .join(" · ")}
                     </p>
-                    {detail.careLink ? (
-                      <p className="chip">
-                        {t("doctor.relationshipChip", { value: detail.careLink.relationship })}
-                      </p>
+                    <div className="chipRow">
+                      {detail.careLink ? (
+                        <span className="chip">
+                          {t("doctor.relationshipChip", { value: detail.careLink.relationship })}
+                        </span>
+                      ) : null}
+                      {(detail.patient.allergies || []).slice(0, 3).map((item) => (
+                        <span className="chip chipAlert" key={`a-${item}`}>
+                          {t("doctor.allergy", { item })}
+                        </span>
+                      ))}
+                      {(detail.patient.conditions || []).slice(0, 2).map((item) => (
+                        <span className="chip" key={`c-${item}`}>
+                          {item}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="chartQuickActions">
+                      <button
+                        className="btn btnSecondary btnSmall"
+                        type="button"
+                        onClick={() => onGoto("notes")}
+                      >
+                        {t("doctor.writeNote")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => onGoto("prescriptions")}
+                      >
+                        {t("doctor.prescribe")}
+                      </button>
+                      {onMessage ? (
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => onMessage(chart.selectedPhone)}
+                        >
+                          {t("doctor.stripMessage")}
+                        </button>
+                      ) : null}
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setSection("history")}
+                      >
+                        {t("doctor.chartHistory")}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {detail.appointment?.when ? (
+                  <aside className="rdvCard chartRdv">
+                    <p className="kicker">{t("doctor.nextAppointment")}</p>
+                    <strong>{formatWhen(detail.appointment.when)}</strong>
+                    <p className="muted">{detail.appointment.facility || t("doctor.noFacility")}</p>
+                    <p>{detail.appointment.reason}</p>
+                    <StatusPill
+                      status={detail.appointment.status}
+                      label={t(`doctor.status.${detail.appointment.status}`, detail.appointment.status)}
+                    />
+                  </aside>
+                ) : (
+                  <aside className="rdvCard chartRdv isEmpty">
+                    <p className="kicker">{t("doctor.nextAppointment")}</p>
+                    <strong>{t("doctor.notScheduled")}</strong>
+                    <p className="muted">{t("doctor.noAppointment")}</p>
+                  </aside>
+                )}
+              </Card>
+
+              <div className="chartSegmentBar" role="tablist" aria-label={t("doctor.chartSections")}>
+                {sections.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={section === item.id}
+                    className={`chartSegment${section === item.id ? " isActive" : ""}`}
+                    onClick={() => setSection(item.id)}
+                  >
+                    {item.label}
+                    {item.id === "history" && records.length ? (
+                      <span className="segmentCount">{records.length}</span>
                     ) : null}
+                  </button>
+                ))}
+              </div>
+
+              <div className="chartSectionPanel" key={`${chart.selectedPhone}-${section}`}>
+                {section === "summary" ? (
+                  <Card kicker={t("doctor.chartSummary")} title={t("doctor.summaryTitle")}>
+                    <p className="muted">{t("doctor.summaryHint")}</p>
                     <div className="certBadges">
                       <VerifiedBadge
                         stamp={isFieldCertified(detail.patient, "bloodType")}
@@ -430,11 +537,7 @@ export function PatientsTab({
                       <div>
                         <dt>{t("doctor.demoHeight")}</dt>
                         <dd>
-                          {detail.patient.heightCm != null
-                            ? `${detail.patient.heightCm} cm`
-                            : chart.selectedLink?.heightCm != null
-                              ? `${chart.selectedLink.heightCm} cm`
-                              : "—"}
+                          {detail.patient.heightCm != null ? `${detail.patient.heightCm} cm` : "—"}
                           {isFieldCertified(detail.patient, "heightCm") ? (
                             <span className="chip chipVerified">{t("doctor.verifiedBadge")}</span>
                           ) : (
@@ -445,11 +548,7 @@ export function PatientsTab({
                       <div>
                         <dt>{t("doctor.demoWeight")}</dt>
                         <dd>
-                          {detail.patient.weightKg != null
-                            ? `${detail.patient.weightKg} kg`
-                            : chart.selectedLink?.weightKg != null
-                              ? `${chart.selectedLink.weightKg} kg`
-                              : "—"}
+                          {detail.patient.weightKg != null ? `${detail.patient.weightKg} kg` : "—"}
                           {isFieldCertified(detail.patient, "weightKg") ? (
                             <span className="chip chipVerified">{t("doctor.verifiedBadge")}</span>
                           ) : (
@@ -482,138 +581,264 @@ export function PatientsTab({
                         </dd>
                       </div>
                     </dl>
-                    <div className="chipRow">
-                      {(detail.patient.allergies || []).map((item) => (
-                        <span className="chip chipAlert" key={`a-${item}`}>
-                          {t("doctor.allergy", { item })}
-                        </span>
-                      ))}
-                      {(detail.patient.conditions || []).map((item) => (
-                        <span className="chip" key={`c-${item}`}>
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {chart.selectedLink ? (
-                  confirmEnd ? (
-                    <div className="rowGap">
-                      <button className="btn btnDanger" type="button" disabled={endBusy} onClick={onEndRelationship}>
-                        {endBusy ? t("doctor.ending") : t("doctor.confirmEnd")}
-                      </button>
-                      <button className="btn btnGhost" type="button" onClick={() => setConfirmEnd(false)}>
-                        {t("common.cancel")}
-                      </button>
-                    </div>
-                  ) : (
-                    <button className="btn btnGhost btnBlock" type="button" onClick={() => setConfirmEnd(true)}>
-                      {t("doctor.endRelationship")}
-                    </button>
-                  )
+                    {records[0] ? (
+                      <div className="latestPulse">
+                        <p className="kicker">{t("doctor.latestEvent")}</p>
+                        <strong>{records[0].title}</strong>
+                        <p className="muted">
+                          {formatDate(records[0].date)} ·{" "}
+                          {t(`doctor.recordKind.${records[0].kind}`, {
+                            defaultValue: records[0].kind,
+                          })}
+                        </p>
+                        <p>{records[0].summary}</p>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setSection("history")}
+                        >
+                          {t("doctor.viewFullHistory")}
+                        </button>
+                      </div>
+                    ) : null}
+                  </Card>
                 ) : null}
-              </Card>
 
-              <Card kicker={t("doctor.nextAppointment")} title={detail.appointment?.when ? formatWhen(detail.appointment.when) : t("doctor.notScheduled")}>
-                {detail.appointment?.when ? (
-                  <>
-                    <p className="muted">{detail.appointment.facility || t("doctor.noFacility")}</p>
-                    <p>{detail.appointment.reason}</p>
-                    <StatusPill
-                      status={detail.appointment.status}
-                      label={t(`doctor.status.${detail.appointment.status}`, detail.appointment.status)}
-                    />
-                  </>
-                ) : (
-                  <EmptyState title={t("doctor.noAppointment")} />
-                )}
-              </Card>
-
-              <Card kicker={t("doctor.vitalsKicker")} title={t("doctor.vitalsTitle")}>
-                <p className="muted">{t("doctor.vitalsHint")}</p>
-                <form className="linkForm" onSubmit={onCertifyVitals}>
-                  <label>
-                    {t("doctor.vitalsBloodType")}
-                    <select
-                      className="field"
-                      value={vitals.bloodType}
-                      onChange={(e) => setVitals((c) => ({ ...c, bloodType: e.target.value }))}
-                    >
-                      <option value="">{t("doctor.vitalsKeep")}</option>
-                      {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bt) => (
-                        <option key={bt} value={bt}>
-                          {bt}
-                        </option>
+                {section === "history" ? (
+                  <Card kicker={t("doctor.history")} title={t("doctor.historyHint")}>
+                    <div className="kindFilterBar" role="toolbar" aria-label={t("doctor.filterHistory")}>
+                      <button
+                        type="button"
+                        className={`kindChip${kindFilter === "all" ? " isActive" : ""}`}
+                        onClick={() => setKindFilter("all")}
+                      >
+                        {t("doctor.filterAll")}
+                        <span>{kindCounts.all}</span>
+                      </button>
+                      {RECORD_KINDS.map((kind) => (
+                        <button
+                          key={kind}
+                          type="button"
+                          className={`kindChip kind-${kind}${kindFilter === kind ? " isActive" : ""}`}
+                          onClick={() => setKindFilter(kind)}
+                        >
+                          {t(`doctor.recordKind.${kind}`)}
+                          <span>{kindCounts[kind] || 0}</span>
+                        </button>
                       ))}
-                    </select>
-                    {isFieldCertified(detail.patient, "bloodType") ? (
-                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                    </div>
+                    {filteredRecords.length === 0 ? (
+                      <EmptyState title={t("doctor.noEvents")} />
                     ) : (
-                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                      <ol className="timelineList">
+                        {filteredRecords.map((record) => (
+                          <TimelineItem key={record.id} record={record} t={t} />
+                        ))}
+                      </ol>
                     )}
-                  </label>
-                  <label>
-                    {t("doctor.vitalsHeight")}
-                    <input
-                      className="field"
-                      inputMode="numeric"
-                      value={vitals.heightCm}
-                      onChange={(e) => setVitals((c) => ({ ...c, heightCm: e.target.value }))}
-                      placeholder="165"
-                    />
-                    {isFieldCertified(detail.patient, "heightCm") ? (
-                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
-                    ) : (
-                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
-                    )}
-                  </label>
-                  <label>
-                    {t("doctor.vitalsWeight")}
-                    <input
-                      className="field"
-                      inputMode="numeric"
-                      value={vitals.weightKg}
-                      onChange={(e) => setVitals((c) => ({ ...c, weightKg: e.target.value }))}
-                      placeholder="71"
-                    />
-                    {isFieldCertified(detail.patient, "weightKg") ? (
-                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
-                    ) : (
-                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
-                    )}
-                  </label>
-                  <button className="btn btnSecondary span2" type="submit" disabled={vitalsBusy}>
-                    {vitalsBusy ? t("doctor.saving") : t("doctor.certifyVitals")}
-                  </button>
-                </form>
-                {vitalsMessage ? <p className="chip chipInfo">{vitalsMessage}</p> : null}
-              </Card>
+                    {logs.length ? (
+                      <div className="accessLog">
+                        <p className="kicker">{t("doctor.accessLog")}</p>
+                        <ul className="noteList">
+                          {logs.map((entry) => (
+                            <li key={entry.id}>
+                              <strong>{entry.actor}</strong>
+                              <span className="muted">{formatWhen(entry.at)}</span>
+                              <p>{entry.action}</p>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : null}
+                  </Card>
+                ) : null}
 
-              <Card
-                kicker={t("doctor.history")}
-                title={t("doctor.historyHint")}
-                actions={
-                  <div className="rowGap">
-                    <button className="btn btnSecondary btnSmall" type="button" onClick={() => onGoto("notes")}>
-                      {t("doctor.writeNote")}
-                    </button>
-                    <button className="btn btnGhost btnSmall" type="button" onClick={() => onGoto("prescriptions")}>
-                      {t("doctor.prescribe")}
-                    </button>
-                  </div>
-                }
-              >
-                {records.length === 0 ? (
-                  <EmptyState title={t("doctor.noEvents")} />
-                ) : (
-                  <ol className="timelineList">
-                    {records.map((record) => (
-                      <TimelineItem key={record.id} record={record} t={t} />
-                    ))}
-                  </ol>
-                )}
-              </Card>
+                {section === "vitals" ? (
+                  <Card kicker={t("doctor.vitalsKicker")} title={t("doctor.vitalsTitle")}>
+                    <p className="muted">{t("doctor.vitalsHint")}</p>
+                    <form className="linkForm" onSubmit={onCertifyVitals}>
+                      <label>
+                        {t("doctor.vitalsBloodType")}
+                        <select
+                          className="field"
+                          value={vitals.bloodType}
+                          onChange={(e) => setVitals((c) => ({ ...c, bloodType: e.target.value }))}
+                        >
+                          <option value="">{t("doctor.vitalsKeep")}</option>
+                          {["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"].map((bt) => (
+                            <option key={bt} value={bt}>
+                              {bt}
+                            </option>
+                          ))}
+                        </select>
+                        {isFieldCertified(detail.patient, "bloodType") ? (
+                          <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                        ) : (
+                          <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                        )}
+                      </label>
+                      <label>
+                        {t("doctor.vitalsHeight")}
+                        <input
+                          className="field"
+                          inputMode="numeric"
+                          value={vitals.heightCm}
+                          onChange={(e) => setVitals((c) => ({ ...c, heightCm: e.target.value }))}
+                          placeholder="165"
+                        />
+                        {isFieldCertified(detail.patient, "heightCm") ? (
+                          <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                        ) : (
+                          <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                        )}
+                      </label>
+                      <label>
+                        {t("doctor.vitalsWeight")}
+                        <input
+                          className="field"
+                          inputMode="numeric"
+                          value={vitals.weightKg}
+                          onChange={(e) => setVitals((c) => ({ ...c, weightKg: e.target.value }))}
+                          placeholder="71"
+                        />
+                        {isFieldCertified(detail.patient, "weightKg") ? (
+                          <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                        ) : (
+                          <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                        )}
+                      </label>
+                      <button className="btn btnSecondary span2" type="submit" disabled={vitalsBusy}>
+                        {vitalsBusy ? t("doctor.saving") : t("doctor.certifyVitals")}
+                      </button>
+                    </form>
+                    {vitalsMessage ? <p className="chip chipInfo">{vitalsMessage}</p> : null}
+                  </Card>
+                ) : null}
+
+                {section === "care" ? (
+                  <Card
+                    kicker={t("doctor.careKicker")}
+                    title={t("doctor.careTitle")}
+                    actions={
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setLinkOpen((v) => !v)}
+                      >
+                        {linkOpen ? t("doctor.hideForm") : t("doctor.showForm")}
+                      </button>
+                    }
+                  >
+                    <p className="muted">{t("doctor.careHint")}</p>
+                    {chart.selectedLink ? (
+                      <dl className="demoGrid careLinkMeta">
+                        <div>
+                          <dt>{t("doctor.relationship")}</dt>
+                          <dd>{chart.selectedLink.relationship}</dd>
+                        </div>
+                        <div>
+                          <dt>{t("doctor.linkedSince")}</dt>
+                          <dd>
+                            {chart.selectedLink.linkedAt
+                              ? formatWhen(chart.selectedLink.linkedAt)
+                              : "—"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>{t("doctor.shareCode")}</dt>
+                          <dd>{chart.selectedLink.shareCode || "—"}</dd>
+                        </div>
+                        <div className="span2">
+                          <dt>{t("doctor.clinicalNote")}</dt>
+                          <dd>{chart.selectedLink.notes || t("doctor.noLinkNote")}</dd>
+                        </div>
+                      </dl>
+                    ) : null}
+                    {linkOpen ? (
+                      <form className="linkForm" onSubmit={onLinkPatient}>
+                        <label className="span2">
+                          {t("doctor.shareCode")}
+                          <input
+                            className="field"
+                            required
+                            value={linkForm.shareCode}
+                            onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
+                            placeholder="SH-MYDO-A1B2"
+                          />
+                        </label>
+                        <label>
+                          {t("doctor.patientPhone")}
+                          <input
+                            className="field"
+                            value={linkForm.patientPhone}
+                            onChange={(e) =>
+                              setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))
+                            }
+                            placeholder="699342134"
+                          />
+                        </label>
+                        <label>
+                          {t("doctor.relationship")}
+                          <select
+                            className="field"
+                            value={linkForm.relationship}
+                            onChange={(e) =>
+                              setLinkForm((c) => ({ ...c, relationship: e.target.value }))
+                            }
+                          >
+                            <option value="attending">{t("doctor.attending")}</option>
+                            <option value="consultant">{t("doctor.consultant")}</option>
+                            <option value="followup">{t("doctor.followup")}</option>
+                            <option value="referring">{t("doctor.referring")}</option>
+                          </select>
+                        </label>
+                        <label className="span2">
+                          {t("doctor.clinicalNote")}
+                          <input
+                            className="field"
+                            value={linkForm.notes}
+                            onChange={(e) => setLinkForm((c) => ({ ...c, notes: e.target.value }))}
+                            placeholder={t("doctor.clinicalNotePlaceholder")}
+                          />
+                        </label>
+                        <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
+                          {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
+                        </button>
+                      </form>
+                    ) : null}
+                    {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
+                    {chart.selectedLink ? (
+                      confirmEnd ? (
+                        <div className="rowGap">
+                          <button
+                            className="btn btnDanger"
+                            type="button"
+                            disabled={endBusy}
+                            onClick={onEndRelationship}
+                          >
+                            {endBusy ? t("doctor.ending") : t("doctor.confirmEnd")}
+                          </button>
+                          <button
+                            className="btn btnGhost"
+                            type="button"
+                            onClick={() => setConfirmEnd(false)}
+                          >
+                            {t("common.cancel")}
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          className="btn btnGhost btnBlock"
+                          type="button"
+                          onClick={() => setConfirmEnd(true)}
+                        >
+                          {t("doctor.endRelationship")}
+                        </button>
+                      )
+                    ) : null}
+                  </Card>
+                ) : null}
+              </div>
             </>
           )}
         </div>
