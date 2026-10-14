@@ -3,7 +3,10 @@ function apiBase() {
   if (fromEnv) return fromEnv.replace(/\/$/, "");
   if (typeof window === "undefined") return "http://localhost:8080";
   const { protocol, hostname, port } = window.location;
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
+  // Vite provider dev server (5173) talks to the local API on 8080.
+  // When the portal is served by the Samba Node server (Railway or
+  // `node backend/server.mjs`), use same-origin so /provider and /v1 match.
+  if ((hostname === "localhost" || hostname === "127.0.0.1") && port === "5173") {
     return `${protocol}//${hostname}:8080`;
   }
   if (port && port !== "80" && port !== "443") {

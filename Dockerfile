@@ -35,10 +35,8 @@ ENV SEED_DEMO=false
 
 COPY backend/package.json backend/package-lock.json ./backend/
 RUN cd backend && npm ci --omit=dev --no-audit --no-fund
-COPY backend/server.mjs ./backend/server.mjs
-COPY backend/store.mjs ./backend/store.mjs
-COPY backend/notify.mjs ./backend/notify.mjs
-COPY backend/otp-guards.mjs ./backend/otp-guards.mjs
+COPY backend/server.mjs backend/store.mjs backend/notify.mjs backend/otp-guards.mjs \
+  backend/availability.mjs backend/ai.mjs ./backend/
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
@@ -49,9 +47,13 @@ RUN mkdir -p /data \
   && test -f backend/notify.mjs \
   && test -f backend/otp-guards.mjs \
   && test -f backend/store.mjs \
+  && test -f backend/availability.mjs \
+  && test -f backend/ai.mjs \
   && test -d backend/node_modules/mongodb \
   && node --check backend/server.mjs \
   && node --check backend/store.mjs \
+  && node --check backend/availability.mjs \
+  && node --check backend/ai.mjs \
   && echo "Runtime web bundle OK"
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]

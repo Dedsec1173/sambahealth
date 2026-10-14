@@ -6,7 +6,7 @@ function apiBase(): string {
   if (fromEnv) return fromEnv;
   if (typeof window === "undefined") return "http://localhost:8080";
   const { protocol, hostname, port } = window.location;
-  if (hostname === "localhost" || hostname === "127.0.0.1") {
+  if ((hostname === "localhost" || hostname === "127.0.0.1") && port === "5173") {
     return `${protocol}//${hostname}:8080`;
   }
   if (port && port !== "80" && port !== "443") {

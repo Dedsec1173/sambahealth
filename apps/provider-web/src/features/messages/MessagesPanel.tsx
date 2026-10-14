@@ -86,15 +86,20 @@ export function MessagesPanel({ initialThreadId = "" }: { initialThreadId?: stri
     (async () => {
       try {
         setLoading(true);
-        const [threadData, surveyData] = await Promise.all([
-          api.messageThreads(),
-          api.surveyTemplates(),
-        ]);
+        setError(null);
+        // Load threads first so a survey-template failure never blanks the inbox.
+        const threadData = await api.messageThreads();
         if (!alive) return;
         setThreads((threadData.threads as MessageThread[]) || []);
-        const list = (surveyData.templates as SurveyTemplate[]) || [];
-        setTemplates(list);
-        if (list[0]) setSelectedFormId(list[0].id);
+        try {
+          const surveyData = await api.surveyTemplates();
+          if (!alive) return;
+          const list = (surveyData.templates as SurveyTemplate[]) || [];
+          setTemplates(list);
+          if (list[0]) setSelectedFormId(list[0].id);
+        } catch {
+          if (alive) setTemplates([]);
+        }
         if (initialThreadId) await openThread(initialThreadId);
       } catch (err) {
         if (alive) setError(err instanceof Error ? err.message : t("messages.empty"));
