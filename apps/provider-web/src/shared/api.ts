@@ -62,6 +62,14 @@ export type ClinicianProfile = {
   verification?: VerificationBlock;
 };
 
+export type VitalsCertification = {
+  clinicianId: string;
+  clinicianName: string;
+  facility: string;
+  certifiedAt: string;
+  value: string;
+};
+
 export type CarePatient = {
   linkId: string;
   relationship: string;
@@ -86,6 +94,7 @@ export type CarePatient = {
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   photoUrl?: string;
+  certifications?: Record<string, VitalsCertification>;
 };
 
 export type VerificationChannel = { verified: boolean; at: string | null };
@@ -404,14 +413,6 @@ export type ClinicalRecord = {
   summary: string;
   hash: string;
   details?: Record<string, string>;
-};
-
-export type VitalsCertification = {
-  clinicianId: string;
-  clinicianName: string;
-  facility: string;
-  certifiedAt: string;
-  value: string;
 };
 
 export type PatientProfile = {

@@ -85,12 +85,41 @@
   "goOnline": "Go online",
   "goOffline": "Go offline",
   "healthSummary": "Health summary",
+  "healthSummaryHint": "Blood group, height and weight need a doctor badge.",
   "bloodGroupChip": "Group {type}",
   "@bloodGroupChip": {
     "placeholders": {
       "type": { "type": "String" }
     }
   },
+  "heightChip": "Height {value}",
+  "@heightChip": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "weightChip": "Weight {value}",
+  "@weightChip": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "certifiedByDoctor": "Certified by {name}",
+  "@certifiedByDoctor": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "certifiedByDoctorFacility": "Certified by {name} · {facility}",
+  "@certifiedByDoctorFacility": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "facility": { "type": "String" }
+    }
+  },
+  "awaitingDoctorCertification": "Awaiting doctor certification",
+  "profileHeight": "Height",
+  "profileWeight": "Weight",
   "latestVisit": "Latest visit",
   "noVisitYet": "No visit yet. A clinician note will appear here.",
   "quickActions": "Quick actions",

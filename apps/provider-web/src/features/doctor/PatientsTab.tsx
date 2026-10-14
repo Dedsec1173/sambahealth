@@ -1,13 +1,63 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { api, type ClinicalRecord } from "../../shared/api";
+import { api, type ClinicalRecord, type VitalsCertification } from "../../shared/api";
 import { ageFromBirthDate, formatDate, formatWhen, initials, mediaUrl } from "../../shared/format";
 import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared/ui";
 import type { DoctorChartState } from "./useDoctorChart";
 import type { DoctorTabId } from "./tabs";
 
 const RECORD_KINDS = ["visit", "prescription", "lab", "radiology", "vaccine"] as const;
+
+function formatVitalNum(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(Number(value))) return "";
+  const num = Number(value);
+  return Number.isInteger(num) ? String(num) : String(Math.round(num * 10) / 10);
+}
+
+type CertifiablePatient = {
+  bloodType?: string;
+  heightCm?: number | null;
+  weightKg?: number | null;
+  certifications?: Record<string, VitalsCertification>;
+};
+
+/** True when a doctor stamp still matches the current field value. */
+function isFieldCertified(
+  patient: CertifiablePatient | null | undefined,
+  field: "bloodType" | "heightCm" | "weightKg",
+): VitalsCertification | null {
+  const stamp = patient?.certifications?.[field];
+  if (!stamp) return null;
+  const current =
+    field === "bloodType"
+      ? String(patient?.bloodType || "")
+      : field === "heightCm"
+        ? formatVitalNum(patient?.heightCm)
+        : formatVitalNum(patient?.weightKg);
+  if (!current || stamp.value !== current) return null;
+  return stamp;
+}
+
+function VerifiedBadge({
+  stamp,
+  label,
+}: {
+  stamp: VitalsCertification | null;
+  label: string;
+}) {
+  if (!stamp) {
+    return <span className="chip chipSoft">{label}</span>;
+  }
+  return (
+    <span
+      className="chip chipVerified"
+      title={`${stamp.clinicianName}${stamp.facility ? ` · ${stamp.facility}` : ""}`}
+    >
+      {label}
+    </span>
+  );
+}
 
 /**
  * Patients tab. The roster only ever contains wallets with an active care
@@ -71,6 +121,24 @@ export function PatientsTab({
     [detail],
   );
 
+  useEffect(() => {
+    if (!detail?.patient) return;
+    setVitals({
+      bloodType: detail.patient.bloodType || "",
+      heightCm: formatVitalNum(detail.patient.heightCm),
+      weightKg: formatVitalNum(detail.patient.weightKg),
+    });
+  }, [
+    chart.selectedPhone,
+    detail?.patient?.sambaId,
+    detail?.patient?.bloodType,
+    detail?.patient?.heightCm,
+    detail?.patient?.weightKg,
+    detail?.patient?.certifications?.bloodType?.certifiedAt,
+    detail?.patient?.certifications?.heightCm?.certifiedAt,
+    detail?.patient?.certifications?.weightKg?.certifiedAt,
+  ]);
+
   async function onLinkPatient(event: FormEvent) {
     event.preventDefault();
     setLinkBusy(true);
@@ -125,7 +193,6 @@ export function PatientsTab({
         ...(vitals.weightKg ? { weightKg: vitals.weightKg } : {}),
       });
       setVitalsMessage(t("doctor.vitalsSaved"));
-      setVitals({ bloodType: "", heightCm: "", weightKg: "" });
       await chart.refreshDetail();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.vitalsError"));
@@ -245,20 +312,23 @@ export function PatientsTab({
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
-                    {(item.allergies?.length || item.conditions?.length) ? (
-                      <span className="chipRow">
-                        {(item.allergies || []).slice(0, 2).map((allergy) => (
-                          <span className="chip chipAlert" key={`${item.linkId}-a-${allergy}`}>
-                            {t("doctor.allergy", { item: allergy })}
-                          </span>
-                        ))}
-                        {(item.conditions || []).slice(0, 2).map((condition) => (
-                          <span className="chip" key={`${item.linkId}-c-${condition}`}>
-                            {condition}
-                          </span>
-                        ))}
-                      </span>
-                    ) : null}
+                    <span className="chipRow">
+                      {item.bloodType && isFieldCertified(item, "bloodType") ? (
+                        <span className="chip chipVerified" title={t("doctor.verifiedHint")}>
+                          {t("doctor.verifiedBadge")}
+                        </span>
+                      ) : null}
+                      {(item.allergies || []).slice(0, 2).map((allergy) => (
+                        <span className="chip chipAlert" key={`${item.linkId}-a-${allergy}`}>
+                          {t("doctor.allergy", { item: allergy })}
+                        </span>
+                      ))}
+                      {(item.conditions || []).slice(0, 2).map((condition) => (
+                        <span className="chip" key={`${item.linkId}-c-${condition}`}>
+                          {condition}
+                        </span>
+                      ))}
+                    </span>
                   </span>
                 </button>
               </li>
@@ -306,6 +376,32 @@ export function PatientsTab({
                         {t("doctor.relationshipChip", { value: detail.careLink.relationship })}
                       </p>
                     ) : null}
+                    <div className="certBadges">
+                      <VerifiedBadge
+                        stamp={isFieldCertified(detail.patient, "bloodType")}
+                        label={
+                          detail.patient.bloodType
+                            ? t("doctor.bloodGroup", { type: detail.patient.bloodType })
+                            : t("doctor.vitalsBloodType")
+                        }
+                      />
+                      <VerifiedBadge
+                        stamp={isFieldCertified(detail.patient, "heightCm")}
+                        label={
+                          detail.patient.heightCm != null
+                            ? `${detail.patient.heightCm} cm`
+                            : t("doctor.demoHeight")
+                        }
+                      />
+                      <VerifiedBadge
+                        stamp={isFieldCertified(detail.patient, "weightKg")}
+                        label={
+                          detail.patient.weightKg != null
+                            ? `${detail.patient.weightKg} kg`
+                            : t("doctor.demoWeight")
+                        }
+                      />
+                    </div>
                     <dl className="demoGrid">
                       <div>
                         <dt>{t("doctor.demoPhone")}</dt>
@@ -339,6 +435,11 @@ export function PatientsTab({
                             : chart.selectedLink?.heightCm != null
                               ? `${chart.selectedLink.heightCm} cm`
                               : "—"}
+                          {isFieldCertified(detail.patient, "heightCm") ? (
+                            <span className="chip chipVerified">{t("doctor.verifiedBadge")}</span>
+                          ) : (
+                            <span className="chip chipSoft">{t("doctor.unverifiedBadge")}</span>
+                          )}
                         </dd>
                       </div>
                       <div>
@@ -349,6 +450,22 @@ export function PatientsTab({
                             : chart.selectedLink?.weightKg != null
                               ? `${chart.selectedLink.weightKg} kg`
                               : "—"}
+                          {isFieldCertified(detail.patient, "weightKg") ? (
+                            <span className="chip chipVerified">{t("doctor.verifiedBadge")}</span>
+                          ) : (
+                            <span className="chip chipSoft">{t("doctor.unverifiedBadge")}</span>
+                          )}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t("doctor.vitalsBloodType")}</dt>
+                        <dd>
+                          {detail.patient.bloodType || "—"}
+                          {isFieldCertified(detail.patient, "bloodType") ? (
+                            <span className="chip chipVerified">{t("doctor.verifiedBadge")}</span>
+                          ) : (
+                            <span className="chip chipSoft">{t("doctor.unverifiedBadge")}</span>
+                          )}
                         </dd>
                       </div>
                       <div className="span2">
@@ -430,6 +547,11 @@ export function PatientsTab({
                         </option>
                       ))}
                     </select>
+                    {isFieldCertified(detail.patient, "bloodType") ? (
+                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                    ) : (
+                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                    )}
                   </label>
                   <label>
                     {t("doctor.vitalsHeight")}
@@ -440,6 +562,11 @@ export function PatientsTab({
                       onChange={(e) => setVitals((c) => ({ ...c, heightCm: e.target.value }))}
                       placeholder="165"
                     />
+                    {isFieldCertified(detail.patient, "heightCm") ? (
+                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                    ) : (
+                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                    )}
                   </label>
                   <label>
                     {t("doctor.vitalsWeight")}
@@ -450,6 +577,11 @@ export function PatientsTab({
                       onChange={(e) => setVitals((c) => ({ ...c, weightKg: e.target.value }))}
                       placeholder="71"
                     />
+                    {isFieldCertified(detail.patient, "weightKg") ? (
+                      <span className="fieldHint chipVerified">{t("doctor.fieldVerified")}</span>
+                    ) : (
+                      <span className="fieldHint">{t("doctor.fieldUnverified")}</span>
+                    )}
                   </label>
                   <button className="btn btnSecondary span2" type="submit" disabled={vitalsBusy}>
                     {vitalsBusy ? t("doctor.saving") : t("doctor.certifyVitals")}

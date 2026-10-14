@@ -152,6 +152,30 @@ const demoPatient = {
   emergencyContactName: "Paul Fouda",
   emergencyContactPhone: "699112233",
   photoUrl: "",
+  // Doctor-verified stamps reassure later clinicians reading this wallet.
+  certifications: {
+    bloodType: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "O+",
+    },
+    heightCm: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "165",
+    },
+    weightKg: {
+      clinicianId: "clin-nkomo",
+      clinicianName: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+      certifiedAt: "2026-08-12T10:20:00.000Z",
+      value: "71",
+    },
+  },
 };
 
 const seedProviders = {
@@ -1801,6 +1825,19 @@ function ensureSeedClinicians() {
       });
       changed = true;
     }
+    const demoWallet = walletByPhone("677124408");
+    const patient = normalizePatientRecord(demoWallet.patient);
+    if (!patient.certifications?.bloodType && patient.bloodType) {
+      patient.certifications = {
+        ...structuredClone(demoPatient.certifications || {}),
+        ...patient.certifications,
+      };
+      demoWallet.patient = patient;
+      changed = true;
+    } else if (demoWallet.patient !== patient) {
+      demoWallet.patient = patient;
+      changed = true;
+    }
   }
   if (changed) persist();
 }
@@ -2229,9 +2266,58 @@ function companionRecordContext(wallet) {
   return buildRecordContext(wallet, { refills, nextAppointment: scheduled ? appointment : null });
 }
 
+function formatVitalValue(value) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return "";
+  return Number.isInteger(num) ? String(num) : String(Math.round(num * 10) / 10);
+}
+
+function normalizePatientRecord(patient) {
+  if (!patient || typeof patient !== "object") return patient;
+  const next = { ...patient };
+  if (next.heightCm != null && next.heightCm !== "") {
+    const height = Number(next.heightCm);
+    next.heightCm = Number.isFinite(height) ? height : null;
+  } else {
+    next.heightCm = next.heightCm ?? null;
+  }
+  if (next.weightKg != null && next.weightKg !== "") {
+    const weight = Number(next.weightKg);
+    next.weightKg = Number.isFinite(weight) ? weight : null;
+  } else {
+    next.weightKg = next.weightKg ?? null;
+  }
+  if (!next.certifications || typeof next.certifications !== "object") {
+    next.certifications = {};
+  }
+  return next;
+}
+
+function certificationStamp(clinician, value) {
+  return {
+    clinicianId: clinician.id,
+    clinicianName: clinician.fullName,
+    facility: clinician.facility || "",
+    certifiedAt: new Date().toISOString(),
+    value: String(value),
+  };
+}
+
+/** Drop a stamp when the patient changes the value away from what a doctor verified. */
+function syncCertificationValue(patient, field, currentValue) {
+  const stamp = patient.certifications?.[field];
+  if (!stamp) return;
+  if (String(stamp.value || "") !== String(currentValue || "")) {
+    delete patient.certifications[field];
+  }
+}
+
 function walletPayload(wallet) {
   if (ensureWalletClinicalRecords(wallet)) {
     persist();
+  }
+  if (wallet.patient) {
+    wallet.patient = normalizePatientRecord(wallet.patient);
   }
   const appointment = wallet.appointment || emptyAppointment();
   const status = String(appointment.status || "").toLowerCase();
@@ -4009,7 +4095,7 @@ const server = createServer(async (req, res) => {
         .filter((item) => item.status === "active")
         .map((link) => {
           const wallet = walletByPhone(link.patientPhone);
-          const patient = wallet?.patient || {};
+          const patient = normalizePatientRecord(wallet?.patient || {});
           const birthDate = String(patient.birthDate || "").trim();
           const allergies = Array.isArray(patient.allergies)
             ? patient.allergies.map((item) => String(item).trim()).filter(Boolean)
@@ -4041,10 +4127,88 @@ const server = createServer(async (req, res) => {
             emergencyContactName: patient.emergencyContactName || "",
             emergencyContactPhone: patient.emergencyContactPhone || "",
             photoUrl: patient.photoUrl || "",
+            certifications: patient.certifications || {},
           };
         })
         .sort((a, b) => String(a.fullName).localeCompare(String(b.fullName)));
       send(res, 200, { patients, clinician: clinicianPublic(clinician) });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/care/certify") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can certify sensitive clinical fields." });
+        return;
+      }
+      const body = await readBody(req);
+      const phone = normalizePhone(body.patientPhone || body.phone);
+      if (!phone) {
+        send(res, 400, { error: "Patient phone is required." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, {
+          error: "No active care relationship with this patient. Link them with a consent code first.",
+        });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      const patient = normalizePatientRecord(wallet.patient);
+      const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
+      const updates = [];
+      if (body.bloodType != null && String(body.bloodType).trim() !== "") {
+        const bloodType = String(body.bloodType).trim();
+        if (!allowedBlood.has(bloodType)) {
+          send(res, 400, { error: "Enter a valid blood group." });
+          return;
+        }
+        patient.bloodType = bloodType;
+        patient.certifications.bloodType = certificationStamp(clinician, bloodType);
+        updates.push(`blood group ${bloodType}`);
+      }
+      if (body.heightCm != null && String(body.heightCm).trim() !== "") {
+        const height = Number(body.heightCm);
+        if (!Number.isFinite(height) || height < 40 || height > 250) {
+          send(res, 400, { error: "Height must be between 40 and 250 cm." });
+          return;
+        }
+        patient.heightCm = Math.round(height * 10) / 10;
+        const value = formatVitalValue(patient.heightCm);
+        patient.certifications.heightCm = certificationStamp(clinician, value);
+        updates.push(`height ${value} cm`);
+      }
+      if (body.weightKg != null && String(body.weightKg).trim() !== "") {
+        const weight = Number(body.weightKg);
+        if (!Number.isFinite(weight) || weight < 2 || weight > 400) {
+          send(res, 400, { error: "Weight must be between 2 and 400 kg." });
+          return;
+        }
+        patient.weightKg = Math.round(weight * 10) / 10;
+        const value = formatVitalValue(patient.weightKg);
+        patient.certifications.weightKg = certificationStamp(clinician, value);
+        updates.push(`weight ${value} kg`);
+      }
+      if (updates.length === 0) {
+        send(res, 400, {
+          error: "Provide blood group, height or weight to certify.",
+        });
+        return;
+      }
+      wallet.patient = patient;
+      addLog(wallet, clinician.fullName, `Certified ${updates.join(", ")}`);
+      persist();
+      send(res, 200, {
+        ok: true,
+        patient: wallet.patient,
+        ...walletPayload(wallet),
+      });
       return;
     }
 
@@ -4241,7 +4405,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       } else if (body.clearPhoto === true) {
         photoUrl = "";
       }
-      wallet.patient = {
+      const patient = normalizePatientRecord({
         ...wallet.patient,
         fullName,
         city,
@@ -4254,7 +4418,10 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         emergencyContactName,
         emergencyContactPhone,
         photoUrl,
-      };
+      });
+      // Patient edits clear doctor badges when the certified value no longer matches.
+      syncCertificationValue(patient, "bloodType", bloodType);
+      wallet.patient = patient;
       addLog(wallet, fullName, "Patient profile updated");
       persist();
       send(res, 200, { patient: wallet.patient, ...walletPayload(wallet) });
@@ -4341,6 +4508,8 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         city,
         bloodType,
         sex,
+        heightCm: null,
+        weightKg: null,
         allergies: Array.isArray(body.allergies)
           ? body.allergies.map((item) => String(item).trim()).filter(Boolean)
           : [],
@@ -4349,6 +4518,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
           : [],
         emergencyContactName,
         emergencyContactPhone,
+        certifications: {},
       };
       wallet.auth = {
         phone,

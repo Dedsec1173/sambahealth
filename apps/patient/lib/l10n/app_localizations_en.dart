@@ -229,6 +229,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get healthSummary => 'Health summary';
 
   @override
+  String get healthSummaryHint => 'Blood group, height and weight need a doctor badge.';
+
+  @override
+  String heightChip(String value) => 'Height $value';
+
+  @override
+  String weightChip(String value) => 'Weight $value';
+
+  @override
+  String certifiedByDoctor(String name) => 'Certified by $name';
+
+  @override
+  String certifiedByDoctorFacility(String name, String facility) => 'Certified by $name · $facility';
+
+  @override
+  String get awaitingDoctorCertification => 'Awaiting doctor certification';
+
+  @override
+  String get profileHeight => 'Height';
+
+  @override
+  String get profileWeight => 'Weight';
+
+  @override
   String bloodGroupChip(String type) {
     return 'Group $type';
   }

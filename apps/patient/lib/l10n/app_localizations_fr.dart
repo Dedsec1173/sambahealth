@@ -230,6 +230,30 @@ class AppLocalizationsFr extends AppLocalizations {
   String get healthSummary => 'Résumé santé';
 
   @override
+  String get healthSummaryHint => 'Le groupe sanguin, la taille et le poids doivent être badgés par un médecin.';
+
+  @override
+  String heightChip(String value) => 'Taille $value';
+
+  @override
+  String weightChip(String value) => 'Poids $value';
+
+  @override
+  String certifiedByDoctor(String name) => 'Certifié par $name';
+
+  @override
+  String certifiedByDoctorFacility(String name, String facility) => 'Certifié par $name · $facility';
+
+  @override
+  String get awaitingDoctorCertification => 'En attente de certification médicale';
+
+  @override
+  String get profileHeight => 'Taille';
+
+  @override
+  String get profileWeight => 'Poids';
+
+  @override
   String bloodGroupChip(String type) {
     return 'Groupe $type';
   }

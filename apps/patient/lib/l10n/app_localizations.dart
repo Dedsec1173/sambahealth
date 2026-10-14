@@ -518,6 +518,54 @@ abstract class AppLocalizations {
   /// **'Health summary'**
   String get healthSummary;
 
+  /// No description provided for @healthSummaryHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Blood group, height and weight need a doctor badge.'**
+  String get healthSummaryHint;
+
+  /// No description provided for @heightChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Height {value}'**
+  String heightChip(String value);
+
+  /// No description provided for @weightChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight {value}'**
+  String weightChip(String value);
+
+  /// No description provided for @certifiedByDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified by {name}'**
+  String certifiedByDoctor(String name);
+
+  /// No description provided for @certifiedByDoctorFacility.
+  ///
+  /// In en, this message translates to:
+  /// **'Certified by {name} · {facility}'**
+  String certifiedByDoctorFacility(String name, String facility);
+
+  /// No description provided for @awaitingDoctorCertification.
+  ///
+  /// In en, this message translates to:
+  /// **'Awaiting doctor certification'**
+  String get awaitingDoctorCertification;
+
+  /// No description provided for @profileHeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Height'**
+  String get profileHeight;
+
+  /// No description provided for @profileWeight.
+  ///
+  /// In en, this message translates to:
+  /// **'Weight'**
+  String get profileWeight;
+
   /// No description provided for @bloodGroupChip.
   ///
   /// In en, this message translates to:

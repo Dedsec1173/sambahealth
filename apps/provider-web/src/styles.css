@@ -671,6 +671,28 @@ label {
   font-weight: 700;
   color: var(--ink, #1a2b3c);
   word-break: break-word;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.demoGrid dd .chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  font-weight: 700;
+}
+
+.linkForm .fieldHint {
+  display: inline-block;
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.linkForm .fieldHint.chipVerified {
+  padding: 3px 8px;
+  border-radius: 999px;
 }
 
 .demoGrid .span2 {
