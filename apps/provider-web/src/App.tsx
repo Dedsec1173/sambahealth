@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "./shared/auth";
 import { LoginPage } from "./features/auth/LoginPage";
 import { RegisterPage } from "./features/auth/RegisterPage";
+import { ErrorBoundary } from "./shared/ErrorBoundary";
 import { Shell } from "./shared/Shell";
 import { Spinner } from "./shared/ui";
 
@@ -48,14 +49,23 @@ export function App() {
         element={
           user ? (
             <Shell>
-              <Suspense fallback={<RouteFallback />}>
-                <Routes>
-                  <Route path="/" element={<HomeByRole />} />
-                  <Route path="/messages" element={<MessagesPage />} />
-                  <Route path="/profile" element={<ProfilePage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
-              </Suspense>
+              <ErrorBoundary title="Care panel failed to load">
+                <Suspense fallback={<RouteFallback />}>
+                  <Routes>
+                    <Route path="/" element={<HomeByRole />} />
+                    <Route
+                      path="/messages"
+                      element={
+                        <ErrorBoundary title="Inbox failed to load">
+                          <MessagesPage />
+                        </ErrorBoundary>
+                      }
+                    />
+                    <Route path="/profile" element={<ProfilePage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
+              </ErrorBoundary>
             </Shell>
           ) : (
             <Navigate to="/login" replace />

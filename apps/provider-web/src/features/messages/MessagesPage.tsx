@@ -3,7 +3,10 @@ import { MessagesPanel } from "./MessagesPanel";
 
 /** Standalone `/messages` route. The doctor workspace embeds `MessagesPanel` as a tab. */
 export function MessagesPage() {
-  const { t } = useTranslation();
+  // Keep this import usage explicit so production bundles never leave
+  // `useTranslation` as an unbound global (that blanked /provider/messages).
+  const translation = useTranslation();
+  const t = translation.t;
   return (
     <div className="stack">
       <section className="heroPanel">

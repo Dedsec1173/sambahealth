@@ -21,8 +21,15 @@ WORKDIR /src
 COPY apps/provider-web/package.json apps/provider-web/package-lock.json ./
 RUN npm ci
 COPY apps/provider-web ./
+# Bump when the hosted /provider bundle must rebuild (inbox blank, SPA crashes).
+ARG PROVIDER_BUILD_STAMP=2026-10-19-inbox-fix
 ENV VITE_BASE=/provider/
-RUN npm run build
+ENV VITE_PROVIDER_BUILD_STAMP=$PROVIDER_BUILD_STAMP
+RUN npm run build \
+  && test -f dist/index.html \
+  && test -d dist/assets \
+  && echo "$PROVIDER_BUILD_STAMP" > dist/build-stamp.txt \
+  && echo "Provider portal OK: stamp=$PROVIDER_BUILD_STAMP size=$(du -sh dist | cut -f1)"
 
 FROM node:22-bookworm-slim
 WORKDIR /app
@@ -44,6 +51,8 @@ RUN mkdir -p /data \
   && test -f apps/patient/build/web/main.dart.js \
   && test -f apps/patient/build/web/index.html \
   && test -d apps/provider-web/dist \
+  && test -f apps/provider-web/dist/index.html \
+  && test -f apps/provider-web/dist/build-stamp.txt \
   && test -f backend/notify.mjs \
   && test -f backend/otp-guards.mjs \
   && test -f backend/store.mjs \
