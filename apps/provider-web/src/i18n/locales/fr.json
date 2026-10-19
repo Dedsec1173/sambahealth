@@ -7,6 +7,7 @@
   "nav": {
     "carePanel": "Espace de soins",
     "inbox": "Messages",
+    "profile": "Profil",
     "home": "Accueil",
     "signOut": "Se déconnecter"
   },
@@ -162,6 +163,13 @@
     "loadingPatient": "Chargement du dossier patient…",
     "noLinked": "Aucun patient lié pour l’instant",
     "noLinkedHint": "Ouvrez une relation de soins avec un code de partage pour commencer.",
+    "emptyDeskKicker": "Démarrer votre espace de soins",
+    "emptyDeskTitle": "Liez votre premier patient",
+    "emptyDeskBody": "Samba n’affiche jamais d’annuaire ouvert. Le patient partage un code depuis Accès, vous le collez ici, et son dossier s’ouvre avec allergies, constantes vérifiées et historique clinique.",
+    "emptyDeskStep1": "Le patient ouvre Accès et appuie sur Partager avec le médecin",
+    "emptyDeskStep2": "Collez son code de partage dans le formulaire",
+    "emptyDeskStep3": "Son dossier, notes, ordonnances et messages apparaissent ici",
+    "emptyDeskPromise": "Consentement uniquement · Badges médecin · Dossier prêt pour la visite",
     "noMatch": "Aucun patient ne correspond à cette recherche",
     "selectPatient": "Sélectionnez un patient",
     "selectPatientHint": "Choisissez un patient de votre liste pour ouvrir son dossier.",

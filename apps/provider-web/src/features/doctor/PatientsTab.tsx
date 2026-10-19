@@ -177,6 +177,15 @@ export function PatientsTab({
     setConfirmEnd(false);
   }, [chart.selectedPhone, initialSection]);
 
+  // Empty roster opens the consent desk immediately so doctors never land on
+  // a barren select / empty-box screen.
+  useEffect(() => {
+    if (!chart.rosterLoading && chart.roster.length === 0) {
+      setLinkOpen(true);
+      setSection("care");
+    }
+  }, [chart.rosterLoading, chart.roster.length]);
+
   async function onLinkPatient(event: FormEvent) {
     event.preventDefault();
     setLinkBusy(true);
@@ -247,6 +256,87 @@ export function PatientsTab({
     { id: "care", label: t("doctor.chartCare") },
   ];
 
+  const linkFormFields = (
+    <form className="linkForm" onSubmit={onLinkPatient}>
+      <label className="span2">
+        {t("doctor.shareCode")}
+        <input
+          className="field"
+          required
+          autoComplete="off"
+          value={linkForm.shareCode}
+          onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
+          placeholder="SH-XXXX-XXXX"
+        />
+      </label>
+      <label>
+        {t("doctor.patientPhone")}
+        <input
+          className="field"
+          inputMode="tel"
+          autoComplete="off"
+          value={linkForm.patientPhone}
+          onChange={(e) => setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))}
+          placeholder={t("doctor.patientPhone")}
+        />
+      </label>
+      <label>
+        {t("doctor.relationship")}
+        <select
+          className="field"
+          value={linkForm.relationship}
+          onChange={(e) => setLinkForm((c) => ({ ...c, relationship: e.target.value }))}
+        >
+          <option value="attending">{t("doctor.attending")}</option>
+          <option value="consultant">{t("doctor.consultant")}</option>
+          <option value="followup">{t("doctor.followup")}</option>
+          <option value="referring">{t("doctor.referring")}</option>
+        </select>
+      </label>
+      <label className="span2">
+        {t("doctor.clinicalNote")}
+        <input
+          className="field"
+          value={linkForm.notes}
+          onChange={(e) => setLinkForm((c) => ({ ...c, notes: e.target.value }))}
+          placeholder={t("doctor.clinicalNotePlaceholder")}
+        />
+      </label>
+      <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
+        {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
+      </button>
+    </form>
+  );
+
+  if (!chart.rosterLoading && chart.roster.length === 0) {
+    return (
+      <div className="stack">
+        {error ? <ErrorBanner message={error} /> : null}
+        {chart.rosterError ? (
+          <ErrorBanner message={chart.rosterError} onRetry={() => void chart.refreshRoster()} />
+        ) : null}
+        <section className="emptyCareDesk" aria-label={t("doctor.emptyDeskTitle")}>
+          <div className="emptyCareHero">
+            <p className="kicker">{t("doctor.emptyDeskKicker")}</p>
+            <h2 className="emptyCareTitle">{t("doctor.emptyDeskTitle")}</h2>
+            <p className="muted">{t("doctor.emptyDeskBody")}</p>
+            <ol className="emptyCareSteps">
+              <li>{t("doctor.emptyDeskStep1")}</li>
+              <li>{t("doctor.emptyDeskStep2")}</li>
+              <li>{t("doctor.emptyDeskStep3")}</li>
+            </ol>
+            <p className="chip chipVerified">{t("doctor.emptyDeskPromise")}</p>
+          </div>
+          <Card kicker={t("doctor.careKicker")} title={t("doctor.careTitle")} className="emptyCareFormCard">
+            <p className="muted">{t("doctor.careHint")}</p>
+            {linkFormFields}
+            {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
+          </Card>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="stack">
       {error ? <ErrorBanner message={error} /> : null}
@@ -284,9 +374,6 @@ export function PatientsTab({
           {chart.rosterLoading ? <Spinner label={t("doctor.loadingRoster")} /> : null}
           {chart.rosterError ? (
             <ErrorBanner message={chart.rosterError} onRetry={() => void chart.refreshRoster()} />
-          ) : null}
-          {!chart.rosterLoading && chart.roster.length === 0 ? (
-            <EmptyState title={t("doctor.noLinked")} hint={t("doctor.noLinkedHint")} />
           ) : null}
           {!chart.rosterLoading && chart.roster.length > 0 && filteredRoster.length === 0 ? (
             <EmptyState title={t("doctor.noMatch")} />
@@ -754,58 +841,7 @@ export function PatientsTab({
                         </div>
                       </dl>
                     ) : null}
-                    {linkOpen ? (
-                      <form className="linkForm" onSubmit={onLinkPatient}>
-                        <label className="span2">
-                          {t("doctor.shareCode")}
-                          <input
-                            className="field"
-                            required
-                            value={linkForm.shareCode}
-                            onChange={(e) => setLinkForm((c) => ({ ...c, shareCode: e.target.value }))}
-                            placeholder="SH-MYDO-A1B2"
-                          />
-                        </label>
-                        <label>
-                          {t("doctor.patientPhone")}
-                          <input
-                            className="field"
-                            value={linkForm.patientPhone}
-                            onChange={(e) =>
-                              setLinkForm((c) => ({ ...c, patientPhone: e.target.value }))
-                            }
-                            placeholder="699342134"
-                          />
-                        </label>
-                        <label>
-                          {t("doctor.relationship")}
-                          <select
-                            className="field"
-                            value={linkForm.relationship}
-                            onChange={(e) =>
-                              setLinkForm((c) => ({ ...c, relationship: e.target.value }))
-                            }
-                          >
-                            <option value="attending">{t("doctor.attending")}</option>
-                            <option value="consultant">{t("doctor.consultant")}</option>
-                            <option value="followup">{t("doctor.followup")}</option>
-                            <option value="referring">{t("doctor.referring")}</option>
-                          </select>
-                        </label>
-                        <label className="span2">
-                          {t("doctor.clinicalNote")}
-                          <input
-                            className="field"
-                            value={linkForm.notes}
-                            onChange={(e) => setLinkForm((c) => ({ ...c, notes: e.target.value }))}
-                            placeholder={t("doctor.clinicalNotePlaceholder")}
-                          />
-                        </label>
-                        <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
-                          {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
-                        </button>
-                      </form>
-                    ) : null}
+                    {linkOpen ? linkFormFields : null}
                     {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
                     {chart.selectedLink ? (
                       confirmEnd ? (

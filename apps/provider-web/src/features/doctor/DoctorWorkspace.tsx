@@ -31,7 +31,8 @@ export function DoctorWorkspace() {
   const { t } = useTranslation();
   const chart = useDoctorChart();
 
-  const [tab, setTab] = useState<DoctorTabId>("overview");
+  // Land on Patients so an empty roster shows the consent desk, not a barren overview.
+  const [tab, setTab] = useState<DoctorTabId>("patients");
   const [threadToOpen, setThreadToOpen] = useState("");
   const [messagePatientPhone, setMessagePatientPhone] = useState("");
   const [overview, setOverview] = useState<ProviderOverview | null>(null);

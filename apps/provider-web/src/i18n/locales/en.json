@@ -7,6 +7,7 @@
   "nav": {
     "carePanel": "Care panel",
     "inbox": "Inbox",
+    "profile": "Profile",
     "home": "Home",
     "signOut": "Sign out"
   },
@@ -162,6 +163,13 @@
     "loadingPatient": "Loading patient record…",
     "noLinked": "No linked patients yet",
     "noLinkedHint": "Open a care relationship with a share code to begin.",
+    "emptyDeskKicker": "Start your care panel",
+    "emptyDeskTitle": "Link your first patient",
+    "emptyDeskBody": "Samba never shows an open directory. Patients share a one-time code from Access, you paste it here, and their chart unlocks with allergies, verified vitals and clinical history.",
+    "emptyDeskStep1": "Patient opens Access and taps Share with doctor",
+    "emptyDeskStep2": "Copy their share code into the form",
+    "emptyDeskStep3": "Their chart, notes, Rx and messages appear here",
+    "emptyDeskPromise": "Consent-gated only · Doctor-verified badges · Visit-ready chart",
     "noMatch": "No patient matches that search",
     "selectPatient": "Select a patient",
     "selectPatientHint": "Choose a patient from your roster to open their record.",
