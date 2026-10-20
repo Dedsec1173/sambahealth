@@ -222,6 +222,15 @@ export const api = {
   // --- doctor workspace: consent + access ---------------------------------
   providerAccess: () =>
     requestTyped<{ generatedAt: string; access: AccessEntry[] }>("/v1/provider/access"),
+  remindAccess: (linkId: string) =>
+    requestTyped<{
+      remindedAt: string;
+      delivered: ReminderDelivery[];
+      message: { id: string; body: string; createdAt: string };
+    }>(`/v1/provider/access/${encodeURIComponent(linkId)}/remind`, {
+      method: "POST",
+      body: "{}",
+    }),
 
   // --- doctor workspace: laboratories -------------------------------------
   providerLabs: (phone = "") =>
@@ -468,6 +477,7 @@ export type AccessEntry = {
   live: boolean;
   expiringSoon: boolean;
   daysLeft: number | null;
+  lastReminderAt: string;
   consent: {
     id: string;
     scope: string;
@@ -476,6 +486,18 @@ export type AccessEntry = {
     expiresAt: string;
   } | null;
   recentLogs: { action: string; at: string }[];
+};
+
+/**
+ * One channel's attempt in a renewal reminder receipt. The destination is
+ * masked server-side; the doctor never sees the full phone or email.
+ */
+export type ReminderDelivery = {
+  channel: "sms" | "email" | string;
+  provider: string;
+  maskedDest: string;
+  ok: boolean;
+  error: string;
 };
 
 /** A lab result that already sits in a consented patient's wallet. */

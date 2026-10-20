@@ -1,11 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { api, type AccessEntry } from "../../shared/api";
-import { useAuth } from "../../shared/auth";
+import { api, type AccessEntry, type ReminderDelivery } from "../../shared/api";
 import { formatDate, formatDateTime } from "../../shared/format";
 import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared/ui";
 import type { DoctorChartState } from "./useDoctorChart";
 import type { DoctorTabId } from "./tabs";
+
+/**
+ * Consent scopes are patient-authored text. Translate the structured values the
+ * app actually produces, and leave free text exactly as the patient wrote it.
+ */
+const SCOPE_KEYS: Record<string, string> = {
+  record: "doctor.scopeRecord",
+  prescription: "doctor.scopePrescriptions",
+  prescriptions: "doctor.scopePrescriptions",
+  lab: "doctor.scopeLabs",
+  labs: "doctor.scopeLabs",
+  "record,prescriptions,labs": "doctor.scopeRecordPrescriptionsLabs",
+};
 
 /**
  * Access tab — the patient's consent, shown to the doctor.
@@ -23,12 +35,17 @@ export function AccessTab({
   chart: DoctorChartState;
   onGoto: (tab: DoctorTabId) => void;
 }) {
-  const { user, profile } = useAuth();
   const { t } = useTranslation();
+  const scopeLabel = (raw: string) => {
+    const key = SCOPE_KEYS[String(raw || "").toLowerCase().replace(/\s+/g, "")];
+    return key ? t(key) : raw;
+  };
   const [entries, setEntries] = useState<AccessEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [askingId, setAskingId] = useState<string | null>(null);
+  const [confirmEndId, setConfirmEndId] = useState<string | null>(null);
+  const [endingId, setEndingId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -48,26 +65,57 @@ export function AccessTab({
     void load();
   }, [load]);
 
-  /** Nudge the patient from inside the app instead of at the counter. */
+  /**
+   * Say which channels actually left the server, so a doctor in log mode does
+   * not believe a text went out when only the in-app copy exists.
+   */
+  function describeReceipt(delivered: ReminderDelivery[]) {
+    const reached = delivered.filter((item) => item.ok && item.provider !== "log");
+    if (!reached.length) return t("doctor.renewStaysInApp");
+    return reached
+      .map((item) =>
+        item.channel === "email"
+          ? t("doctor.renewSentEmail", { dest: item.maskedDest })
+          : t("doctor.renewSentSms", { dest: item.maskedDest }),
+      )
+      .join(" ");
+  }
+
+  /**
+   * Nudge the patient outside the app: the server writes the in-app message and
+   * sends the same text by SMS (plus email when one is on file).
+   */
   async function askRenewal(entry: AccessEntry) {
     setAskingId(entry.linkId);
     setError(null);
     setMessage(null);
     try {
-      const doctor = profile?.fullName || user?.name || t("roles.doctor");
-      const body = entry.consent?.expiresAt
-        ? t("doctor.renewMessage", {
-            name: entry.patientName,
-            doctor,
-            date: formatDate(entry.consent.expiresAt),
-          })
-        : t("doctor.renewMessageNoExpiry", { name: entry.patientName, doctor });
-      await api.sendMessage({ patientPhone: entry.patientPhone, body });
-      setMessage(t("doctor.renewAsked", { name: entry.patientName }));
+      const sent = await api.remindAccess(entry.linkId);
+      setMessage(
+        `${t("doctor.renewAsked", { name: entry.patientName })} ${describeReceipt(sent.delivered || [])}`,
+      );
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.renewAskError"));
     } finally {
       setAskingId(null);
+    }
+  }
+
+  /** Close the doctor's side of a relationship the patient has already closed. */
+  async function endRelationship(entry: AccessEntry) {
+    setEndingId(entry.linkId);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.endCareLink(entry.linkId);
+      setConfirmEndId(null);
+      setMessage(t("doctor.relationshipEnded", { name: entry.patientName }));
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.endError"));
+    } finally {
+      setEndingId(null);
     }
   }
 
@@ -107,7 +155,9 @@ export function AccessTab({
                   <span className="muted">
                     {entry.patientSambaId ? `${entry.patientSambaId} · ` : ""}
                     {t(`doctor.${entry.relationship}`, entry.relationship)}
-                    {entry.consent ? ` · ${t("doctor.scopeLabel")}: ${entry.consent.scope}` : ""}
+                    {entry.consent
+                      ? ` · ${t("doctor.scopeLabel")}: ${scopeLabel(entry.consent.scope)}`
+                      : ""}
                   </span>
 
                   <div className="noteFoot">
@@ -138,6 +188,13 @@ export function AccessTab({
                     {entry.linkedAt ? (
                       <span className="threadMeta">
                         {t("doctor.linkedOn", { date: formatDate(entry.linkedAt) })}
+                      </span>
+                    ) : null}
+                    {entry.lastReminderAt ? (
+                      <span className="threadMeta">
+                        {t("doctor.reminderSentOn", {
+                          date: formatDateTime(entry.lastReminderAt),
+                        })}
                       </span>
                     ) : null}
                   </div>
@@ -178,6 +235,35 @@ export function AccessTab({
                     >
                       {askingId === entry.linkId ? t("doctor.sending") : t("doctor.askRenew")}
                     </button>
+                  ) : null}
+                  {!entry.live ? (
+                    confirmEndId === entry.linkId ? (
+                      <>
+                        <button
+                          className="btn btnDanger btnSmall"
+                          type="button"
+                          disabled={endingId === entry.linkId}
+                          onClick={() => void endRelationship(entry)}
+                        >
+                          {endingId === entry.linkId ? t("doctor.ending") : t("doctor.confirmEnd")}
+                        </button>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setConfirmEndId(null)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmEndId(entry.linkId)}
+                      >
+                        {t("doctor.endRelationship")}
+                      </button>
+                    )
                   ) : null}
                 </div>
               </li>

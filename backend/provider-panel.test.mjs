@@ -55,6 +55,8 @@ function startServer() {
       SEED_DEMO: "false",
       AUTH_OTP_ECHO: "true",
       NOTIFY_MODE: "log",
+      // The sweep is triggered explicitly through the admin route in these tests.
+      REMINDER_SWEEP_MINUTES: "0",
       MONGODB_URI: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -589,6 +591,183 @@ test("revoking the patient's consent closes every provider read until it is rene
     token: doctorToken,
   });
   assert.equal(chartAgain.status, 200);
+});
+
+test("the patient's language is saved and rejects anything but en/fr", async () => {
+  const anonymous = await call("PUT", "/v1/patient/language", { body: { language: "fr" } });
+  assert.equal(anonymous.status, 401);
+
+  const bad = await call("PUT", "/v1/patient/language", {
+    token: patientToken,
+    body: { language: "de" },
+  });
+  assert.equal(bad.status, 400);
+
+  const saved = await call("PUT", "/v1/patient/language", {
+    token: patientToken,
+    body: { language: "fr" },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.equal(saved.json.language, "fr");
+
+  const wallet = await call("GET", "/v1/wallet", { token: patientToken });
+  assert.equal(wallet.status, 200);
+  assert.equal(wallet.json.patient.language, "fr", "the choice is stored on the wallet");
+});
+
+test("the renewal reminder leaves the app over SMS and email, once per cooldown", async () => {
+  const before = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = before.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(entry, "the care link is listed");
+  assert.equal(entry.lastReminderAt, "", "no reminder has been sent yet");
+
+  const sent = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+  assert.ok(sent.json.remindedAt, "the send time is returned");
+  assert.match(sent.json.message.body, /Dr\. Samuel Nkomo/);
+  assert.match(
+    sent.json.message.body,
+    /renouveler|renew/i,
+    "the reminder follows the patient's saved language",
+  );
+  assert.match(sent.json.message.body, /Samba Health :/, "French copy, not the English one");
+
+  const channels = sent.json.delivered.map((item) => item.channel).sort();
+  assert.deepEqual(channels, ["email", "sms"], "both channels are attempted");
+  for (const item of sent.json.delivered) {
+    assert.equal(item.ok, true, JSON.stringify(item));
+    assert.ok(item.maskedDest, "a masked destination is reported");
+    assert.ok(!item.maskedDest.includes(PATIENT_PHONE), "the phone is masked");
+    assert.ok(!item.maskedDest.includes("ngwa.test@"), "the email is masked");
+  }
+
+  const thread = await call("GET", `/v1/messages/threads/th-${PATIENT_PHONE}-clin-nkomo`, {
+    token: doctorToken,
+  });
+  assert.equal(thread.status, 200);
+  const messages = thread.json.messages || [];
+  assert.equal(
+    messages[messages.length - 1]?.body,
+    sent.json.message.body,
+    "the in-app copy matches what was texted",
+  );
+
+  const again = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(again.status, 429, "a second send inside the cooldown is refused");
+  assert.ok(again.json.retryAfterMinutes >= 1, "the wait is reported in minutes");
+
+  const after = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const refreshed = after.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(refreshed.lastReminderAt, "the send time is stored on the care link");
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  const reminderLogs = (chart.json.logs || []).filter((item) =>
+    item.action.startsWith("Renewal reminder sent"),
+  );
+  assert.equal(reminderLogs.length, 1, "the reminder is written to the patient's audit trail");
+  assert.equal(
+    reminderLogs[0].action,
+    "Renewal reminder sent (app only)",
+    "log mode must not claim an SMS or email delivery",
+  );
+
+  const stranger = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: otherDoctorToken,
+  });
+  assert.equal(stranger.status, 404, "another doctor cannot remind through this link");
+});
+
+test("the unattended sweep chases an expiring grant once, in the patient's language", async () => {
+  const phone = "677900421";
+  const registered = await call("POST", "/v1/auth/register", {
+    body: {
+      fullName: "Bello Ateba",
+      username: "bello.sweep",
+      phone,
+      email: "bello.sweep@example.com",
+      pin: "135791",
+      city: "Douala",
+      birthDate: "1988-02-03",
+      bloodType: "A+",
+      emergencyContactName: "Ada Ateba",
+      emergencyContactPhone: "677900422",
+      language: "fr",
+    },
+  });
+  assert.equal(registered.status, 201, JSON.stringify(registered.json));
+
+  const grant = await call("POST", "/v1/consents", {
+    token: registered.json.token,
+    body: { providerName: "Dr. Samuel Nkomo", role: "Doctor", days: 1 },
+  });
+  assert.equal(grant.status, 201, JSON.stringify(grant.json));
+  const linked = await call("POST", "/v1/care/link", {
+    token: doctorToken,
+    body: { patientPhone: phone, shareCode: grant.json.shareCode, relationship: "followup" },
+  });
+  assert.ok([200, 201].includes(linked.status), JSON.stringify(linked.json));
+
+  const denied = await call("POST", "/v1/admin/reminders/sweep", { token: doctorToken });
+  assert.equal(denied.status, 403, "only an operator can run the sweep on demand");
+
+  const first = await call("POST", "/v1/admin/reminders/sweep", { token: adminToken });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const chased = first.json.sent.filter((item) => item.patientPhone === phone);
+  assert.equal(chased.length, 1, "the expiring grant is chased");
+  assert.equal(chased[0].language, "fr", "the language given at registration is honoured");
+  assert.ok(first.json.checked >= 2, "the sweep looks at every care link");
+
+  const second = await call("POST", "/v1/admin/reminders/sweep", { token: adminToken });
+  assert.equal(second.status, 200);
+  assert.ok(
+    !second.json.sent.some((item) => item.patientPhone === phone),
+    "the same expiry window is never chased twice",
+  );
+
+  const access = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = access.json.access.find((item) => item.patientPhone === phone);
+  assert.ok(entry?.lastReminderAt, "the automatic reminder is timestamped on the link");
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${phone}`, { token: doctorToken });
+  const autoLogs = (chart.json.logs || []).filter((item) =>
+    item.action.startsWith("Automatic renewal reminder sent"),
+  );
+  assert.equal(autoLogs.length, 1);
+  assert.equal(autoLogs[0].action, "Automatic renewal reminder sent (app only)");
+
+  const thread = await call("GET", `/v1/messages/threads/th-${phone}-clin-nkomo`, {
+    token: doctorToken,
+  });
+  const last = thread.json.messages[thread.json.messages.length - 1];
+  assert.match(last.body, /renouveler/i, "the threaded copy matches the SMS language");
+});
+
+test("the doctor can close a care relationship and it leaves every roster", async () => {
+  const access = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = access.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(entry, "the care link is listed before it is ended");
+
+  const ended = await call("POST", `/v1/care/link/${entry.linkId}/end`, { token: doctorToken });
+  assert.equal(ended.status, 200, JSON.stringify(ended.json));
+  assert.equal(ended.json.link.status, "ended");
+
+  const after = await call("GET", "/v1/provider/access", { token: doctorToken });
+  assert.ok(
+    !after.json.access.some((item) => item.patientPhone === PATIENT_PHONE),
+    "an ended link leaves the access list",
+  );
+
+  const roster = await call("GET", "/v1/care/patients", { token: doctorToken });
+  assert.ok(!roster.json.patients.some((item) => item.patientPhone === PATIENT_PHONE));
+
+  const remind = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(remind.status, 409, "an ended relationship cannot be reminded");
 });
 
 test("a pharmacist cannot publish doctor availability", async () => {

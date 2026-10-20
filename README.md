@@ -43,6 +43,7 @@ Real registration + PIN sign-in. No demo login button.
 | `AI_MODEL` | Model id, e.g. `llama-3.3-70b-versatile` (default `gpt-4o-mini`) |
 | `AI_DAILY_MESSAGE_LIMIT` | Per-patient daily companion message cap (default `40`) |
 | `DEMO_CLINICIANS` | `false` on a real deployment — disables the four demo logins below (default `true`, which seeds them on every boot) |
+| `REMINDER_SWEEP_MINUTES` | how often the unattended consent-reminder sweep runs (default `60`; `0` disables the timer, the admin route still works) |
 
 6. After deploy, open the Railway public URL (patient wallet).
 7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (or seed login `nkomo` / PIN `123456`).
@@ -209,8 +210,23 @@ referrals all stop returning that patient — without anyone re-linking. Renewin
 restores access with the same link. The rule lives in `backend/consent-liveness.mjs` and is unit
 tested; an integration test revokes and renews a real consent over HTTP.
 - **Access & consent** — per patient: scope, expiry date, days left, live/expiring/revoked state, the
-doctor's own audit trail for that wallet, and a one-tap *Ask the patient to renew* message that still
-delivers after the grant lapses.
+doctor's own audit trail for that wallet, and a one-tap *Ask the patient to renew* that reaches the
+patient **outside the app**: `POST /v1/provider/access/:linkId/remind` writes the message to the
+thread and sends the same copy by SMS, plus email when the wallet has one, through the notifier's
+existing providers. A 10-minute per-link cooldown stops repeat texts (`backend/access-reminders.mjs`),
+and with no provider credentials the receipt says the reminder stayed in the app instead of
+pretending it was sent. An expired or revoked relationship can also be closed from here, which ends
+the stale care link instead of leaving it dangling.
+
+The reminder is written in **the patient's own language**, not the clinician's: the patient app
+reports its locale through `PUT /v1/patient/language` (and on launch when signed in), so the SMS and
+email arrive in French or English as that wallet prefers.
+
+**Unattended chase.** A timer (`REMINDER_SWEEP_MINUTES`, default 60) sweeps every active care link and
+sends the same reminder once a live grant enters its last three days, at most once per expiry window
+and never within 24 hours of any earlier reminder. `POST /v1/admin/reminders/sweep` runs the same
+rule on demand, which is also how the integration test drives it; `REMINDER_SWEEP_MINUTES=0` disables
+the timer without losing the endpoint.
 
 - **Labs & results** — reads every `lab` record already in a consented patient's wallet and lets the
 doctor *order* a test (`labOrders`), then close it as completed or cancelled. Results still arrive

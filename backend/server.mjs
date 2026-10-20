@@ -3,7 +3,21 @@ import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deliverOtpCode as deliverOtpCodeLive, providerStatus as notifyProviderStatus } from "./notify.mjs";
+import {
+  deliverOtpCode as deliverOtpCodeLive,
+  maskDestination,
+  providerStatus as notifyProviderStatus,
+  sendEmail as sendEmailLive,
+  sendSms as sendSmsLive,
+} from "./notify.mjs";
+import {
+  buildRenewalReminder,
+  cooldownMinutes,
+  describeDelivery,
+  normalizeLanguage,
+  reminderCooldownRemaining,
+  shouldAutoRemind,
+} from "./access-reminders.mjs";
 import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
 import { createStoreSync, OTP_SEND_STATE_KEY } from "./store.mjs";
 import {
@@ -55,6 +69,10 @@ const DEMO_CLINICIANS = String(process.env.DEMO_CLINICIANS ?? "true").toLowerCas
 const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
 const AVATAR_MAX_BYTES = 900 * 1024;
+// How often the unattended consent-reminder sweep runs. 0 disables the timer
+// (the admin route still works), which is what the HTTP tests use.
+const sweepEnv = Number(process.env.REMINDER_SWEEP_MINUTES ?? 60);
+const REMINDER_SWEEP_MINUTES = Number.isFinite(sweepEnv) ? Math.max(0, sweepEnv) : 60;
 
 // --- OTP delivery + verification abuse guards (env-tunable, sensible defaults) ---
 // NOTIFY_MODE=log   → never call live providers, always log (kill-switch)
@@ -1414,6 +1432,154 @@ function careRelationshipExists(clinicianId, patientPhone) {
 
 function linksForClinician(clinicianId) {
   return (store.careLinks || []).filter((item) => item.clinicianId === clinicianId);
+}
+
+/**
+ * One reminder, three destinations: the in-app thread, SMS, and email when the
+ * wallet has one. Shared by the doctor's button and the unattended sweep so the
+ * copy, the audit line and the delivery receipt can never drift apart.
+ *
+ * The delivery never throws (`notify.mjs` contract); callers persist.
+ */
+async function deliverRenewalReminder({ clinician, link, wallet, grant, auto = false }) {
+  const reminder = buildRenewalReminder({
+    patientName: wallet.patient.fullName || "",
+    doctorName: clinicianDisplayName(clinician),
+    expiresAt: grant?.expiresAt || "",
+    language: wallet.patient.language,
+  });
+  const channels = patientChannels(wallet);
+  const phone = normalizePhone(link.patientPhone) || channels.phone;
+
+  // The in-app copy is the same text, so the two never disagree.
+  ensureMessages();
+  const message = {
+    id: randomUUID(),
+    threadId: threadIdFor(link.patientPhone, clinician.id),
+    clinicianId: clinician.id,
+    patientPhone: link.patientPhone,
+    sender: "clinician",
+    body: reminder.sms,
+    createdAt: new Date().toISOString(),
+    readAt: null,
+  };
+  store.messages.push(message);
+
+  // Both sends never throw and each has its own timeout, so run them together:
+  // a slow SMS gateway must not delay the email by 10 seconds.
+  const tasks = [];
+  if (phone) {
+    tasks.push(
+      sendSmsLive({ to: phone, message: reminder.sms }).then((result) => ({
+        channel: "sms",
+        provider: result.provider,
+        maskedDest: maskDestination("phone", phone),
+        ok: result.ok,
+        error: result.error,
+      })),
+    );
+  }
+  if (channels.email) {
+    tasks.push(
+      sendEmailLive({
+        to: channels.email,
+        subject: reminder.subject,
+        text: reminder.text,
+      }).then((result) => ({
+        channel: "email",
+        provider: result.provider,
+        maskedDest: maskDestination("email", channels.email),
+        ok: result.ok,
+        error: result.error,
+      })),
+    );
+  }
+  const attempts = await Promise.all(tasks);
+
+  link.lastReminderAt = new Date().toISOString();
+  if (auto) {
+    // Remember which expiry was chased, so one grant window is never texted twice.
+    link.autoReminderFor = String(grant?.expiresAt || "");
+    link.autoReminderAt = link.lastReminderAt;
+  }
+  // Log mode reports ok without sending anything, so it must not be written
+  // into the audit trail as a delivery.
+  const reached = attempts
+    .filter((item) => item.ok && item.provider !== "log")
+    .map((item) => item.channel);
+  addLog(
+    wallet,
+    clinicianDisplayName(clinician),
+    `${auto ? "Automatic renewal" : "Renewal"} reminder sent (${
+      reached.length ? `app, ${reached.join(", ")}` : "app only"
+    })`,
+  );
+  return { message, attempts, remindedAt: link.lastReminderAt, language: reminder.language };
+}
+
+/**
+ * The unattended half: chase every live grant that is about to expire, at most
+ * once per expiry window, without a doctor clicking anything. Started by a
+ * timer at boot and callable on demand through the admin route, so an operator
+ * can nudge patients without waiting for the interval.
+ */
+let reminderSweepRunning = false;
+
+async function runReminderSweep(now = Date.now()) {
+  // A slow sweep must not overlap the next timer tick: the same link would be
+  // read before its `autoReminderFor` marker is written and texted twice.
+  if (reminderSweepRunning) {
+    return { checked: 0, skipped: 0, sent: [], busy: true };
+  }
+  reminderSweepRunning = true;
+  try {
+    const links = Array.isArray(store.careLinks) ? [...store.careLinks] : [];
+    const sent = [];
+    let skipped = 0;
+    for (const link of links) {
+      if (String(link.status || "").toLowerCase() !== "active") {
+        skipped++;
+        continue;
+      }
+      const wallet = walletByPhone(link.patientPhone);
+      const grant = wallet?.patient ? grantForCareLink(link, wallet) : null;
+      if (
+        !shouldAutoRemind({
+          grant,
+          lastAutoReminderFor: link.autoReminderFor,
+          lastReminderAt: link.lastReminderAt,
+          now,
+        })
+      ) {
+        skipped++;
+        continue;
+      }
+      const clinician = findClinicianById(link.clinicianId);
+      if (!clinician) {
+        skipped++;
+        continue;
+      }
+      try {
+        const result = await deliverRenewalReminder({ clinician, link, wallet, grant, auto: true });
+        sent.push({
+          linkId: link.id,
+          patientPhone: link.patientPhone,
+          language: result.language,
+          channels: describeDelivery(result.attempts).map((item) => item.channel),
+          remindedAt: result.remindedAt,
+        });
+      } catch (error) {
+        skipped++;
+        process.stderr.write(
+          `[reminders] could not remind patient ${link.patientPhone}: ${error?.message || error}\n`,
+        );
+      }
+    }
+    if (sent.length) persist();
+    return { checked: links.length, skipped, sent, busy: false };
+  } finally {
+    reminderSweepRunning = false;
+  }
 }
 
 function allWallets() {
@@ -3215,6 +3381,7 @@ const server = createServer(async (req, res) => {
             live,
             expiringSoon: live && remaining != null && remaining <= 3,
             daysLeft: remaining,
+            lastReminderAt: link.lastReminderAt || "",
             consent: grant
               ? {
                   id: grant.id || "",
@@ -3236,6 +3403,49 @@ const server = createServer(async (req, res) => {
           );
         });
       send(res, 200, { generatedAt: new Date().toISOString(), access });
+      return;
+    }
+
+    // Reach the patient *outside* the app. The in-app thread survives a lapsed
+    // grant on purpose, but a patient who is not opening the app never reads
+    // it, so the reminder goes out over SMS (and email when one is on file).
+    // Same resend guard as the OTP path: a text costs money and patience.
+    if (method === "POST" && path.match(/^\/v1\/provider\/access\/[^/]+\/remind$/)) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const linkId = decodeURIComponent(path.split("/")[4] || "");
+      const link = linksForClinician(clinician.id).find((item) => item.id === linkId);
+      if (!link) {
+        send(res, 404, { error: "Care relationship not found." });
+        return;
+      }
+      if (link.status === "ended") {
+        send(res, 409, { error: "This care relationship has already ended." });
+        return;
+      }
+      const wallet = walletByPhone(link.patientPhone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that care relationship." });
+        return;
+      }
+      const wait = reminderCooldownRemaining(link.lastReminderAt);
+      if (wait > 0) {
+        send(res, 429, {
+          error: `A reminder was already sent. Try again in ${cooldownMinutes(wait)} minutes.`,
+          retryAfterMinutes: cooldownMinutes(wait),
+        });
+        return;
+      }
+
+      const grant = grantForCareLink(link, wallet);
+      const result = await deliverRenewalReminder({ clinician, link, wallet, grant });
+      persist();
+      send(res, 201, {
+        remindedAt: result.remindedAt,
+        message: result.message,
+        delivered: describeDelivery(result.attempts),
+        thread: buildThreadSummary(link.patientPhone, clinician.id, "clinician"),
+      });
       return;
     }
 
@@ -3606,6 +3816,20 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Run the unattended reminder sweep on demand, so an operator can nudge the
+    // patients whose consent is about to lapse without waiting for the timer.
+    // Same rule as the timer, so a manual run can never double-text.
+    if (method === "POST" && path === "/v1/admin/reminders/sweep") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "admin") {
+        send(res, 403, { error: "Administrator access only." });
+        return;
+      }
+      const report = await runReminderSweep();
+      send(res, 200, { generatedAt: new Date().toISOString(), ...report });
+      return;
+    }
 
     // --- Account verification (WS-1) for clinician accounts ----------------
 
@@ -3957,7 +4181,28 @@ const server = createServer(async (req, res) => {
       return;
     }
 
-if (method === "PUT" && path === "/v1/patient/profile") {
+    // The patient app's language toggle reports its choice here, so anything
+    // the server sends them later (renewal reminders) is in that language.
+    if (method === "PUT" && path === "/v1/patient/language") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      const body = await readBody(req);
+      const requested = String(body.language || "").trim().toLowerCase().slice(0, 2);
+      if (requested !== "en" && requested !== "fr") {
+        send(res, 400, { error: "Language must be en or fr." });
+        return;
+      }
+      wallet.patient.language = requested;
+      persist();
+      send(res, 200, { language: requested });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/patient/profile") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
       if (!wallet.patient) {
@@ -3978,6 +4223,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         body.emergencyContactPhone,
         wallet.patient.emergencyContactPhone,
       ).trim();
+      const language = normalizeLanguage(pickText(body.language, wallet.patient.language || "en"));
       const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
       if (fullName.length < 3) {
         send(res, 400, { error: "Enter your full name." });
@@ -4013,6 +4259,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         birthDate,
         bloodType,
         sex,
+        language,
         allergies: body.allergies != null ? splitList(body.allergies) : wallet.patient.allergies || [],
         conditions:
           body.conditions != null ? splitList(body.conditions) : wallet.patient.conditions || [],
@@ -4039,6 +4286,9 @@ if (method === "PUT" && path === "/v1/patient/profile") {
       const sex = String(body.sex || "unspecified").trim() || "unspecified";
       const emergencyContactName = String(body.emergencyContactName || "").trim();
       const emergencyContactPhone = normalizePhone(body.emergencyContactPhone);
+      // Saved so out-of-app messages (renewal reminders) match the language the
+      // patient actually reads, not the clinician's screen.
+      const language = normalizeLanguage(body.language);
       const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
       if (
         fullName.length < 3 ||
@@ -4102,6 +4352,7 @@ if (method === "PUT" && path === "/v1/patient/profile") {
         username,
         phone: `+237 ${phone}`,
         email,
+        language,
         birthDate: birthDate,
         city,
         bloodType,
@@ -5007,4 +5258,24 @@ server.listen(PORT, "0.0.0.0", () => {
       ? `Provider portal served from ${PROVIDER_WEB_ROOT} at /provider\n`
       : `Provider portal build missing. Build apps/provider-web or deploy with the Dockerfile.\n`,
   );
+  if (REMINDER_SWEEP_MINUTES > 0) {
+    const sweepTimer = setInterval(() => {
+      void runReminderSweep()
+        .then((report) => {
+          if (report.sent.length) {
+            process.stdout.write(
+              `[reminders] auto-chased ${report.sent.length} expiring consent(s)\n`,
+            );
+          }
+        })
+        .catch((error) => {
+          process.stderr.write(`[reminders] sweep failed: ${error?.message || error}\n`);
+        });
+    }, REMINDER_SWEEP_MINUTES * 60_000);
+    // Never hold the process open just for this timer.
+    sweepTimer.unref?.();
+    process.stdout.write(`Consent reminder sweep: every ${REMINDER_SWEEP_MINUTES} min\n`);
+  } else {
+    process.stdout.write("Consent reminder sweep: disabled (REMINDER_SWEEP_MINUTES=0)\n");
+  }
 });

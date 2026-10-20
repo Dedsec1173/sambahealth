@@ -483,6 +483,13 @@ class SambaApi {
     return refillRequestFromJson(json['refillRequest'] as Map<String, dynamic>);
   }
 
+  /// Persist the app's UI language so anything the server sends outside the
+  /// app (renewal reminders) arrives in the language the patient reads.
+  Future<String> updateLanguage(String code) async {
+    final json = await _put('/v1/patient/language', {'language': code});
+    return '${json['language'] ?? code}';
+  }
+
   Future<List<RefillRequest>> listRefills() async {
     final json = await _get('/v1/refills');
     return [
