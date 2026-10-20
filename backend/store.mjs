@@ -53,6 +53,9 @@ export const STORE_COLLECTIONS = [
   { key: "messages", collection: "messages", kind: "array", idOf: (value) => value?.id },
   { key: "appointments", collection: "appointments", kind: "array", idOf: (value) => value?.id },
   { key: "refillRequests", collection: "refillRequests", kind: "array", idOf: (value) => value?.id },
+  // WS-4 doctor workspace: tests a doctor ordered, and referrals between clinicians.
+  { key: "labOrders", collection: "labOrders", kind: "array", idOf: (value) => value?.id },
+  { key: "referrals", collection: "referrals", kind: "array", idOf: (value) => value?.id },
   {
     key: "otps",
     collection: "otps",
@@ -97,6 +100,19 @@ export const STORE_INDEXES = [
   { collection: "careLinks", keys: { patientPhone: 1 }, options: { name: "carelink_patient" } },
   { collection: "careLinks", keys: { clinicianId: 1 }, options: { name: "carelink_clinician" } },
   { collection: "messages", keys: { threadId: 1, createdAt: -1 }, options: { name: "message_thread" } },
+  {
+    collection: "labOrders",
+    keys: { clinicianId: 1, status: 1 },
+    options: { name: "laborder_clinician_status" },
+  },
+  { collection: "labOrders", keys: { patientPhone: 1 }, options: { name: "laborder_patient" } },
+  {
+    collection: "referrals",
+    keys: { toClinicianId: 1, status: 1 },
+    options: { name: "referral_target_status" },
+  },
+  { collection: "referrals", keys: { fromClinicianId: 1 }, options: { name: "referral_source" } },
+  { collection: "referrals", keys: { patientPhone: 1 }, options: { name: "referral_patient" } },
   // Companion threads are read for the active patient and only ever grow, so
   // sorting by last activity is the one query that matters.
   { collection: "companionThreads", keys: { updatedAt: -1 }, options: { name: "companion_thread_updated" } },

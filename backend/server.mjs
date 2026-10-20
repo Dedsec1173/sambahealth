@@ -16,6 +16,16 @@ import {
   normalizeTimeOff,
   normalizeWindow,
 } from "./availability.mjs";
+import { careLinkIsLive, daysLeft, grantForCareLink, grantIsLive } from "./consent-liveness.mjs";
+import { closeStatus, normalizeLabOrder, sortLabOrders } from "./lab-orders.mjs";
+import {
+  canRespond,
+  isDuplicateReferral,
+  normalizeReferralInput,
+  resolveReferralTarget,
+  responseStatus,
+  splitReferrals,
+} from "./referrals.mjs";
 import {
   AiError,
   buildRecordContext,
@@ -769,6 +779,8 @@ function persist() {
   if (!Array.isArray(store.messages)) store.messages = [];
   if (!Array.isArray(store.appointments)) store.appointments = [];
   if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+  if (!Array.isArray(store.labOrders)) store.labOrders = [];
+  if (!Array.isArray(store.referrals)) store.referrals = [];
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   ensureBilling();
   storeSync.persist(store);
@@ -1057,6 +1069,14 @@ const careFacilities = [
 
 function ensureRefills() {
   if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
+}
+
+function ensureLabOrders() {
+  if (!Array.isArray(store.labOrders)) store.labOrders = [];
+}
+
+function ensureReferrals() {
+  if (!Array.isArray(store.referrals)) store.referrals = [];
 }
 
 function buildReminders(wallet) {
@@ -1366,12 +1386,29 @@ function requireClinicianAuth(req, res) {
   return clinician;
 }
 
+/**
+ * A care link only grants access while the patient's own consent is live.
+ * Revoking or letting the grant expire in the wallet closes the door even
+ * though the link still says "active" (cahier des charges §7).
+ */
+function liveCareLinksForClinician(clinicianId) {
+  return linksForClinician(clinicianId).filter((item) =>
+    careLinkIsLive(item, walletByPhone(item.patientPhone)),
+  );
+}
+
 function activeCareLink(clinicianId, patientPhone) {
-  return (store.careLinks || []).find(
-    (item) =>
-      item.clinicianId === clinicianId &&
-      item.patientPhone === patientPhone &&
-      item.status === "active",
+  return liveCareLinksForClinician(clinicianId).find((item) => item.patientPhone === patientPhone);
+}
+
+/**
+ * A relationship that was opened with consent and has not been ended. Messaging
+ * survives an expired grant on purpose: the reminder that tells the patient to
+ * renew is the one message that must still get through after access lapses.
+ */
+function careRelationshipExists(clinicianId, patientPhone) {
+  return linksForClinician(clinicianId).some(
+    (item) => item.patientPhone === patientPhone && item.status !== "ended",
   );
 }
 
@@ -2322,8 +2359,12 @@ const server = createServer(async (req, res) => {
       }
       ensureRefills();
       const status = String(url.searchParams.get("status") || "pending").trim().toLowerCase();
+      // The pharmacy counter is a shared queue by design, but a doctor must only
+      // see refills for patients they actually have a care relationship with.
+      const roster = new Set(liveCareLinksForClinician(clinician.id).map((item) => item.patientPhone));
       const items = store.refillRequests
         .filter((item) => (status === "all" ? true : item.status === status))
+        .filter((item) => clinician.role !== "doctor" || roster.has(item.patientPhone))
         .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
       send(res, 200, { refillRequests: items });
       return;
@@ -2345,6 +2386,12 @@ const server = createServer(async (req, res) => {
       }
       if (request.status !== "pending") {
         send(res, 409, { error: "This refill request was already decided." });
+        return;
+      }
+      if (clinician.role === "doctor" && !activeCareLink(clinician.id, request.patientPhone)) {
+        send(res, 403, {
+          error: "No active care relationship with this patient. Link them with a consent code first.",
+        });
         return;
       }
       const action = refillDecide[2];
@@ -2762,6 +2809,7 @@ const server = createServer(async (req, res) => {
         }
         const allowed =
           activeCareLink(clinicianId, patientPhone) ||
+          careRelationshipExists(clinicianId, patientPhone) ||
           messagesForThread(threadIdFor(patientPhone, clinicianId)).length > 0 ||
           walletByPhone(patientPhone)?.appointment?.clinicianId === clinicianId;
         if (!allowed) {
@@ -2995,7 +3043,7 @@ const server = createServer(async (req, res) => {
       if (!clinician) return;
       send(res, 200, {
         profile: clinicianPublic(clinician),
-        careLinks: linksForClinician(clinician.id).length,
+        careLinks: liveCareLinksForClinician(clinician.id).length,
       });
       return;
     }
@@ -3061,7 +3109,7 @@ const server = createServer(async (req, res) => {
       if (!clinician) return;
       ensureAppointments();
       ensureRefills();
-      const links = linksForClinician(clinician.id).filter((item) => item.status === "active");
+      const links = liveCareLinksForClinician(clinician.id);
       const todayKey = clinicDayKey(new Date().toISOString());
       const nowMs = Date.now();
       const mine = store.appointments.filter((item) => item.clinicianId === clinician.id);
@@ -3130,6 +3178,370 @@ const server = createServer(async (req, res) => {
           })),
         },
       });
+      return;
+    }
+
+    // --- WS-4 doctor workspace: access + consent state -----------------------
+
+    // Every care link with the patient's consent behind it, so the doctor can
+    // see the scope, the expiry and the trail — and ask for a renewal *before*
+    // the wallet closes the door (cahier des charges §7).
+    if (method === "GET" && path === "/v1/provider/access") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const now = Date.now();
+      const auditLimitRaw = Number(url.searchParams.get("audit") || 5);
+      const auditLimit = Math.min(Math.max(Number.isFinite(auditLimitRaw) ? auditLimitRaw : 5, 0), 20);
+      const access = linksForClinician(clinician.id)
+        .filter((item) => item.status === "active")
+        .map((link) => {
+          const wallet = walletByPhone(link.patientPhone);
+          const grant = grantForCareLink(link, wallet);
+          const live = grantIsLive(grant, now);
+          const remaining = daysLeft(grant, now);
+          const who = String(clinician.fullName || "").trim().toLowerCase();
+          const recentLogs = (wallet?.logs || [])
+            .filter((entry) => String(entry.actor || "").trim().toLowerCase() === who)
+            .slice(0, auditLimit)
+            .map((entry) => ({ action: entry.action || "", at: entry.at || "" }));
+          return {
+            linkId: link.id,
+            patientPhone: link.patientPhone,
+            patientName: wallet?.patient?.fullName || "Patient",
+            patientSambaId: wallet?.patient?.sambaId || "",
+            relationship: link.relationship || "attending",
+            linkedAt: link.linkedAt || "",
+            shareCode: link.shareCode || "",
+            live,
+            expiringSoon: live && remaining != null && remaining <= 3,
+            daysLeft: remaining,
+            consent: grant
+              ? {
+                  id: grant.id || "",
+                  scope: grant.scope || "Record",
+                  status: grant.status || "active",
+                  grantedAt: grant.grantedAt || "",
+                  expiresAt: grant.expiresAt || "",
+                }
+              : null,
+            recentLogs,
+          };
+        })
+        .sort((a, b) => {
+          const rank = (item) => (item.live ? (item.expiringSoon ? 1 : 2) : 0);
+          return (
+            rank(a) - rank(b) ||
+            (a.daysLeft ?? 0) - (b.daysLeft ?? 0) ||
+            a.patientName.localeCompare(b.patientName)
+          );
+        });
+      send(res, 200, { generatedAt: new Date().toISOString(), access });
+      return;
+    }
+
+    // --- WS-4 doctor workspace: laboratory orders + results -----------------
+
+    // Every lab result already in the wallet of a patient this doctor may see.
+    // One pass over the consented roster, so the tab costs a single request.
+    if (method === "GET" && path === "/v1/provider/labs") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      const limitRaw = Number(url.searchParams.get("limit") || 50);
+      const limit = Math.min(Math.max(Number.isFinite(limitRaw) ? limitRaw : 50, 1), 100);
+      const onlyPhone = normalizePhone(url.searchParams.get("phone") || "");
+      const phones = new Set(liveCareLinksForClinician(clinician.id).map((item) => item.patientPhone));
+      if (onlyPhone) {
+        if (!phones.has(onlyPhone) && clinician.role !== "admin") {
+          send(res, 403, {
+            error: "No active care relationship with this patient. Link them with a consent code first.",
+          });
+          return;
+        }
+        phones.clear();
+        phones.add(onlyPhone);
+      }
+      const labs = [];
+      for (const phone of phones) {
+        const wallet = walletByPhone(phone);
+        if (!wallet) continue;
+        for (const record of wallet.records || []) {
+          if (record.kind !== "lab") continue;
+          labs.push({
+            ...record,
+            patientPhone: phone,
+            patientName: wallet.patient?.fullName || "Patient",
+            patientSambaId: wallet.patient?.sambaId || "",
+          });
+        }
+      }
+      labs.sort((a, b) => String(b.date || "").localeCompare(String(a.date || "")));
+      send(res, 200, { generatedAt: new Date().toISOString(), labs: labs.slice(0, limit) });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/lab-orders") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureLabOrders();
+      const status = String(url.searchParams.get("status") || "")
+        .trim()
+        .toLowerCase();
+      const mine = store.labOrders.filter((item) => item.clinicianId === clinician.id);
+      const orders = status ? mine.filter((item) => item.status === status) : mine;
+      send(res, 200, { orders: sortLabOrders(orders) });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/provider/lab-orders") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureLabOrders();
+      const body = await readBody(req);
+      const parsed = normalizeLabOrder(body);
+      if (!parsed.ok) {
+        send(res, parsed.status, { error: parsed.error });
+        return;
+      }
+      const phone = normalizePhone(body.patientPhone || body.phone);
+      if (!phone) {
+        send(res, 400, { error: "Patient phone is required." });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, {
+          error: "Open a care relationship before ordering a test for this patient.",
+        });
+        return;
+      }
+      const order = {
+        id: randomUUID(),
+        clinicianId: clinician.id,
+        clinicianName: clinician.fullName || "Clinician",
+        facility: clinician.facility || "",
+        patientPhone: phone,
+        patientName: wallet.patient.fullName || "Patient",
+        patientSambaId: wallet.patient.sambaId || "",
+        test: parsed.value.test,
+        reason: parsed.value.reason,
+        priority: parsed.value.priority,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        closedAt: null,
+        closedBy: null,
+      };
+      store.labOrders.unshift(order);
+      addLog(wallet, order.clinicianName, `Ordered lab test: ${order.test}`);
+      persist();
+      send(res, 201, { order });
+      return;
+    }
+
+    const labOrderClose = path.match(/^\/v1\/provider\/lab-orders\/([^/]+)\/close$/);
+    if (method === "POST" && labOrderClose) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureLabOrders();
+      const order = store.labOrders.find((item) => item.id === decodeURIComponent(labOrderClose[1]));
+      if (!order) {
+        send(res, 404, { error: "Lab order not found." });
+        return;
+      }
+      if (order.clinicianId !== clinician.id) {
+        send(res, 403, { error: "That lab order belongs to another clinician." });
+        return;
+      }
+      if (order.status !== "pending") {
+        send(res, 409, { error: "This lab order is already closed." });
+        return;
+      }
+      const body = await readBody(req);
+      const next = closeStatus(body.status);
+      if (!next) {
+        send(res, 400, { error: "Close the order as completed or cancelled." });
+        return;
+      }
+      order.status = next;
+      order.closedAt = new Date().toISOString();
+      order.closedBy = clinician.id;
+      const wallet = walletByPhone(order.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinician.fullName || "Clinician",
+          `Lab order ${next}: ${order.test}`,
+        );
+      }
+      persist();
+      send(res, 200, { order });
+      return;
+    }
+
+    // --- WS-4 doctor workspace: referrals ----------------------------------
+
+    // Who a patient can be referred to. Only the fields the picker shows are
+    // exposed — never tokens, PIN hashes or contact details.
+    if (method === "GET" && path === "/v1/provider/colleagues") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (!["doctor", "admin"].includes(String(clinician.role || "").toLowerCase())) {
+        send(res, 403, { error: "Only doctors can look up colleagues." });
+        return;
+      }
+      const colleagues = Object.values(store.clinicians || {})
+        .filter((item) => item.role === "doctor" && item.id !== clinician.id)
+        .map((item) => ({
+          id: item.id,
+          fullName: item.fullName || "Doctor",
+          username: item.username || "",
+          specialty: item.specialty || "",
+          facility: item.facility || "",
+          city: item.city || "",
+        }))
+        .sort((a, b) => a.fullName.localeCompare(b.fullName));
+      send(res, 200, { colleagues });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/provider/referrals") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureReferrals();
+      const decorate = (item) => {
+        const wallet = walletByPhone(item.patientPhone);
+        return {
+          ...item,
+          patientName: wallet?.patient?.fullName || item.patientName || "Patient",
+          patientSambaId: wallet?.patient?.sambaId || item.patientSambaId || "",
+        };
+      };
+      const { incoming, outgoing } = splitReferrals(store.referrals, clinician.id);
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        incoming: incoming.map(decorate),
+        outgoing: outgoing.map(decorate),
+      });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/provider/referrals") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureReferrals();
+      if (!["doctor", "admin"].includes(String(clinician.role || "").toLowerCase())) {
+        send(res, 403, { error: "Only doctors can refer a patient." });
+        return;
+      }
+      const body = await readBody(req);
+      const parsed = normalizeReferralInput(body);
+      if (!parsed.ok) {
+        send(res, parsed.status, { error: parsed.error });
+        return;
+      }
+      const phone = normalizePhone(body.patientPhone || body.phone);
+      if (!phone) {
+        send(res, 400, { error: "Patient phone is required." });
+        return;
+      }
+      const target = resolveReferralTarget(
+        Object.values(store.clinicians || {}),
+        { toClinicianId: body.toClinicianId, toUsername: body.toUsername },
+        clinician.id,
+      );
+      if (!target.ok) {
+        send(res, target.status, { error: target.error });
+        return;
+      }
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        send(res, 404, { error: "No patient wallet for that phone." });
+        return;
+      }
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, {
+          error: "Open a care relationship before referring this patient.",
+        });
+        return;
+      }
+      if (
+        isDuplicateReferral(store.referrals, {
+          fromClinicianId: clinician.id,
+          toClinicianId: target.target.id,
+          patientPhone: phone,
+        })
+      ) {
+        send(res, 409, {
+          error: "An open referral for this patient is already with that clinician.",
+        });
+        return;
+      }
+      const referral = {
+        id: randomUUID(),
+        fromClinicianId: clinician.id,
+        fromClinicianName: clinician.fullName || "Clinician",
+        fromFacility: clinician.facility || "",
+        toClinicianId: target.target.id,
+        toClinicianName: target.target.fullName || "Clinician",
+        toUsername: target.target.username || "",
+        specialty: parsed.value.specialty || target.target.specialty || "",
+        patientPhone: phone,
+        patientName: wallet.patient.fullName || "Patient",
+        patientSambaId: wallet.patient.sambaId || "",
+        reason: parsed.value.reason,
+        urgency: parsed.value.urgency,
+        note: parsed.value.note,
+        status: "pending",
+        createdAt: new Date().toISOString(),
+        decidedAt: null,
+        responseNote: "",
+      };
+      store.referrals.unshift(referral);
+      addLog(
+        wallet,
+        referral.fromClinicianName,
+        `Referred to ${referral.toClinicianName}${referral.specialty ? ` (${referral.specialty})` : ""}`,
+      );
+      persist();
+      send(res, 201, { referral });
+      return;
+    }
+
+    const referralRespond = path.match(/^\/v1\/provider\/referrals\/([^/]+)\/respond$/);
+    if (method === "POST" && referralRespond) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      ensureReferrals();
+      const referral = store.referrals.find(
+        (item) => item.id === decodeURIComponent(referralRespond[1]),
+      );
+      const allowed = canRespond(referral, clinician.id);
+      if (!allowed.ok) {
+        send(res, allowed.status, { error: allowed.error });
+        return;
+      }
+      const body = await readBody(req);
+      const next = responseStatus(body.action);
+      if (!next) {
+        send(res, 400, { error: "Respond with accept or decline." });
+        return;
+      }
+      const note = String(body.note || "").trim().slice(0, 240);
+      referral.status = next;
+      referral.decidedAt = new Date().toISOString();
+      referral.decidedBy = clinician.id;
+      referral.responseNote = note;
+      const wallet = walletByPhone(referral.patientPhone);
+      if (wallet) {
+        addLog(wallet, clinician.fullName || "Clinician", `Referral ${next}`);
+      }
+      persist();
+      send(res, 200, { referral });
       return;
     }
 
@@ -3382,23 +3794,21 @@ const server = createServer(async (req, res) => {
     if (method === "GET" && path === "/v1/care/patients") {
       const clinician = requireClinicianAuth(req, res);
       if (!clinician) return;
-      const patients = linksForClinician(clinician.id)
-        .filter((item) => item.status === "active")
-        .map((link) => {
-          const wallet = walletByPhone(link.patientPhone);
-          return {
-            linkId: link.id,
-            relationship: link.relationship,
-            linkedAt: link.linkedAt,
-            shareCode: link.shareCode,
-            patientPhone: link.patientPhone,
-            sambaId: wallet?.patient?.sambaId || "",
-            fullName: wallet?.patient?.fullName || "Unknown patient",
-            phone: wallet?.patient?.phone || `+237 ${link.patientPhone}`,
-            city: wallet?.patient?.city || "",
-            bloodType: wallet?.patient?.bloodType || "",
-          };
-        });
+      const patients = liveCareLinksForClinician(clinician.id).map((link) => {
+        const wallet = walletByPhone(link.patientPhone);
+        return {
+          linkId: link.id,
+          relationship: link.relationship,
+          linkedAt: link.linkedAt,
+          shareCode: link.shareCode,
+          patientPhone: link.patientPhone,
+          sambaId: wallet?.patient?.sambaId || "",
+          fullName: wallet?.patient?.fullName || "Unknown patient",
+          phone: wallet?.patient?.phone || `+237 ${link.patientPhone}`,
+          city: wallet?.patient?.city || "",
+          bloodType: wallet?.patient?.bloodType || "",
+        };
+      });
       send(res, 200, { patients, clinician: clinicianPublic(clinician) });
       return;
     }

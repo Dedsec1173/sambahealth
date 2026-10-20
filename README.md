@@ -195,11 +195,29 @@ register through the normal provider flow.
 
 ### Doctor panel (WS-4)
 
-The doctor role lands on a tabbed clinical workspace — **Overview, Patients, Visit notes,
-Prescriptions & refills, Appointments, Availability, Messages** — so a full visit (find patient →
-open the consented record → write a hashed note → prescribe → confirm the visit) happens in one
-place. A phone-sized viewport is a first-class target: tabs scroll horizontally, every control is
-≥ 44 px, and the layouts stack to a single column.
+The doctor role lands on a tabbed clinical workspace — **Overview, Patients, Access & consent, Visit
+notes, Prescriptions & refills, Labs & results, Referrals, Appointments, Availability, Messages** —
+so a full visit (find patient → check the consent window → open the record → write a hashed note →
+prescribe → order a test → refer → confirm the visit) happens in one place. A phone-sized viewport
+is a first-class target: tabs scroll horizontally, every control is ≥ 44 px, and the layouts stack to
+a single column.
+
+**Access is enforced, not decorative.** A care link is only the doctor's side of the relationship;
+the patient's grant is the source of truth. If the patient revokes it, or its expiry date passes,
+`/v1/care/patients`, `/v1/provider/patient`, `/v1/provider/labs`, the refill queue, lab orders and
+referrals all stop returning that patient — without anyone re-linking. Renewing in the wallet
+restores access with the same link. The rule lives in `backend/consent-liveness.mjs` and is unit
+tested; an integration test revokes and renews a real consent over HTTP.
+- **Access & consent** — per patient: scope, expiry date, days left, live/expiring/revoked state, the
+doctor's own audit trail for that wallet, and a one-tap *Ask the patient to renew* message that still
+delivers after the grant lapses.
+
+- **Labs & results** — reads every `lab` record already in a consented patient's wallet and lets the
+doctor *order* a test (`labOrders`), then close it as completed or cancelled. Results still arrive
+through the existing laboratory path (`POST /v1/labs` with the patient's Laboratory share code).
+- **Referrals** — hand a consented patient to another doctor (picked from `GET /v1/provider/colleagues`),
+with urgency, reason and an optional note; the addressee accepts or declines. Both halves are written
+to the patient's audit log, so the wallet shows who received the record and why.
 
 Source layout (`apps/provider-web/src`):
 
@@ -210,10 +228,14 @@ features/   auth/ doctor/ pharmacy/ lab/ admin/ messages/ profile/ scan/   (one 
 
 Patient-facing and clinician-facing surfaces are separate folders and separate route trees; the only
 shared code is `shared/`. Backend work for this phase: `backend/availability.mjs` holds the clinic
-scheduling rules (unit-tested in isolation), `server.mjs` exposes
+scheduling rules, `backend/lab-orders.mjs` and `backend/referrals.mjs` hold the validation and
+ownership rules (all three unit-tested in isolation), and `server.mjs` exposes
 `GET/PUT /v1/provider/availability`, `GET /v1/provider/overview` (one aggregate request for the first
-screen) and `GET /v1/admin/ops`. All of them sit behind the existing clinician auth + care-link
-consent gate.
+screen), `GET /v1/provider/labs`, `GET/POST /v1/provider/lab-orders`,
+`POST /v1/provider/lab-orders/:id/close`, `GET /v1/provider/colleagues`, `GET/POST /v1/provider/referrals`,
+`POST /v1/provider/referrals/:id/respond` and `GET /v1/admin/ops`. All of them sit behind the existing
+clinician auth + care-link consent gate — a doctor only ever sees the patients on their own roster,
+and `/v1/provider/refills` is scoped the same way while the pharmacy counter keeps its shared queue.
 
 Build the portal the way the Dockerfile does (the base path matters when it is served from `/provider`):
 

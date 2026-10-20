@@ -2,8 +2,11 @@
 export type DoctorTabId =
   | "overview"
   | "patients"
+  | "access"
   | "notes"
   | "prescriptions"
+  | "labs"
+  | "referrals"
   | "appointments"
   | "availability"
   | "messages";
