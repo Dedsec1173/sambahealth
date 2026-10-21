@@ -1,5 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -2628,6 +2635,15 @@ const server = createServer(async (req, res) => {
   try {
     if (method === "GET" && path === "/health") {
       const webMain = join(WEB_ROOT, "main.dart.js");
+      const providerStampPath = join(PROVIDER_WEB_ROOT, "build-stamp.txt");
+      let providerBuildStamp = null;
+      try {
+        if (existsSync(providerStampPath)) {
+          providerBuildStamp = readFileSync(providerStampPath, "utf8").trim() || null;
+        }
+      } catch {
+        providerBuildStamp = null;
+      }
       send(res, 200, {
         ok: true,
         service: "samba-health-api",
@@ -2636,6 +2652,9 @@ const server = createServer(async (req, res) => {
         ai: AI_STATUS,
         webRoot: WEB_ROOT,
         webBundle: existsSync(webMain),
+        providerRoot: PROVIDER_WEB_ROOT,
+        providerBundle: existsSync(join(PROVIDER_WEB_ROOT, "index.html")),
+        providerBuildStamp,
       });
       return;
     }

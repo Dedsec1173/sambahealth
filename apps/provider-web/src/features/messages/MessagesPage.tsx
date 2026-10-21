@@ -1,12 +1,11 @@
-import { useTranslation } from "react-i18next";
+import { useTranslation as useI18n } from "react-i18next";
 import { MessagesPanel } from "./MessagesPanel";
 
 /** Standalone `/messages` route. The doctor workspace embeds `MessagesPanel` as a tab. */
 export function MessagesPage() {
-  // Keep this import usage explicit so production bundles never leave
-  // `useTranslation` as an unbound global (that blanked /provider/messages).
-  const translation = useTranslation();
-  const t = translation.t;
+  // Alias the hook so the production bundle never emits an unbound
+  // `useTranslation()` global (that crash blanked /provider/messages).
+  const { t } = useI18n();
   return (
     <div className="stack">
       <section className="heroPanel">

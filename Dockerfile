@@ -22,7 +22,9 @@ COPY apps/provider-web/package.json apps/provider-web/package-lock.json ./
 RUN npm ci
 COPY apps/provider-web ./
 # Bump when the hosted /provider bundle must rebuild (inbox blank, SPA crashes).
-ARG PROVIDER_BUILD_STAMP=2026-10-19-inbox-fix
+# 2026-10-21: force Railway rebuild — production still served index-CGaWdOVG.js
+# with unbound useTranslation that blanked /provider/messages.
+ARG PROVIDER_BUILD_STAMP=2026-10-21-messages-live
 ENV VITE_BASE=/provider/
 ENV VITE_PROVIDER_BUILD_STAMP=$PROVIDER_BUILD_STAMP
 RUN npm run build \
