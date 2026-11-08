@@ -3582,7 +3582,7 @@ function ledgerFor(wallet) {
   };
 }
 
-function fhirPatient(wallet) {
+function fhirPatient(wallet, { contact = true } = {}) {
   const p = wallet?.patient;
   if (!p) {
     return { resourceType: "Patient", id: "none" };
@@ -3590,16 +3590,21 @@ function fhirPatient(wallet) {
   const sex = String(p.sex || "unspecified").toLowerCase();
   const gender =
     sex === "male" || sex === "female" || sex === "other" ? sex : "unknown";
-  return {
+  const resource = {
     resourceType: "Patient",
     id: p.sambaId,
     identifier: [{ system: "https://samba.health/id", value: p.sambaId }],
     name: [{ text: p.fullName }],
-    telecom: [{ system: "phone", value: p.phone }],
     gender,
     birthDate: p.birthDate,
-    address: [{ city: p.city, country: "CM" }],
   };
+  // A laboratory or pharmacy grant gets the subject identity, not the
+  // patient's phone number or home address.
+  if (contact) {
+    resource.telecom = [{ system: "phone", value: p.phone }];
+    resource.address = [{ city: p.city, country: "CM" }];
+  }
+  return resource;
 }
 
 function fhirBundle(items) {
@@ -3664,6 +3669,148 @@ function fhirFromRecord(wallet, item) {
     occurrenceDateTime: item.date,
     identifier: [integrity],
   };
+}
+
+// Phase 4 / P1-09: FHIR-lite exports are scoped to the grant that opened
+// them. A patient token still sees the whole wallet; a share code sees only
+// the resource types its role and declared scope allow.
+const FHIR_ALL_KINDS = ["patient", "visit", "prescription", "lab", "vaccine"];
+
+const FHIR_SCOPE_RULES = [
+  {
+    pattern:
+      /\brecord\b|\bfull\b|\bcomplete\b|\bentire\b|\ball\b|demograph|profil|dossier|complet|\btout\b/i,
+    kinds: FHIR_ALL_KINDS,
+  },
+  {
+    pattern:
+      /prescription|medication|pharmac|dispens|ordonnance|m[ée]dicament/i,
+    kinds: ["prescription"],
+  },
+  {
+    pattern: /\blab\b|laborator|observation|result|analyse|r[ée]sultat/i,
+    kinds: ["lab"],
+  },
+  {
+    pattern: /\bvisit\b|encounter|consult|appointment|rendez/i,
+    kinds: ["visit"],
+  },
+  { pattern: /immuni|vaccin/i, kinds: ["vaccine"] },
+];
+
+function fhirRoleKinds(role) {
+  const value = String(role || "").toLowerCase();
+  if (value.includes("pharmac")) return ["patient", "prescription"];
+  if (value.includes("lab")) return ["patient", "lab"];
+  if (
+    value.includes("doctor") ||
+    value.includes("clinician") ||
+    value.includes("physician") ||
+    value.includes("nurse") ||
+    value.includes("midwif")
+  ) {
+    return FHIR_ALL_KINDS;
+  }
+  return ["patient"];
+}
+
+function fhirAllowedKinds(grant) {
+  if (!grant) return new Set(FHIR_ALL_KINDS);
+  const baseline = fhirRoleKinds(grant.role);
+  const scope = String(grant.scope || "").trim();
+  const declared = new Set();
+  if (scope) {
+    for (const rule of FHIR_SCOPE_RULES) {
+      if (rule.pattern.test(scope)) {
+        for (const kind of rule.kinds) declared.add(kind);
+      }
+    }
+  }
+  const allowed = new Set();
+  if (declared.size === 0) {
+    for (const kind of baseline) allowed.add(kind);
+  } else {
+    for (const kind of baseline) {
+      if (declared.has(kind)) allowed.add(kind);
+    }
+  }
+  // Clinical resources are always about the patient, so keep the subject
+  // identity readable even when the scope only names labs or prescriptions.
+  if (allowed.size > 0) allowed.add("patient");
+  return allowed;
+}
+
+function fhirIncludesContact(grant) {
+  if (!grant) return true;
+  const text = `${grant.scope || ""} ${grant.role || ""}`;
+  return /\brecord\b|\bfull\b|complete|demograph|contact|profil|dossier|complet|\btout\b/i.test(
+    text,
+  );
+}
+
+function fhirAccess(req, res) {
+  const wallet = walletByToken(bearerToken(req));
+  if (wallet) return { wallet, grant: null };
+  const url = new URL(
+    req.url || "/",
+    `http://${req.headers.host || "localhost"}`,
+  );
+  const code = String(
+    url.searchParams.get("code") || url.searchParams.get("shareCode") || "",
+  )
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "");
+  if (!code) {
+    send(res, 401, {
+      error:
+        "Sign in required, or open this export with an active share code (?code=).",
+    });
+    return null;
+  }
+  const found = findGrantByCode(code);
+  if (!found) {
+    send(res, 403, {
+      error: "That share code is invalid or no longer active.",
+      code: "CONSENT_INACTIVE",
+    });
+    return null;
+  }
+  if (new Date(found.grant.expiresAt).getTime() < Date.now()) {
+    send(res, 403, {
+      error: "That consent has expired. Ask the patient to renew access.",
+      code: "CONSENT_EXPIRED",
+    });
+    return null;
+  }
+  return { wallet: found.wallet, grant: found.grant };
+}
+
+function sendFhirCollection(res, access, kind, resourceType) {
+  const allowed = fhirAllowedKinds(access.grant);
+  if (!allowed.has(kind)) {
+    send(res, 403, {
+      error: `This consent does not include ${resourceType} resources.`,
+      code: "CONSENT_SCOPE",
+    });
+    return;
+  }
+  const records = (access.wallet.records || []).filter(
+    (item) => item.kind === kind,
+  );
+  if (access.grant) {
+    addLog(
+      access.wallet,
+      access.grant.providerName,
+      `FHIR export ${resourceType} (${records.length})`,
+    );
+    persist();
+  }
+  send(
+    res,
+    200,
+    fhirBundle(records.map((item) => fhirFromRecord(access.wallet, item))),
+  );
 }
 
 function findGrantByCode(code) {
@@ -4989,54 +5136,40 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "GET" && path.startsWith("/fhir/Patient")) {
-      const wallet = requirePatientAuth(req, res);
-      if (!wallet) return;
-      send(res, 200, fhirPatient(wallet));
+      const access = fhirAccess(req, res);
+      if (!access) return;
+      if (access.grant) {
+        addLog(access.wallet, access.grant.providerName, "FHIR export Patient");
+        persist();
+      }
+      send(
+        res,
+        200,
+        fhirPatient(access.wallet, {
+          contact: fhirIncludesContact(access.grant),
+        }),
+      );
       return;
     }
 
     if (method === "GET" && path === "/fhir/Encounter") {
-      const wallet = requirePatientAuth(req, res);
-      if (!wallet) return;
-      send(
-        res,
-        200,
-        fhirBundle(
-          (wallet.records || [])
-            .filter((item) => item.kind === "visit")
-            .map((item) => fhirFromRecord(wallet, item)),
-        ),
-      );
+      const access = fhirAccess(req, res);
+      if (!access) return;
+      sendFhirCollection(res, access, "visit", "Encounter");
       return;
     }
 
     if (method === "GET" && path === "/fhir/MedicationRequest") {
-      const wallet = requirePatientAuth(req, res);
-      if (!wallet) return;
-      send(
-        res,
-        200,
-        fhirBundle(
-          (wallet.records || [])
-            .filter((item) => item.kind === "prescription")
-            .map((item) => fhirFromRecord(wallet, item)),
-        ),
-      );
+      const access = fhirAccess(req, res);
+      if (!access) return;
+      sendFhirCollection(res, access, "prescription", "MedicationRequest");
       return;
     }
 
     if (method === "GET" && path === "/fhir/Observation") {
-      const wallet = requirePatientAuth(req, res);
-      if (!wallet) return;
-      send(
-        res,
-        200,
-        fhirBundle(
-          (wallet.records || [])
-            .filter((item) => item.kind === "lab")
-            .map((item) => fhirFromRecord(wallet, item)),
-        ),
-      );
+      const access = fhirAccess(req, res);
+      if (!access) return;
+      sendFhirCollection(res, access, "lab", "Observation");
       return;
     }
 

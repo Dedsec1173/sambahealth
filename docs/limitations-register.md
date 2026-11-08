@@ -68,6 +68,7 @@ two-instance check and the remaining external rows below are closed.
 | --- | --- | --- | --- |
 | P0-16 | No export, deletion, retention or tamper-evident audit | Patient JSON/plain-text export, PIN-confirmed deletion with legal hold, inactive-account retention sweep, per-wallet hash-chained audit and an archived chain that survives deletion | `patient-rights.test.mjs`, `patient-rights-http.test.mjs`; encryption/backup suite unaffected |
 | L-25 | Patient export and account deletion were API-only | Patient app screen at `Profile → Data & privacy`: JSON/plain-text export (browser download, clipboard on mobile), typed `DELETE` plus PIN before deletion, legal-hold error surfaced, local token and wallet cache cleared on success | `data_rights_screen.dart`, `export_saver_*`, ARB sync via `flutter gen-l10n`; `flutter analyze` and `flutter test` pass |
+| P1-09 | FHIR-lite exports ignored consent scope | `/fhir/*` accepts a patient token (whole wallet) or an active share code (`?code=`); the grant role sets a ceiling, the declared scope narrows it, `Patient` keeps only identity without a full-record scope, and share-code reads are appended to the audit chain | `fhir-scope.test.mjs` (5 HTTP tests: per-resource scoping, contact redaction, audit event, unknown/revoked codes); backend suite 248 pass, 2 Mongo-gated skips |
 
 **P0-16 is not fully closed.** The API and the patient-app entry point are
 implemented and tested, but the retention periods are engineering defaults
@@ -125,7 +126,7 @@ by account deletion. Row L-26 tracks that gap.
 | P1-06 | Notifications block the request | Phase 2 | 🟡 Live reminders enqueue and return; OTP delivery stays synchronous because sign-in needs the code. |
 | P1-07 | Offline queue only covers consent | Phase 4 | Extend to profile, messages, appointments with idempotency and pending UI |
 | P1-08 | Live SMS/email never verified | Phase 3 | Controlled test send, callbacks, delivery alert |
-| P1-09 | FHIR-lite ignores consent scope | Phase 4 | Scope every exported resource to the active grant; tests per resource |
+| P1-09 | FHIR-lite ignores consent scope | Phase 4 | ✅ Every FHIR export is scoped by grant role and declared scope, with per-resource HTTP tests; see section 3c. |
 | P1-10 | No push or appointment reminders | Phase 4 | Push tokens, scheduler, quiet hours, opt-out, FR/EN templates |
 | P1-11 | Payments are simulated | Phase 4 | Label "coming soon" or integrate a real provider with webhooks and ledger |
 | P1-12 | No staging or load evidence | Phase 3 | 🟡 Synthetic seeder, k6 500/1,000-VU scenario and staging smoke script exist; neither has been run against staging. |
