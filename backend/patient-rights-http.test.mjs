@@ -41,6 +41,8 @@ function startServer() {
       OUTBOX_INTERVAL_MS: "0",
       RETENTION_SWEEP_MINUTES: "0",
       RETENTION_INACTIVE_DAYS: "0.000001",
+      APPOINTMENT_REMINDER_MINUTES: "0",
+      MEDIA_ERASURE_SWEEP_MINUTES: "0",
       MONGODB_URI: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -168,6 +170,12 @@ test("a legal hold blocks deletion, then release allows a PIN-confirmed delete",
   const mediaFile = join(TMP, "media", "avatars", "patient", `${PHONE}.png`);
   assert.equal(existsSync(mediaFile), true, "the avatar should be on disk before deletion");
 
+  const pushToken = await call("POST", "/v1/patient/push-tokens", {
+    token: patientToken,
+    body: { token: "rights-device-token-123456", platform: "android" },
+  });
+  assert.equal(pushToken.status, 201, JSON.stringify(pushToken.json));
+
   const hold = await call("POST", "/v1/admin/legal-holds", {
     token: adminToken,
     body: { phone: PHONE, active: true, reason: "Court order" },
@@ -206,6 +214,7 @@ test("a legal hold blocks deletion, then release allows a PIN-confirmed delete",
   assert.equal(deleted.json.media.erased, true);
   assert.equal(deleted.json.media.key, `avatars/patient/${PHONE}.png`);
   assert.equal(existsSync(mediaFile), false, "deletion must remove the avatar file");
+  assert.equal(deleted.json.pushTokensRemoved, 1);
 
   const afterDelete = await call("GET", "/v1/patient/audit", { token: patientToken });
   assert.equal(afterDelete.status, 401);
