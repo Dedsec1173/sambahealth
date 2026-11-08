@@ -1,7 +1,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,6 +18,8 @@ let patientToken = "";
 let adminToken = "";
 const PHONE = "677000999";
 const PATIENT_NAME = "Rights Test Patient";
+const AVATAR_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 function startServer() {
   const proc = spawn(process.execPath, ["server.mjs"], {
@@ -27,6 +29,7 @@ function startServer() {
       NODE_ENV: "test",
       PORT: String(PORT),
       STORE_PATH,
+      SAMBA_MEDIA_ROOT: join(TMP, "media"),
       SAMBA_WEB_ROOT: join(TMP, "no-web"),
       SAMBA_PROVIDER_WEB_ROOT: join(TMP, "no-provider"),
       SEED_DEMO: "false",
@@ -156,6 +159,15 @@ test("the patient can read and verify their audit chain", async () => {
 });
 
 test("a legal hold blocks deletion, then release allows a PIN-confirmed delete", async () => {
+  const upload = await call("PUT", "/v1/patient/profile", {
+    token: patientToken,
+    body: { photoBase64: `data:image/png;base64,${AVATAR_PNG}` },
+  });
+  assert.equal(upload.status, 200, JSON.stringify(upload.json));
+  assert.match(upload.json.patient.photoUrl, /avatars\/patient\/677000999\.png/);
+  const mediaFile = join(TMP, "media", "avatars", "patient", `${PHONE}.png`);
+  assert.equal(existsSync(mediaFile), true, "the avatar should be on disk before deletion");
+
   const hold = await call("POST", "/v1/admin/legal-holds", {
     token: adminToken,
     body: { phone: PHONE, active: true, reason: "Court order" },
@@ -191,6 +203,9 @@ test("a legal hold blocks deletion, then release allows a PIN-confirmed delete",
   assert.equal(deleted.json.deleted, true);
   assert.ok(deleted.json.patientRef.startsWith("pr_"));
   assert.ok(deleted.json.auditEvents >= 3);
+  assert.equal(deleted.json.media.erased, true);
+  assert.equal(deleted.json.media.key, `avatars/patient/${PHONE}.png`);
+  assert.equal(existsSync(mediaFile), false, "deletion must remove the avatar file");
 
   const afterDelete = await call("GET", "/v1/patient/audit", { token: patientToken });
   assert.equal(afterDelete.status, 401);

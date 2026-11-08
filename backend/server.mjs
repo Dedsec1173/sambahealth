@@ -7,6 +7,7 @@ import {
   mkdirSync,
   readFileSync,
   statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
@@ -1479,6 +1480,7 @@ async function saveAvatarFile(kind, id, dataUrl) {
       if (!uploaded.ok) return { ok: false, error: "Photo storage is unavailable. Try again." };
       return {
         ok: true,
+        key,
         photoUrl: S3_MEDIA.publicUrl(key) || `/media/${key}?v=${Date.now()}`,
       };
     } catch {
@@ -1491,8 +1493,57 @@ async function saveAvatarFile(kind, id, dataUrl) {
   writeFileSync(abs, buffer);
   return {
     ok: true,
+    key,
     photoUrl: `/media/${key}?v=${Date.now()}`,
   };
+}
+
+/** Avatar object key for a wallet, including records saved before photoKey. */
+function mediaKeyFromWallet(wallet) {
+  const stored = String(wallet?.patient?.photoKey || "").trim().replace(/^\/+/, "");
+  if (stored && !stored.includes("..")) return stored;
+  const url = String(wallet?.patient?.photoUrl || "");
+  const match = url.match(/^(?:https?:\/\/[^/]+)?\/media\/([^?#]+)/);
+  if (!match) return "";
+  try {
+    const key = decodeURIComponent(match[1]);
+    return key.includes("..") ? "" : key;
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Remove the patient's avatar before the wallet row disappears (L-26).
+ * Best effort: a provider error is reported, not raised, so account deletion
+ * still completes. The local file is removed even when S3 is configured so a
+ * storage migration cannot leave a copy behind.
+ */
+async function erasePatientMedia(wallet) {
+  const key = mediaKeyFromWallet(wallet);
+  if (!key) return { key: "", erased: false, error: "" };
+  const errors = [];
+  if (S3_MEDIA.configured) {
+    try {
+      const result = await S3_MEDIA.deleteObject(key);
+      if (!result.ok) errors.push(result.error || "S3 delete failed.");
+    } catch (error) {
+      errors.push(error?.message || "S3 delete failed.");
+    }
+  }
+  const abs = normalize(join(MEDIA_ROOT, key));
+  const root = normalize(MEDIA_ROOT);
+  if (abs.startsWith(root + "/") || abs.startsWith(root + "\\")) {
+    try {
+      if (existsSync(abs)) unlinkSync(abs);
+    } catch (error) {
+      errors.push(error?.message || "Local media delete failed.");
+    }
+  }
+  if (errors.length) {
+    process.stderr.write(`[media] avatar erase failed for ${key}: ${errors.join(" ")}\n`);
+  }
+  return { key, erased: errors.length === 0, error: errors.join(" ") };
 }
 
 async function serveMedia(req, res, urlPath) {
@@ -3445,7 +3496,7 @@ function patientExportPayload(wallet) {
  * first and contains only non-clinical categories, so access history survives
  * while the clinical record does not.
  */
-function deletePatientWallet(
+async function deletePatientWallet(
   phone,
   { actor = "Patient", reason = "Patient request", at = new Date().toISOString() } = {},
 ) {
@@ -3455,6 +3506,8 @@ function deletePatientWallet(
   if (!decision.allowed) {
     return { deleted: false, reason: decision.reason, hold: decision.hold || null };
   }
+
+  const media = await erasePatientMedia(wallet);
 
   ensureAuditChain(wallet);
   appendAuditEvent(wallet.audit, { actor, action: "Account deleted" });
@@ -3527,10 +3580,10 @@ function deletePatientWallet(
   reindexUsernames();
   invalidateCareLinkIndex();
   persistCritical();
-  return { deleted: true, patientRef, at, auditEvents: wallet.audit.length };
+  return { deleted: true, patientRef, at, auditEvents: wallet.audit.length, media };
 }
 
-function runRetentionSweep({
+async function runRetentionSweep({
   now = Date.now(),
   inactiveDays = RETENTION_INACTIVE_DAYS,
   actor = "Retention policy",
@@ -3553,7 +3606,7 @@ function runRetentionSweep({
       report.skippedNoActivity += 1;
       continue;
     }
-    const result = deletePatientWallet(phone, {
+    const result = await deletePatientWallet(phone, {
       actor,
       reason: `Inactive for ${inactiveDays} days`,
       at: new Date(now).toISOString(),
@@ -4284,7 +4337,7 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect PIN. Your account was not deleted." });
         return;
       }
-      const result = deletePatientWallet(wallet.auth.phone, {
+      const result = await deletePatientWallet(wallet.auth.phone, {
         actor: "Patient",
         reason: "Patient request",
       });
@@ -6014,7 +6067,7 @@ const server = createServer(async (req, res) => {
       if (!admin) return;
       const body = await readBody(req);
       const days = positiveNumber(body.days, RETENTION_INACTIVE_DAYS);
-      const report = runRetentionSweep({ inactiveDays: days });
+      const report = await runRetentionSweep({ inactiveDays: days });
       send(res, 200, { generatedAt: new Date().toISOString(), inactiveDays: days, ...report });
       return;
     }
@@ -6625,6 +6678,7 @@ const server = createServer(async (req, res) => {
         return;
       }
       let photoUrl = wallet.patient.photoUrl || "";
+      let photoKey = wallet.patient.photoKey || "";
       if (body.photoBase64) {
         const saved = await saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
         if (!saved.ok) {
@@ -6632,8 +6686,10 @@ const server = createServer(async (req, res) => {
           return;
         }
         photoUrl = saved.photoUrl;
+        photoKey = saved.key;
       } else if (body.clearPhoto === true) {
         photoUrl = "";
+        photoKey = "";
       }
       const patient = normalizePatientRecord({
         ...wallet.patient,
@@ -6649,6 +6705,7 @@ const server = createServer(async (req, res) => {
         emergencyContactName,
         emergencyContactPhone,
         photoUrl,
+        photoKey,
       });
       // Patient edits clear doctor badges when the certified value no longer matches.
       syncCertificationValue(patient, "bloodType", bloodType);
@@ -7790,9 +7847,9 @@ server.listen(PORT, "0.0.0.0", () => {
   }
 
   if (RETENTION_SWEEP_MINUTES > 0) {
-    retentionTimer = setInterval(() => {
+    retentionTimer = setInterval(async () => {
       try {
-        const report = runRetentionSweep();
+        const report = await runRetentionSweep();
         if (report.deleted) {
           process.stdout.write(
             `[retention] anonymised ${report.deleted} inactive account(s)\n`,

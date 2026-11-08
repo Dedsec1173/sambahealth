@@ -128,5 +128,18 @@ export function createS3Client({ config = loadS3Config(), fetchImpl = globalThis
       const response = await fetchImpl(signed.url, signed.init);
       return { ok: response.ok, status: response.status, response };
     },
+    /** A missing object is already erased, so 404 counts as success. */
+    async deleteObject(key) {
+      if (!configured) return { ok: false, status: 0, error: "S3 is not configured." };
+      if (typeof fetchImpl !== "function") return { ok: false, status: 0, error: "fetch unavailable." };
+      const signed = signedRequest({ config, method: "DELETE", key, fetchImpl });
+      const response = await fetchImpl(signed.url, signed.init);
+      const ok = response.ok || response.status === 404;
+      return {
+        ok,
+        status: response.status,
+        error: ok ? "" : `S3 delete failed (${response.status}).`,
+      };
+    },
   };
 }
