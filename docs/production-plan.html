@@ -1,0 +1,1319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Samba Health — Production Readiness &amp; Deployment Plan</title>
+<style>
+  :root {
+    --forest: #0f2e24;
+    --forest-2: #174536;
+    --mint: #8fd6b4;
+    --mint-soft: #e7f4ec;
+    --cream: #fbf8f1;
+    --ink: #1b2b25;
+    --muted: #5b6b63;
+    --line: #d8e2db;
+    --red: #a3282f;
+    --red-soft: #fbe9ea;
+    --amber: #8a5a12;
+    --amber-soft: #fdf3df;
+    --blue: #23566f;
+    --blue-soft: #e8f2f7;
+  }
+  @page {
+    size: A4;
+    margin: 16mm 15mm 17mm 15mm;
+  }
+  * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  html { font-size: 10.3pt; }
+  body {
+    margin: 0;
+    color: var(--ink);
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    line-height: 1.45;
+  }
+  h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; color: var(--forest); margin: 0; }
+  h2 {
+    font-size: 20pt;
+    line-height: 1.15;
+    margin: 0 0 4mm 0;
+    padding-bottom: 2.5mm;
+    border-bottom: 2px solid var(--forest);
+    break-after: avoid;
+  }
+  h2 .num { color: var(--mint); font-size: 12pt; font-family: "Segoe UI", Arial, sans-serif; font-weight: 700; display: block; letter-spacing: 1.5px; margin-bottom: 1.5mm; }
+  h3 { font-size: 13pt; margin: 6mm 0 2mm 0; break-after: avoid; }
+  h4 { font-size: 11pt; margin: 4mm 0 1.5mm 0; break-after: avoid; }
+  p { margin: 0 0 2.6mm 0; }
+  ul, ol { margin: 0 0 3mm 0; padding-left: 5mm; }
+  li { margin-bottom: 1.2mm; }
+  strong { color: var(--forest); }
+  a { color: var(--blue); text-decoration: none; }
+  code {
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: 8.6pt;
+    background: #f0f4f1;
+    padding: 0.4mm 1.2mm;
+    border-radius: 2px;
+    color: #173a2d;
+  }
+  pre {
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: 8.2pt;
+    line-height: 1.45;
+    background: #f4f7f4;
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--forest-2);
+    padding: 3mm 3.5mm;
+    margin: 2mm 0 3.5mm 0;
+    white-space: pre-wrap;
+    word-break: break-word;
+    break-inside: avoid;
+  }
+  table { width: 100%; border-collapse: collapse; margin: 2mm 0 4mm 0; font-size: 8.8pt; }
+  th {
+    background: var(--forest);
+    color: #fff;
+    text-align: left;
+    padding: 1.8mm 2mm;
+    font-weight: 600;
+    vertical-align: bottom;
+  }
+  td { padding: 1.7mm 2mm; border-bottom: 0.4pt solid var(--line); vertical-align: top; }
+  tbody tr:nth-child(even) td { background: #f7faf7; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  .small { font-size: 8.6pt; color: var(--muted); }
+  .tiny { font-size: 7.8pt; color: var(--muted); }
+  .section { break-before: page; }
+  .section:first-of-type { break-before: auto; }
+  .callout {
+    border-left: 4px solid var(--forest);
+    background: var(--mint-soft);
+    padding: 3mm 4mm;
+    margin: 3mm 0 4mm 0;
+    break-inside: avoid;
+  }
+  .callout.red { border-color: var(--red); background: var(--red-soft); }
+  .callout.amber { border-color: var(--amber); background: var(--amber-soft); }
+  .callout.blue { border-color: var(--blue); background: var(--blue-soft); }
+  .callout p:last-child { margin-bottom: 0; }
+  .callout .label { font-size: 7.6pt; letter-spacing: 1.2px; text-transform: uppercase; font-weight: 700; color: var(--forest); display: block; margin-bottom: 1mm; }
+  .callout.red .label { color: var(--red); }
+  .callout.amber .label { color: var(--amber); }
+  .callout.blue .label { color: var(--blue); }
+  .badge { display: inline-block; font-size: 7pt; font-weight: 700; letter-spacing: 0.6px; padding: 0.5mm 1.6mm; border-radius: 2px; text-transform: uppercase; white-space: nowrap; }
+  .b0 { background: var(--red); color: #fff; }
+  .b1 { background: var(--amber); color: #fff; }
+  .b2 { background: #dfe7e1; color: #33473d; }
+  .ok { color: #1d6b45; font-weight: 700; }
+  .no { color: var(--red); font-weight: 700; }
+  .part { color: var(--amber); font-weight: 700; }
+
+  /* Cover */
+  .cover {
+    height: 257mm;
+    background: linear-gradient(155deg, #0b241c 0%, #123a2c 55%, #1c5240 100%);
+    color: #f6f2e8;
+    margin: -16mm -15mm 0 -15mm;
+    padding: 24mm 20mm 18mm 20mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    break-after: page;
+    position: relative;
+    overflow: hidden;
+  }
+  .cover .mark { display: flex; align-items: center; gap: 4mm; }
+  .cover .crest {
+    width: 15mm; height: 15mm; border-radius: 50%;
+    border: 1.2pt solid var(--mint);
+    display: flex; align-items: center; justify-content: center;
+    font-family: Georgia, serif; font-size: 13pt; color: var(--mint);
+  }
+  .cover .brand { font-family: Georgia, serif; font-size: 15pt; letter-spacing: 0.4px; }
+  .cover .brand small { display: block; font-family: "Segoe UI", Arial, sans-serif; font-size: 7.5pt; letter-spacing: 2.4px; text-transform: uppercase; color: var(--mint); margin-top: 0.8mm; }
+  .cover h1 { color: #fff; font-size: 41pt; line-height: 1.02; margin: 0; font-weight: 400; }
+  .cover h1 em { color: var(--mint); font-style: italic; }
+  .cover .sub { font-size: 12.5pt; color: #d9e7df; max-width: 132mm; margin-top: 6mm; line-height: 1.5; }
+  .cover .rule { width: 34mm; height: 2.2pt; background: var(--mint); margin: 9mm 0 6mm 0; }
+  .cover .meta { display: flex; gap: 14mm; font-size: 8.6pt; color: #cfe0d7; }
+  .cover .meta b { display: block; text-transform: uppercase; letter-spacing: 1.3px; font-size: 7pt; color: var(--mint); margin-bottom: 1mm; }
+  .cover .verdict {
+    background: rgba(255,255,255,0.07);
+    border: 0.7pt solid rgba(143,214,180,0.55);
+    border-left: 4pt solid var(--mint);
+    padding: 5mm 6mm;
+    max-width: 150mm;
+  }
+  .cover .verdict .k { font-size: 7.4pt; letter-spacing: 1.8px; text-transform: uppercase; color: var(--mint); font-weight: 700; }
+  .cover .verdict .v { font-family: Georgia, serif; font-size: 16pt; color: #fff; margin: 1.5mm 0 1.5mm 0; }
+  .cover .verdict p { font-size: 8.8pt; color: #d9e7df; margin: 0; }
+  .cover .foot { font-size: 7.6pt; color: #a9c5b6; border-top: 0.5pt solid rgba(255,255,255,0.2); padding-top: 3mm; display: flex; justify-content: space-between; }
+
+  /* TOC */
+  .toc h2 { border-bottom-color: var(--line); }
+  .toc ol { list-style: none; padding: 0; margin: 0; column-count: 2; column-gap: 10mm; }
+  .toc li { font-size: 9.4pt; padding: 1.6mm 0; border-bottom: 0.4pt dotted #c8d6cd; break-inside: avoid; }
+  .toc li b { color: var(--forest); display: inline-block; width: 7mm; }
+  .toc li span { color: var(--muted); }
+
+  .kv { display: table; width: 100%; border-collapse: collapse; }
+  .kv .row { display: table-row; }
+  .kv .c { display: table-cell; padding: 1.5mm 2mm; border-bottom: 0.4pt solid var(--line); font-size: 9pt; vertical-align: top; }
+  .kv .c:first-child { width: 38mm; color: var(--muted); }
+  .figure {
+    border: 1px solid var(--line);
+    background: #f8fbf8;
+    padding: 4mm;
+    margin: 3mm 0 4mm 0;
+    break-inside: avoid;
+  }
+  .figure .cap { font-size: 7.8pt; color: var(--muted); margin-top: 2.5mm; text-align: center; }
+  .flow { display: flex; align-items: center; justify-content: center; gap: 2mm; flex-wrap: wrap; font-size: 8pt; }
+  .flow .node { border: 0.8pt solid var(--forest-2); background: #fff; border-radius: 3px; padding: 2.4mm 3mm; text-align: center; min-width: 26mm; }
+  .flow .node b { display: block; font-size: 8.2pt; color: var(--forest); }
+  .flow .node span { font-size: 7pt; color: var(--muted); }
+  .flow .arrow { color: var(--forest-2); font-size: 12pt; }
+  .grid2 { display: flex; gap: 5mm; }
+  .grid2 > div { flex: 1; }
+  .score { font-size: 9pt; }
+  .score td:first-child { width: 50mm; }
+  .score .bar { height: 2.4mm; background: #e3ebe5; border-radius: 4px; overflow: hidden; width: 34mm; display: inline-block; vertical-align: middle; margin-right: 2mm; }
+  .score .bar i { display: block; height: 100%; background: var(--forest-2); }
+  .score .bar i.warn { background: var(--amber); }
+  .score .bar i.bad { background: var(--red); }
+</style>
+</head>
+<body>
+
+<!-- ============================ COVER ============================ -->
+<div class="cover">
+  <div class="mark">
+    <div class="crest">S</div>
+    <div class="brand">Samba Health<small>Patient-owned care records</small></div>
+  </div>
+
+  <div>
+    <div class="rule"></div>
+    <h1>Production<br>Readiness &amp;<br><em>Deployment Plan</em></h1>
+    <div class="sub">Security audit, performance and query review, architecture for a million users, Render deployment, and the path to real patient data.</div>
+  </div>
+
+  <div>
+    <div class="verdict">
+      <div class="k">Verdict</div>
+      <div class="v">Not ready for real patient data today.</div>
+      <p>Pilot-ready behind a controlled launch, with conditions. Sixteen P0 items must close before the first real patient record is stored. The current single-process, whole-store design cannot serve millions of users; this plan sets out the staged architecture that can.</p>
+    </div>
+    <div style="height:8mm"></div>
+    <div class="meta">
+      <div><b>Date</b>7 November 2026</div>
+      <div><b>Version</b>1.0</div>
+      <div><b>Scope</b>API, patient app, provider portal, deployment</div>
+      <div><b>Method</b>Code audit + test runs + load-model review</div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span>Prepared for the Samba Health team</span>
+    <span>Confidential — contains security findings</span>
+  </div>
+</div>
+
+<!-- ============================ TOC ============================ -->
+<div class="toc">
+  <h2><span class="num">CONTENTS</span>What is in this plan</h2>
+  <ol>
+    <li><b>01</b> Verdict, scorecard and the go-live gate</li>
+    <li><b>02</b> What was actually verified — and what was not</li>
+    <li><b>03</b> The system as it is built today</li>
+    <li><b>04</b> Findings register: 17 P0, 15 P1, 6 P2</li>
+    <li><b>05</b> Feature completeness against the brief</li>
+    <li><b>06</b> Security hardening plan</li>
+    <li><b>07</b> Query and API performance plan</li>
+    <li><b>08</b> Architecture from 1,000 to 1,000,000+ users</li>
+    <li><b>09</b> Caching, load balancing and consent consistency</li>
+    <li><b>10</b> Replication, outages and the failure playbook</li>
+    <li><b>11</b> Messaging, distributed writes and microservices</li>
+    <li><b>12</b> Connecting MongoDB Atlas properly</li>
+    <li><b>13</b> Deploying on Render, step by step</li>
+    <li><b>14</b> Turning on the AI companion (Groq key)</li>
+    <li><b>15</b> The privacy &amp; confidentiality page</li>
+    <li><b>16</b> Observability, SLOs and operations</li>
+    <li><b>17</b> Go-live checklist, timeline and cost</li>
+    <li><b>18</b> Limitations and recommended next steps</li>
+    <li><b>A</b> Appendix: commands, test matrix, indexes</li>
+  </ol>
+
+  <div class="callout blue" style="margin-top:8mm">
+    <span class="label">How to read this document</span>
+    <p>Section 4 is the findings register. Every item has an ID, evidence, impact, action and effort. P0 means <strong>do not store real patient data until this is closed</strong>. Section 8 is the answer to “can it serve millions?” — it cannot today, and the section explains exactly what has to change. Section 13 is the operational runbook for Render.</p>
+  </div>
+
+  <div class="callout amber">
+    <span class="label">Approval gate</span>
+    <p>The project testing rules require a report before remediation. This document is that report. No P0 fix should be merged until the findings and the proposed order are accepted by the product and clinical owners.</p>
+  </div>
+</div>
+
+<!-- ============================ 01 ============================ -->
+<div class="section" id="s1">
+  <h2><span class="num">SECTION 01</span>Verdict, scorecard and the go-live gate</h2>
+
+  <h3>1.1 The one-paragraph answer</h3>
+  <p>Samba Health is a credible, unusually complete prototype: a patient wallet with consent-scoped sharing, a provider workspace, a pharmacy and lab flow, a bilingual app, an AI companion, OTP verification and a working test suite. It is <strong>not production-ready</strong>. Authentication is built on an unsalted SHA-256 PIN hash and non-expiring plaintext tokens; the API accepts unlimited request bodies and answers any origin with <code>Access-Control-Allow-Origin: *</code>; the entire dataset lives in one Node process and is written back as whole collections, which forbids a second instance and makes a million users arithmetically impossible. Deploying the current Dockerfile would produce an image that crashes at boot because six imported modules are never copied. None of this is cosmetic, and none of it is fixed by a bigger server.</p>
+  <p>The good news is that the product surface is ahead of the infrastructure. The domain model is coherent, the consent rules are already expressed in code, and the migration path to a stateless API plus per-entity MongoDB writes is well-defined. That is a 6–10 week programme for two engineers, not a rewrite from zero.</p>
+
+  <h3>1.2 Readiness scorecard</h3>
+  <table class="score">
+    <thead><tr><th>Area</th><th>State</th><th>Score</th><th>What drives the score</th></tr></thead>
+    <tbody>
+      <tr><td>Product / feature coverage</td><td class="part">Good</td><td><span class="bar"><i style="width:78%"></i></span>7.8 / 10</td><td>Wallet, consent, provider, pharmacy, labs, AI, bilingual UI. Gaps: real payments, push, exports, account deletion.</td></tr>
+      <tr><td>Authentication &amp; sessions</td><td class="no">Critical</td><td><span class="bar"><i class="bad" style="width:22%"></i></span>2.2 / 10</td><td>Fast unsalted PIN hash, default pepper, no expiry/revocation, no login throttling.</td></tr>
+      <tr><td>API edge security</td><td class="no">Critical</td><td><span class="bar"><i class="bad" style="width:25%"></i></span>2.5 / 10</td><td>Wildcard CORS, no body limit, no security headers, no TLS enforcement, no timeouts.</td></tr>
+      <tr><td>Data protection at rest</td><td class="part">Weak</td><td><span class="bar"><i class="warn" style="width:40%"></i></span>4.0 / 10</td><td>Atlas encryption available, but no retention, deletion, export, PHI log review or history scrub.</td></tr>
+      <tr><td>Query performance</td><td class="part">Weak</td><td><span class="bar"><i class="warn" style="width:35%"></i></span>3.5 / 10</td><td>O(N) in-memory scans per request, full-wallet payloads, no pagination, no indexes in the read path.</td></tr>
+      <tr><td>Scale &amp; availability</td><td class="no">Critical</td><td><span class="bar"><i class="bad" style="width:18%"></i></span>1.8 / 10</td><td>Single writer by design, whole-store sync, no cache tier, no queue, no horizontal scaling, no DR.</td></tr>
+      <tr><td>Observability</td><td class="no">Missing</td><td><span class="bar"><i class="bad" style="width:12%"></i></span>1.2 / 10</td><td>No APM, no metrics, no alerting, no crash handlers, no audit dashboards.</td></tr>
+      <tr><td>Delivery engineering</td><td class="part">Weak</td><td><span class="bar"><i class="warn" style="width:32%"></i></span>3.2 / 10</td><td>Tests exist but no CI, no staging gate, no migration discipline, broken production image.</td></tr>
+      <tr><td>Privacy &amp; compliance</td><td class="part">Partial</td><td><span class="bar"><i class="warn" style="width:40%"></i></span>4.0 / 10</td><td>Privacy page now present; DPIA, DPAs, breach runbook, retention schedule and legal review still absent.</td></tr>
+      <tr><td>UX &amp; accessibility</td><td class="part">Good</td><td><span class="bar"><i style="width:72%"></i></span>7.2 / 10</td><td>Coherent visual system, FR/EN, error states. Not yet device- or screen-reader-tested.</td></tr>
+    </tbody>
+  </table>
+  <p class="tiny">Scores are an engineering judgement, not a certification. They exist to prioritise work, not to compare products.</p>
+
+  <h3>1.3 The go-live gate</h3>
+  <p>Real patient data may be stored only when all of the following are true. This is deliberately binary: “mostly done” is not a gate.</p>
+  <table>
+    <thead><tr><th>Gate</th><th>Evidence required</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>G1 — Credentials are safe</td><td>PINs stored with scrypt/Argon2id and per-user salt; tokens hashed, expiring, revocable; login throttled and tested.</td><td>Backend</td></tr>
+      <tr><td>G2 — Edge is hardened</td><td>CORS allowlist, body limits, security headers, timeouts, TLS-only, no demo accounts in production.</td><td>Backend / DevOps</td></tr>
+      <tr><td>G3 — Data survives</td><td>Per-entity writes (or a documented single-writer freeze), Atlas M10+ with PITR, a restore drill with a measured RPO/RTO.</td><td>Backend / DBA</td></tr>
+      <tr><td>G4 — Deploy is real</td><td>Docker image boots; CI runs tests; staging deploy; rollback rehearsed; health checks green.</td><td>DevOps</td></tr>
+      <tr><td>G5 — We can see failure</td><td>Errors, latency, DB and AI health monitored; on-call alert routing; status page.</td><td>Ops</td></tr>
+      <tr><td>G6 — Legal &amp; clinical sign-off</td><td>Privacy policy reviewed, DPIA, vendor DPAs, AI clinical safety review, consent copy approved.</td><td>Product / Legal / Clinical</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout red">
+    <span class="label">Bottom line</span>
+    <p>Do not onboard a real clinic on the current build. A controlled pilot with synthetic data, or with staff acting as patients under written consent, is defensible now. Real PHI is not.</p>
+  </div>
+</div>
+
+<!-- ============================ 02 ============================ -->
+<div class="section" id="s2">
+  <h2><span class="num">SECTION 02</span>What was actually verified — and what was not</h2>
+  <p>This section is intentionally blunt. A plan that cannot distinguish “tested” from “read the code” is not an audit.</p>
+
+  <h3>2.1 Checks that were run</h3>
+  <table>
+    <thead><tr><th>Check</th><th>Command</th><th>Result</th></tr></thead>
+    <tbody>
+      <tr><td>Backend test suite</td><td><code>cd ehealth/backend &amp;&amp; node --test "*.test.mjs"</code></td><td class="ok">140 tests: 138 passed, 2 skipped, 0 failed (~3.5 s). The 2 skips are live-MongoDB tests gated on <code>MONGODB_TEST_URI</code>.</td></tr>
+      <tr><td>Patient app static analysis</td><td><code>flutter analyze</code></td><td class="ok">No issues found.</td></tr>
+      <tr><td>Patient app tests</td><td><code>flutter test</code></td><td class="ok">All tests passed (9 existing + 2 new privacy-policy tests = 11).</td></tr>
+      <tr><td>Provider portal types</td><td><code>npx tsc --noEmit</code></td><td class="ok">Exit 0.</td></tr>
+      <tr><td>Production image boot</td><td><code>docker build</code></td><td class="no">Not run. Static inspection found a boot-breaking module gap (P0-07).</td></tr>
+      <tr><td>Live API / Atlas / SMS / email / AI calls</td><td>—</td><td class="no">Not run. No credentials were used and no external message was sent.</td></tr>
+      <tr><td>500-concurrent-user load test</td><td>—</td><td class="no">Not run. No k6/artillery scenario exists in the repo yet.</td></tr>
+      <tr><td>Browser end-to-end (web/Provider)</td><td>—</td><td class="no">Not run this session.</td></tr>
+      <tr><td>Mobile device / accessibility pass</td><td>—</td><td class="no">Not run.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>2.2 The two tests that were skipped</h3>
+  <p>They are not failures and they are not coverage. They exercise the live MongoDB adapter and only run when <code>MONGODB_TEST_URI</code> points at a test database. The consequence is that <strong>the production storage path is the least-tested part of the backend</strong>. Closing that gap belongs in the first sprint: run the suite against a disposable Atlas database in CI, not only against the JSON fallback.</p>
+
+  <h3>2.3 Test matrix required before the pilot</h3>
+  <table>
+    <thead><tr><th>Layer</th><th>Scenario</th><th>Target</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>API functional</td><td>Existing suite + live-Mongo suite</td><td>0 failures</td><td class="part">Partial</td></tr>
+      <tr><td>Auth abuse</td><td>PIN brute force, token replay after logout, expired token, revoked consent</td><td>All denied; alerts fired</td><td class="no">Missing</td></tr>
+      <tr><td>Load</td><td>500 VU ramp, 30 min soak; p95 &lt; 500 ms, errors &lt; 1%</td><td>per test-rules</td><td class="no">Missing</td></tr>
+      <tr><td>Soak / leak</td><td>2 h at 70% peak; RSS stable</td><td>&lt; 10% growth</td><td class="no">Missing</td></tr>
+      <tr><td>Failure injection</td><td>Kill Atlas, Redis, AI, SMS provider mid-run</td><td>Degraded, no data loss</td><td class="no">Missing</td></tr>
+      <tr><td>Restore</td><td>PITR restore into a fresh Atlas cluster</td><td>RPO ≤ 5 min, RTO ≤ 2 h</td><td class="no">Missing</td></tr>
+      <tr><td>Deploy</td><td>Blue/green on Render, rollback</td><td>No dropped writes</td><td class="no">Missing</td></tr>
+      <tr><td>Security</td><td>Dependency audit, header scan, IDOR probes across patient IDs</td><td>No high findings</td><td class="no">Missing</td></tr>
+      <tr><td>Privacy</td><td>Consent revoke takes effect immediately; export and delete complete</td><td>Verified</td><td class="no">Missing</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout amber">
+    <span class="label">Honesty note</span>
+    <p>Everything in Section 4 marked “verified in code” comes from reading the cited lines, not from exploiting the system. No penetration test was performed. A code review can miss runtime and configuration issues; treat the findings as a floor, not a ceiling.</p>
+  </div>
+</div>
+
+<!-- ============================ 03 ============================ -->
+<div class="section" id="s3">
+  <h2><span class="num">SECTION 03</span>The system as it is built today</h2>
+
+  <p>The deployed shape is simple to the point of fragility: one Node process serves the API, the Flutter web build and the React provider portal, keeps the entire database in memory, and periodically writes whole collections to MongoDB. Media is written to the container filesystem.</p>
+
+  <div class="figure">
+    <div class="flow">
+      <div class="node"><b>Flutter app</b><span>iOS · Android · web</span></div>
+      <div class="arrow">→</div>
+      <div class="node" style="border-color:#a3282f"><b>Render web service</b><span>Node 22 · 1 instance only</span></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>MongoDB Atlas</b><span>whole-collection sync</span></div>
+    </div>
+    <div class="flow" style="margin-top:3mm">
+      <div class="node"><b>Provider portal</b><span>React / Vite</span></div>
+      <div class="arrow">→</div>
+      <div class="node"><b>In-memory store</b><span>all patients, all records</span></div>
+      <div class="arrow">→</div>
+      <div class="node" style="border-color:#a3282f"><b>Local disk</b><span>/data/media · lost on deploy</span></div>
+    </div>
+    <div class="cap">Figure 1 — Current topology. The red nodes are single points of failure and data loss.</div>
+  </div>
+
+  <h3>3.1 Components</h3>
+  <table>
+    <thead><tr><th>Component</th><th>What exists</th><th>Production consequence</th></tr></thead>
+    <tbody>
+      <tr><td><code>server.mjs</code></td><td>5,281 lines, hand-rolled router, 57 route literals, no framework.</td><td>Fast to prototype, hard to review; every change touches a shared global store.</td></tr>
+      <tr><td><code>store.mjs</code></td><td>Hydrates everything into memory; debounced (250 ms) full-collection <code>bulkWrite</code>; 5 s max staleness; JSON file fallback.</td><td>One writer only; write amplification grows with total data, not with the change; restart risk window up to 5 s.</td></tr>
+      <tr><td>Authentication</td><td>PIN for patients, username + PIN for clinicians, opaque <code>randomUUID()</code> bearer tokens.</td><td>No expiry, no revocation, O(N) lookup, no brute-force protection.</td></tr>
+      <tr><td>Media</td><td>Avatars and attachments under <code>MEDIA_ROOT</code> (default <code>/data/media</code>).</td><td>Ephemeral on Render; a redeploy deletes every avatar and attachment.</td></tr>
+      <tr><td>Web apps</td><td>Flutter web and Vite portal copied into the image and served by Node.</td><td>Static bytes compete with API traffic; no CDN; deploy size and cold start grow.</td></tr>
+      <tr><td>Notifications</td><td>Brevo, Resend, Twilio and Africa's Talking adapters; <code>NOTIFY_MODE</code> defaults to <code>log</code>.</td><td>Safe by default, but a “working” OTP demo may never have sent a real message.</td></tr>
+      <tr><td>AI companion</td><td>OpenAI-compatible client with tool calls over consent-scoped record context; honest <code>503 AI_NOT_CONFIGURED</code> without a key.</td><td>Feature is real, but no clinical validation, evaluation set or vendor DPA.</td></tr>
+      <tr><td>Tests</td><td>140 backend tests, Flutter widget/unit tests, TypeScript check.</td><td>Good raw material; no CI gate, and the Mongo path is skipped locally.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>3.2 The three structural constraints</h3>
+  <p>Everything in the scale discussion follows from three decisions that were reasonable for a prototype and are disqualifying at scale:</p>
+  <ol>
+    <li><strong>The dataset is the working set.</strong> Every process holds every patient. Memory grows with total records, not with concurrent users. A million patients cannot fit comfortably in one instance, and every instance would duplicate the cost.</li>
+    <li><strong>Writes are whole-collection diffs.</strong> A one-field change fingerprints and compares every document in that collection, then issues up to one <code>replaceOne</code> per changed document in a single <code>bulkWrite</code>. Cost scales with collection size, and two instances would overwrite each other.</li>
+    <li><strong>Reads are linear scans.</strong> Tokens, consent links and clinician lookups walk arrays/objects in memory. Cost per request grows with the number of users, so p95 degrades continuously as the product succeeds.</li>
+  </ol>
+
+  <div class="callout red">
+    <span class="label">Deployment blocker found during the audit</span>
+    <p>The runtime stage copies only <code>server.mjs</code>, <code>store.mjs</code>, <code>notify.mjs</code> and <code>otp-guards.mjs</code> (Dockerfile lines 37–40). But <code>server.mjs</code> also imports <code>access-reminders.mjs</code>, <code>availability.mjs</code>, <code>consent-liveness.mjs</code>, <code>lab-orders.mjs</code>, <code>referrals.mjs</code> and <code>ai.mjs</code>. The build succeeds because <code>node --check</code> does not resolve imports; the container then dies with <code>ERR_MODULE_NOT_FOUND</code> on first request or at boot. Any Render deploy of the current Dockerfile fails. This is P0-07.</p>
+  </div>
+
+  <h3>3.3 What is genuinely good</h3>
+  <p>It would be unfair to file only defects. The consent model is the strongest part of the system: access is granted per clinician, time-bounded, revocable, and the API checks liveness rather than trusting the client. The AI layer builds its context from consented records and fails honestly when unconfigured. The UI is coherent and bilingual. The test suite is broad enough to refactor against. Those are the assets this plan protects.</p>
+</div>
+
+<!-- ============================ 04 ============================ -->
+<div class="section" id="s4">
+  <h2><span class="num">SECTION 04</span>Findings register</h2>
+  <p>Effort is engineer-days for one experienced engineer, including tests but excluding review latency. “Evidence” points at the current code; line numbers will drift after fixes, so search by symbol.</p>
+
+  <h3>4.1 P0 — block real patient data (17 items, ~46–62 days)</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:38mm">Finding</th><th>Evidence and impact</th><th style="width:48mm">Action</th><th style="width:10mm">Effort</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge b0">P0-01</span></td><td>Unsafe PIN storage</td><td><code>server.mjs:266–268</code>: <code>sha256(pepper + pin)</code>, no per-user salt, one global pepper that defaults to <code>samba-health-pin-pepper</code> (<code>:69</code>). A 4–6 digit PIN has at most one million candidates; on a stolen database it is brute-forced in seconds.</td><td>Switch to <code>scrypt</code> (N=2^15, r=8, p=1) or Argon2id with a 16-byte random salt and versioned string format; compare with <code>timingSafeEqual</code>; rehash on successful login; require a non-default pepper in production and refuse to boot otherwise.</td><td>2</td></tr>
+      <tr><td><span class="badge b0">P0-02</span></td><td>No login throttling or lockout</td><td>OTP sending has guards (<code>otp-guards.mjs</code>), but patient/clinician PIN endpoints have no failed-attempt counter, delay or lockout. Unlimited online guessing defeats the PIN entirely.</td><td>Per-account and per-IP counters in Redis with exponential backoff (5 failures → 1 min, then 5 min, 30 min, lock), alert on spikes, constant-time responses, and a tested unlock path.</td><td>2</td></tr>
+      <tr><td><span class="badge b0">P0-03</span></td><td>Sessions never expire and cannot be revoked</td><td><code>issuePatientSession</code> (<code>:638</code>) and the clinician equivalent store a plain <code>randomUUID()</code> in the wallet; lookup is an O(N) scan (<code>walletByToken</code> <code>:1593</code>, <code>clinicianByToken</code> <code>:1392</code>). No expiry, no logout invalidation, no rotation, no device list.</td><td>32-byte random token, store only its SHA-256, add <code>expiresAt</code> (30 d patient, 12 h clinician), sliding refresh, revocation list/version, logout endpoint, indexed lookup; invalidate all sessions on PIN/credential change.</td><td>3</td></tr>
+      <tr><td><span class="badge b0">P0-04</span></td><td>Wildcard CORS on every response</td><td><code>corsHeaders()</code> <code>:2163</code> returns <code>Access-Control-Allow-Origin: *</code>, also applied to media and 404s. Any website can call the API from a victim's browser; with tokens in web storage, a single XSS becomes cross-origin data theft.</td><td>Allowlist the exact app origins, echo only known origins with <code>Vary: Origin</code>, keep credentials off, and apply a separate restrictive policy to media.</td><td>0.5</td></tr>
+      <tr><td><span class="badge b0">P0-05</span></td><td>Unbounded request bodies and no timeouts</td><td><code>readBody()</code> <code>:2250</code> concatenates chunks with no size cap, so one client can exhaust memory. No header/body/idle timeout, no content-type enforcement, no max header size.</td><td>1 MB JSON cap / 8 MB media cap, <code>413</code> and socket destroy, content-type check, <code>server.requestTimeout</code>/<code>headersTimeout</code>, reverse-proxy limits.</td><td>1</td></tr>
+      <tr><td><span class="badge b0">P0-06</span></td><td>Single-writer whole-store persistence</td><td><code>store.mjs</code> hydrates all collections and runs a full fingerprint/diff + <code>bulkWrite</code> on a 250 ms debounce (<code>:31–34</code>, <code>:336–358</code>). Two instances would clobber each other, so the app is capped at one instance and a crash can lose up to 5 s of writes. Memory and write cost scale with total data.</td><td>Replace with per-entity, indexed updates and multi-document transactions for consent+audit+outbox; remove whole-store sync; add graceful SIGTERM flush (exists) and idempotent migrations. Until done, enforce one instance and document the availability risk.</td><td>12–18</td></tr>
+      <tr><td><span class="badge b0">P0-07</span></td><td>Production image is missing six modules</td><td>Dockerfile copies 4 backend files; <code>server.mjs</code> imports 10. <code>node --check</code> passes; the container crashes. Verified by comparing the COPY list with the import block.</td><td>Copy <code>backend/*.mjs</code> (or an explicit complete list), add <code>node --check</code> over every module, and boot the image in CI with a real HTTP request.</td><td>0.5</td></tr>
+      <tr><td><span class="badge b0">P0-08</span></td><td>Demo clinicians enabled by default</td><td><code>server.mjs:68</code>: <code>DEMO_CLINICIANS ?? "true"</code> seeds accounts whose PIN is published in the README. A production deployment that forgets one variable exposes clinician accounts.</td><td>Default to <code>false</code>, require an explicit opt-in for demos, fail startup in production if demo seeding is on, and rotate/remove any seeded credentials.</td><td>0.5</td></tr>
+      <tr><td><span class="badge b0">P0-09</span></td><td>Media on ephemeral local disk</td><td>Avatars are written under <code>MEDIA_ROOT</code> (<code>:854</code>) and served from disk (<code>:2294</code>). Render replaces the filesystem on every deploy; with more than one instance, files are invisible across instances.</td><td>Move to S3-compatible object storage (Cloudflare R2, AWS S3 or Backblaze B2), random keys, server-side re-encode to strip EXIF, signed or CDN URLs, lifecycle rules; keep a local-disk adapter for development.</td><td>3</td></tr>
+      <tr><td><span class="badge b0">P0-10</span></td><td>PHI may survive in git history</td><td>The JSON store path is configurable and an old <code>store.json</code> can contain real records. Deleting it in a later commit does not remove it from history. No retention schedule exists.</td><td>Run <code>git log --all --full-history -- backend/store.json</code>; if present, scrub with <code>git filter-repo</code>, rotate every secret that was ever committed, force-push with team coordination, and add a pre-commit secret/PHI scan.</td><td>2</td></tr>
+      <tr><td><span class="badge b0">P0-11</span></td><td>No dependable backups</td><td>Atlas M0 has no continuous backup/PITR. A bad migration or deletion is unrecoverable. The JSON fallback path only lives on the container disk.</td><td>Atlas M10+ with cloud backup and PITR, retention ≥ 7 days, quarterly restore drill with measured RPO/RTO, and an export snapshot before every migration.</td><td>1 (+ cost)</td></tr>
+      <tr><td><span class="badge b0">P0-12</span></td><td>No CI/CD gate</td><td>No <code>.github/workflows</code>. Tests exist but nothing prevents a red build or a broken Dockerfile from reaching production.</td><td>Pipeline: install → backend tests (with Mongo service) → Flutter analyze/test → <code>tsc</code> → docker build + boot probe → deploy staging → smoke → manual production promotion; branch protection.</td><td>2</td></tr>
+      <tr><td><span class="badge b0">P0-13</span></td><td>Silent process death and no observability</td><td>No <code>uncaughtException</code>/<code>unhandledRejection</code> handlers; no metrics, request IDs, tracing or alerts. A crashing request can leave the service in an unknown state and nobody is paged.</td><td>Crash handlers with structured fatal logs and exit; request IDs; metrics for latency/errors/DB/AI; error tracking; uptime checks; alert routing with a named on-call.</td><td>4</td></tr>
+      <tr><td><span class="badge b0">P0-14</span></td><td>No security headers, compression or TLS enforcement</td><td>No CSP, HSTS, <code>X-Content-Type-Options</code>, <code>Referrer-Policy</code>, <code>Permissions-Policy</code> or <code>frame-ancestors</code> on API responses; no gzip/brotli. The static <code>_headers</code> file is Netlify-shaped and not applied by the Node server.</td><td>Header middleware, strict CSP for the two SPAs, HSTS at the edge, compression for JSON/JS/CSS, redirect HTTP→HTTPS, <code>Cache-Control: no-store</code> on authenticated responses.</td><td>1.5</td></tr>
+      <tr><td><span class="badge b0">P0-15</span></td><td>Secrets and configuration are not validated</td><td>Default pepper, default demo accounts, <code>REQUIRE_VERIFIED=false</code>, <code>NOTIFY_MODE=log</code>, and a missing <code>MONGODB_URI</code> silently falls back to a JSON file. A misconfigured production deploy looks healthy while storing data on ephemeral disk.</td><td>Startup schema validation that fails closed in <code>NODE_ENV=production</code>; require Mongo, a strong pepper, demo off, live notifications, verified accounts; print a redacted config summary at boot.</td><td>1.5</td></tr>
+      <tr><td><span class="badge b0">P0-16</span></td><td>No export, deletion or retention controls</td><td>The privacy page promises rights the API does not implement. There is no patient data export, no account deletion/anonymisation, no retention job and no immutable audit chain for access decisions.</td><td>Implement export (JSON + human-readable), delete/anonymise with legal-hold rules, retention schedule per data class, append-only audit events with hash chaining, and an admin procedure for requests.</td><td>4</td></tr>
+      <tr><td><span class="badge b0">P0-17</span></td><td>AI companion is not clinically governed</td><td>The agent is real code with tool access to consented records, but there is no evaluation set, red-team pass, clinical sign-off, output disclaimer enforcement, vendor DPA or cost cap. Prompt injection through record text is untested.</td><td>Clinical safety review, 200+ case eval set (FR/EN), adversarial prompt-injection tests, hard tool allowlist, per-user and global cost caps, provider DPA/no-training confirmation, visible “not medical advice” notice.</td><td>6–10</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.2 P1 — fix before scaling beyond a pilot (15 items, ~32–42 days)</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:40mm">Finding</th><th>Impact</th><th style="width:52mm">Action</th><th style="width:10mm">Effort</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge b1">P1-01</span></td><td>O(N) auth and consent scans</td><td>Every request walks memory; p95 rises with user count and collapses at 100k+.</td><td>Indexed session and consent collections; hash lookup; benchmark at 10k/100k/1M seeded docs.</td><td>3</td></tr>
+      <tr><td><span class="badge b1">P1-02</span></td><td>Full-wallet responses, no pagination</td><td>A long-history patient returns megabytes; mobile data cost, slow JSON parse, memory spikes.</td><td>Summary DTOs, field projection, cursor pagination (max 50–100), separate detail endpoints.</td><td>5</td></tr>
+      <tr><td><span class="badge b1">P1-03</span></td><td>No HTTP caching or ETags</td><td>Every screen refetches everything; wasted bandwidth and latency on 3G.</td><td><code>ETag</code>/<code>If-None-Match</code> on wallet snapshots, immutable hashed assets, <code>no-store</code> on PHI.</td><td>2</td></tr>
+      <tr><td><span class="badge b1">P1-04</span></td><td>No idempotency on writes</td><td>Flaky mobile retries duplicate consents, messages, appointments and refills.</td><td><code>Idempotency-Key</code> with a 24 h unique index; return the original result.</td><td>3</td></tr>
+      <tr><td><span class="badge b1">P1-05</span></td><td>No transactions or outbox</td><td>Consent grant, audit event and notification can partially fail; a crash loses the audit trail.</td><td>Multi-document transaction; outbox collection written in the same transaction; worker dispatches.</td><td>4</td></tr>
+      <tr><td><span class="badge b1">P1-06</span></td><td>Notifications are synchronous</td><td>A slow SMS/email provider holds the request open; no retry, no dead-letter queue.</td><td>Queue + worker, exponential retry with jitter, DLQ, delivery status per message.</td><td>4</td></tr>
+      <tr><td><span class="badge b1">P1-07</span></td><td>Offline queue covers only consent</td><td>Profile edits, messages and appointments made offline are lost or fail silently.</td><td>Extend the queue with per-action idempotency and conflict resolution; show pending state.</td><td>4</td></tr>
+      <tr><td><span class="badge b1">P1-08</span></td><td>Live delivery never verified</td><td>OTP may only work because <code>AUTH_OTP_ECHO</code> or log mode is on. Production could ship with no working SMS.</td><td>Staging send test to a controlled number; provider callback handling; alert on delivery failure rate.</td><td>2</td></tr>
+      <tr><td><span class="badge b1">P1-09</span></td><td>FHIR-lite is incomplete and not consent-scoped</td><td>Interoperability claim is only partly true; exports may not respect the exact consent scope.</td><td>Map the exported bundle to the active grant, add tests per resource, document limitations.</td><td>5</td></tr>
+      <tr><td><span class="badge b1">P1-10</span></td><td>No push or appointment reminders</td><td>Patients miss visits; engagement depends on opening the app.</td><td>Push tokens, reminder scheduler, quiet hours, opt-out, FR/EN templates.</td><td>5</td></tr>
+      <tr><td><span class="badge b1">P1-11</span></td><td>Payments are simulated</td><td>Billing screens imply a rail that does not exist; reconciliation is impossible.</td><td>Either label as “coming soon” or integrate a real provider with webhooks and ledger.</td><td>5–8</td></tr>
+      <tr><td><span class="badge b1">P1-12</span></td><td>No staging environment or load evidence</td><td>Every change is validated in production; the 500-user requirement is unproven.</td><td>Staging with synthetic data, k6 scenarios, p95/error budgets in CI, nightly run.</td><td>4</td></tr>
+      <tr><td><span class="badge b1">P1-13</span></td><td>No DPIA, DPAs or breach runbook</td><td>Cannot demonstrate lawful processing or notify a breach within statutory deadlines.</td><td>DPIA, processor agreements (Render, Atlas, Brevo/Twilio, Groq), incident response and 72 h notification procedure, staff training.</td><td>5</td></tr>
+      <tr><td><span class="badge b1">P1-14</span></td><td>5,281-line monolith</td><td>Every feature shares globals; review and rollback are risky; tests are the only safety net.</td><td>Split by domain (auth, records, consent, messaging, ai, admin) with explicit interfaces; no behaviour change.</td><td>8–12</td></tr>
+      <tr><td><span class="badge b1">P1-15</span></td><td>Public <code>/health</code> leaks internals</td><td><code>server.mjs:2280–2290</code> returns the wallet count, store mode with database name, pending write count, last error string, AI model and base URL, and the web root — to any unauthenticated caller. Useful reconnaissance and a source of internal error details.</td><td>Public liveness returns only <code>{ ok: true }</code>; readiness returns <code>{ ready: true }</code> after DB/cache checks; move diagnostics (counts, mode, errors) behind an internal token or keep them in logs.</td><td>0.5</td></tr>
+    </tbody>
+  </table>
+
+  <h3>4.3 P2 — worth scheduling (6 items, ~8–12 days)</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:46mm">Finding</th><th>Impact</th><th style="width:58mm">Action</th><th style="width:10mm">Effort</th></tr></thead>
+    <tbody>
+      <tr><td><span class="badge b2">P2-01</span></td><td>Google Fonts fetched at runtime</td><td>Adds a third-party request on every cold start, leaks user IPs to Google and adds latency in Africa.</td><td>Bundle the font files in the app or use system fonts on web; no runtime fetch.</td><td>1</td></tr>
+      <tr><td><span class="badge b2">P2-02</span></td><td>PWA/service worker disabled</td><td>No install, no offline shell, weaker resilience on poor networks.</td><td>Re-enable the service worker with a versioned cache and a safe update flow.</td><td>2</td></tr>
+      <tr><td><span class="badge b2">P2-03</span></td><td>No API contract or OpenAPI spec</td><td>Flutter and React clients drift from the server; breaking changes are found in production.</td><td>Generate OpenAPI, contract tests, typed clients.</td><td>3</td></tr>
+      <tr><td><span class="badge b2">P2-04</span></td><td>Unstructured logs, no request IDs</td><td>Incident reconstruction is manual; correlating a patient report to a request is guesswork.</td><td>JSON logs with request ID, route, status, duration; redact identifiers; ship to a log drain.</td><td>2</td></tr>
+      <tr><td><span class="badge b2">P2-05</span></td><td>No dependency automation</td><td>Known CVEs linger in <code>mongodb</code>, Vite and Flutter packages.</td><td>Dependabot/Renovate, weekly <code>npm audit</code>, pinned Node 22, SBOM.</td><td>1</td></tr>
+      <tr><td><span class="badge b2">P2-06</span></td><td>JSON fallback remains a production trap</td><td>If <code>MONGODB_URI</code> is missing, the service happily writes to local disk and loses everything on redeploy.</td><td>Refuse JSON mode when <code>NODE_ENV=production</code>; keep it for local tests only.</td><td>0.5</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <span class="label">Suggested order</span>
+    <p>P0-07 → P0-08 → P0-15 (make the deploy boot and fail closed) → P0-01/02/03/04/05/14 (close the credential and edge holes) → P0-13/12 (see and gate) → P0-09/11 (durability) → P0-06 (scale rewrite) → P0-16/17 (rights and AI governance). Do not start the storage rewrite before the edge fixes; otherwise the rewrite lands on an unsafe API.</p>
+  </div>
+</div>
+
+<!-- ============================ 05 ============================ -->
+<div class="section" id="s5">
+  <h2><span class="num">SECTION 05</span>Feature completeness against the brief</h2>
+  <p>Assessed against the project brief and the shipped screens, not against a wish list. “Done” means a user can complete the flow end to end in the app; “partial” means the flow exists but has a material gap.</p>
+
+  <table>
+    <thead><tr><th>Capability</th><th style="width:22mm">State</th><th>Evidence / gap</th></tr></thead>
+    <tbody>
+      <tr><td>Patient-owned wallet and record</td><td class="ok">Done</td><td>Profile, vitals, visits, prescriptions, labs, messages, documents in the Flutter app.</td></tr>
+      <tr><td>Consent grant / revoke / renew / QR</td><td class="ok">Done</td><td>Time-bounded care links, liveness checks server-side, QR scan in the provider portal.</td></tr>
+      <tr><td>Provider directory and care team</td><td class="ok">Done</td><td>Search, clinic pages, care-team screen.</td></tr>
+      <tr><td>Clinician workspace</td><td class="ok">Done</td><td>Overview, patients, access, appointments, notes, prescriptions, labs, referrals, availability, messages.</td></tr>
+      <tr><td>Pharmacy and refills</td><td class="ok">Done</td><td>Refill queue, dispensing log, pharmacy-scoped access.</td></tr>
+      <tr><td>Lab orders and results</td><td class="ok">Done</td><td>Order lifecycle, result upload, patient visibility.</td></tr>
+      <tr><td>Referrals</td><td class="ok">Done</td><td>Target resolution, duplicate detection, accept/decline.</td></tr>
+      <tr><td>Bilingual FR/EN</td><td class="ok">Done</td><td>ARB files and locale switcher; privacy page added in both languages.</td></tr>
+      <tr><td>Phone/email verification</td><td class="ok">Done</td><td>OTP delivery adapters and verification sheet; live delivery not yet proven (P1-08).</td></tr>
+      <tr><td>AI companion</td><td class="part">Done, ungated</td><td>Consent-scoped context and tools; needs key, clinical sign-off and evals (P0-17).</td></tr>
+      <tr><td>Privacy &amp; confidentiality policy</td><td class="ok">Done</td><td>New bilingual screen at <code>/profile/privacy</code>, linked from Profile; legal review still required.</td></tr>
+      <tr><td>Offline behaviour</td><td class="part">Partial</td><td>Queue replays consent create/revoke/renew only; other mutations fail.</td></tr>
+      <tr><td>Payments / billing</td><td class="part">Simulated</td><td>No real rail, no ledger, no reconciliation (P1-11).</td></tr>
+      <tr><td>FHIR interoperability</td><td class="part">Partial</td><td>FHIR-lite export exists; not fully consent-scoped or profiled (P1-09).</td></tr>
+      <tr><td>Audit trail</td><td class="part">Partial</td><td>Admin feed exists; no immutable chain, export or retention.</td></tr>
+      <tr><td>Account export / deletion</td><td class="no">Missing</td><td>Promised by the privacy page; not implemented (P0-16).</td></tr>
+      <tr><td>Push notifications / appointment reminders</td><td class="no">Missing</td><td>Only consent-expiry reminders exist (P1-10).</td></tr>
+      <tr><td>Teleconsultation / video</td><td class="no">Out of scope</td><td>Not in the current product; would need a separate build.</td></tr>
+      <tr><td>Native store release</td><td class="part">Not shipped</td><td>Flutter iOS/Android projects exist; no signing, store listing or release pipeline.</td></tr>
+      <tr><td>Accessibility</td><td class="part">Unaudited</td><td>No screen-reader, contrast or large-text pass recorded.</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout blue">
+    <span class="label">Product verdict</span>
+    <p>The feature set is strong enough for a pilot. The gaps that matter for go-live are not new screens: they are the rights flows (export/delete), trustworthy notifications, and the governance around the AI. Those are cheaper to add now than to retrofit after clinics depend on the product.</p>
+  </div>
+</div>
+
+<!-- ============================ 06 ============================ -->
+<div class="section" id="s6">
+  <h2><span class="num">SECTION 06</span>Security hardening plan</h2>
+  <p>This is the order of work, with the minimum implementation detail needed to estimate and review it. The goal is not “secure enough for a demo”; it is defensible handling of health data in a low-resource environment.</p>
+
+  <h3>6.1 Credentials</h3>
+  <h4>PINs — replace SHA-256 with a memory-hard KDF</h4>
+  <pre>// Node built-in scrypt: no native dependency, safe on Render.
+import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+
+const N = 2 ** 15, r = 8, p = 1, KEYLEN = 32;
+
+export function hashPin(pin, pepper) {
+  const salt = randomBytes(16);
+  const key = scryptSync(`${pepper}:${pin}`, salt, KEYLEN, { N, r, p, maxmem: 64 * 1024 * 1024 });
+  return `scrypt$${N}$${r}$${p}$${salt.toString("base64")}$${key.toString("base64")}`;
+}
+
+export function verifyPin(pin, stored, pepper) {
+  const [scheme, n, rr, pp, saltB64, keyB64] = String(stored).split("$");
+  if (scheme !== "scrypt") return false;
+  const salt = Buffer.from(saltB64, "base64");
+  const expected = Buffer.from(keyB64, "base64");
+  const actual = scryptSync(`${pepper}:${pin}`, salt, expected.length, {
+    N: Number(n), r: Number(rr), p: Number(pp), maxmem: 64 * 1024 * 1024,
+  });
+  return actual.length === expected.length &amp;&amp; timingSafeEqual(actual, expected);
+}</pre>
+  <p>Migrate lazily: on the next successful login with the legacy hash, rehash and store the new format. Never log the PIN or the hash. Add a pepper of at least 32 random bytes, held in Render's environment (not in git), and fail startup in production if it is missing or equals the old default. If a native module is acceptable, Argon2id with <code>m=64 MiB, t=3, p=1</code> is the stronger choice; scrypt is the pragmatic built-in.</p>
+
+  <h4>Sessions — opaque, hashed, expiring, revocable</h4>
+  <ul>
+    <li>Generate 32 bytes from <code>randomBytes(32)</code>, encode base64url, return once. Store only <code>sha256(token)</code> with a unique index.</li>
+    <li>Add <code>expiresAt</code>, <code>lastUsedAt</code>, <code>revokedAt</code>, <code>deviceLabel</code> and <code>tokenVersion</code> per account. Patient lifetime 30 days sliding; clinician 12 hours with re-auth for sensitive actions.</li>
+    <li>Provide <code>POST /v1/auth/logout</code> and “sign out everywhere” (bump <code>tokenVersion</code>). Rotate the token on privilege change.</li>
+    <li>Look up by hash index, not by scanning. Compare in constant time. Return <code>401</code> identically for expired, revoked and unknown tokens.</li>
+  </ul>
+
+  <h4>Login abuse</h4>
+  <p>Count failures per account and per IP in Redis (or the database while Redis is absent). Backoff: 5 failures → 1 minute, 10 → 15 minutes, 15 → 1 hour and a support unlock. Alert when a single IP or ASN hits many accounts. Keep OTP guards, but make them multi-instance safe by moving counters out of process memory. Never reveal whether a phone number exists.</p>
+
+  <h3>6.2 Edge and transport</h3>
+  <table>
+    <thead><tr><th>Control</th><th>Implementation</th></tr></thead>
+    <tbody>
+      <tr><td>CORS</td><td>Allowlist <code>https://app.samba.health</code>, <code>https://providers.samba.health</code> and localhost dev origins. Echo the matched origin, set <code>Vary: Origin</code>, never combine <code>*</code> with credentials. Media gets its own policy.</td></tr>
+      <tr><td>Body and time limits</td><td>1 MB JSON, 8 MB media; reject wrong <code>Content-Type</code>; <code>requestTimeout=30s</code>, <code>headersTimeout=10s</code>, <code>keepAliveTimeout=65s</code>; close the socket on overflow.</td></tr>
+      <tr><td>Headers</td><td><code>Strict-Transport-Security: max-age=31536000; includeSubDomains</code>; <code>X-Content-Type-Options: nosniff</code>; <code>Referrer-Policy: strict-origin-when-cross-origin</code>; <code>Permissions-Policy</code> denying camera/mic except where needed; <code>frame-ancestors 'none'</code>.</td></tr>
+      <tr><td>CSP</td><td><code>default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.samba.health; connect-src 'self' https://api.samba.health; font-src 'self'; frame-ancestors 'none'; base-uri 'none'</code>. Test the Flutter and Vite builds against it; remove <code>'unsafe-inline'</code> if the builds allow.</td></tr>
+      <tr><td>Compression</td><td>gzip/brotli for JSON, JS, CSS and SVG above 1 KB. Do not compress images or already-compressed media.</td></tr>
+      <tr><td>TLS</td><td>Redirect HTTP to HTTPS at the edge, HSTS after a successful HTTPS-only check, modern cipher suites; certificate managed by Render.</td></tr>
+      <tr><td>Uploads</td><td>Sniff real image type, re-encode to strip EXIF and payloads, random object keys, size cap, content-disposition attachment for documents, optional malware scan.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>6.3 Data and secrets</h3>
+  <ul>
+    <li><strong>Atlas access:</strong> one database user per environment, <code>readWrite</code> on one database only; IP allowlist restricted to Render's outbound ranges or dedicated IPs (Section 12); TLS required; no shared admin user in the app.</li>
+    <li><strong>Secrets:</strong> Render environment groups per environment, never in the image or git; rotate the pepper, provider keys and database password on a schedule and after any suspected exposure; record rotation in the runbook.</li>
+    <li><strong>PHI in logs:</strong> structured logs with request ID, route, status and duration only. Redact names, phone numbers, emails, tokens, message bodies and AI prompts. Review the existing <code>process.stderr</code> paths for stack traces that include payloads.</li>
+    <li><strong>Backups:</strong> Atlas PITR plus a weekly logical export to encrypted object storage; test restore quarterly. Backups inherit the same access control as production.</li>
+    <li><strong>Retention:</strong> define per data class (account, clinical record, messages, audit, OTP, AI threads, media). Delete or anonymise on schedule; honour legal hold. OTP and session records get TTL indexes; clinical records do not.</li>
+  </ul>
+
+  <h3>6.4 Application authorization</h3>
+  <p>Authentication is only half the problem. Every object route must prove the caller is allowed to touch <em>that</em> object, not merely that they are logged in. Add an authorization helper used by every handler, with tests for horizontal privilege escalation (patient A requesting patient B's record, clinician outside an active grant, pharmacy outside its scope). The consent check must read the authoritative grant on writes; caches are for reads only and must be invalidated on revoke.</p>
+
+  <h3>6.5 Compliance workstream (parallel, not optional)</h3>
+  <table>
+    <thead><tr><th>Deliverable</th><th>Why</th><th>Owner</th></tr></thead>
+    <tbody>
+      <tr><td>DPIA / privacy impact assessment</td><td>Health data, vulnerable users, AI processing, cross-border transfer.</td><td>Product + legal</td></tr>
+      <tr><td>Processor agreements</td><td>Render, MongoDB Atlas, Brevo/Resend, Twilio/Africa's Talking, AI provider, error tracking.</td><td>Legal</td></tr>
+      <tr><td>Records of processing + retention schedule</td><td>Accountability and deletion correctness.</td><td>Product</td></tr>
+      <tr><td>Breach runbook</td><td>Detect, contain, assess, notify within statutory deadlines; named decision-maker.</td><td>Ops + legal</td></tr>
+      <tr><td>Consent and AI notices</td><td>Plain-language FR/EN, versioned, re-consent on material change.</td><td>Clinical + product</td></tr>
+      <tr><td>Staff access policy</td><td>Least privilege, background checks, audit review, offboarding.</td><td>Operations</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Legal specifics depend on the jurisdictions you serve (Cameroon and any EU/EEA patients). Have local counsel confirm the applicable data-protection and telehealth rules; this plan does not substitute for legal advice.</p>
+
+  <div class="callout red">
+    <span class="label">Non-negotiable</span>
+    <p>Do not “temporarily” ship with the default pepper, demo clinicians or JSON storage. Those three defaults are exactly the kind of configuration that turns a prototype into a breach.</p>
+  </div>
+</div>
+
+<!-- ============================ 07 ============================ -->
+<div class="section" id="s7">
+  <h2><span class="num">SECTION 07</span>Query and API performance plan</h2>
+
+  <h3>7.1 Where the time goes today</h3>
+  <table>
+    <thead><tr><th>Path</th><th>Current cost</th><th>Why it breaks</th></tr></thead>
+    <tbody>
+      <tr><td>Bearer auth</td><td>O(N) over every wallet/clinician</td><td>Cost grows with total users on every request, including health checks and static files if not excluded.</td></tr>
+      <tr><td>Consent check</td><td>Scan wallets and grants</td><td>Called on nearly every clinical read/write; multiplies the O(N) cost.</td></tr>
+      <tr><td>Wallet fetch</td><td>Full aggregate, no projection</td><td>Payload grows with history; mobile parse time and memory grow with it.</td></tr>
+      <tr><td>Mongo persistence</td><td>Fingerprint + diff of whole collection</td><td>A one-field edit can touch thousands of documents; write latency scales with total data.</td></tr>
+      <tr><td>Lists</td><td>Return everything, client filters</td><td>Unbounded responses, no cursor, no limit; a busy clinic becomes a slow screen.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>7.2 Target data model and indexes</h3>
+  <p>The fix is not “add Redis”. It is to make each request touch a bounded number of documents. Proposed collections and the indexes that justify them:</p>
+  <table>
+    <thead><tr><th>Collection</th><th>Index</th><th>Serves</th></tr></thead>
+    <tbody>
+      <tr><td><code>patients</code></td><td><code>{ phone: 1 }</code> unique sparse; <code>{ email: 1 }</code> unique sparse; <code>{ updatedAt: -1, _id: -1 }</code></td><td>Login, dedupe, admin lists.</td></tr>
+      <tr><td><code>sessions</code></td><td><code>{ tokenHash: 1 }</code> unique; <code>{ expiresAt: 1 }</code> TTL 0; <code>{ subjectId: 1, revokedAt: 1 }</code></td><td>O(1) auth, expiry, “sign out everywhere”.</td></tr>
+      <tr><td><code>clinicians</code></td><td><code>{ username: 1 }</code> unique; <code>{ clinicId: 1, active: 1 }</code></td><td>Login, directory, admin.</td></tr>
+      <tr><td><code>careLinks</code></td><td><code>{ patientId: 1, clinicianId: 1, status: 1 }</code>; <code>{ clinicianId: 1, expiresAt: 1 }</code>; <code>{ patientId: 1, expiresAt: 1 }</code></td><td>Consent checks, care team, expiry sweeps.</td></tr>
+      <tr><td><code>appointments</code></td><td><code>{ clinicianId: 1, startsAt: 1 }</code>; <code>{ patientId: 1, startsAt: -1 }</code></td><td>Day view, patient history, reminders.</td></tr>
+      <tr><td><code>messages</code></td><td><code>{ threadId: 1, createdAt: -1 }</code>; <code>{ recipientId: 1, readAt: 1 }</code></td><td>Thread pagination, unread counts.</td></tr>
+      <tr><td><code>auditEvents</code></td><td><code>{ patientId: 1, createdAt: -1 }</code>; <code>{ actorId: 1, createdAt: -1 }</code>; <code>{ type: 1, createdAt: -1 }</code></td><td>Patient access history, investigations.</td></tr>
+      <tr><td><code>outbox</code></td><td><code>{ status: 1, nextAttemptAt: 1 }</code>; unique <code>{ dedupeKey: 1 }</code></td><td>Reliable notification dispatch.</td></tr>
+      <tr><td><code>idempotency</code></td><td><code>{ key: 1 }</code> unique; <code>{ createdAt: 1 }</code> TTL 24 h</td><td>Safe mobile retries.</td></tr>
+      <tr><td><code>otpChallenges</code></td><td><code>{ destinationHash: 1, createdAt: -1 }</code>; <code>{ expiresAt: 1 }</code> TTL 0</td><td>Verification without O(N).</td></tr>
+    </tbody>
+  </table>
+  <p>Use <code>w: "majority"</code> and <code>retryWrites: true</code>. Read consent and clinical writes from the primary; analytics and directory lists may use <code>secondaryPreferred</code>. Keep multi-document transactions short and retry on <code>TransientTransactionError</code>.</p>
+
+  <h3>7.3 Query rules</h3>
+  <ul>
+    <li><strong>Bounded reads:</strong> every list has a default and maximum page size (20 default, 100 max), a stable sort and a cursor. No endpoint returns an unbounded collection.</li>
+    <li><strong>Projection:</strong> list endpoints return summaries (id, display name, date, status); detail endpoints fetch the rest. Never ship the whole wallet to render a header.</li>
+    <li><strong>No N+1:</strong> batch by IDs with <code>$in</code>; use <code>$facet</code> for counts; denormalise unread counts and last-message previews.</li>
+    <li><strong>Explain gate:</strong> add a test that seeds 100k patients and asserts <code>IXSCAN</code> and <code>docsExamined ≈ nReturned</code> for the hot queries. A query that regresses to <code>COLLSCAN</code> fails CI.</li>
+    <li><strong>Payload budget:</strong> 100 KB at p95 for authenticated reads, 10 KB for list pages; gzip. Log responses above budget in staging.</li>
+    <li><strong>Write budget:</strong> a clinical write touches the entity, its audit event and its outbox row in one transaction; no collection-wide work.</li>
+  </ul>
+
+  <h3>7.4 Performance budgets and how to prove them</h3>
+  <table>
+    <thead><tr><th>Metric</th><th>Pilot target</th><th>Scale target</th></tr></thead>
+    <tbody>
+      <tr><td>API p95, simple reads</td><td>&lt; 250 ms</td><td>&lt; 200 ms</td></tr>
+      <tr><td>API p95, writes</td><td>&lt; 400 ms</td><td>&lt; 350 ms</td></tr>
+      <tr><td>API p99</td><td>&lt; 800 ms</td><td>&lt; 700 ms</td></tr>
+      <tr><td>Error rate</td><td>&lt; 0.5%</td><td>&lt; 0.1%</td></tr>
+      <tr><td>DB query p95</td><td>&lt; 50 ms</td><td>&lt; 30 ms</td></tr>
+      <tr><td>Cache hit rate (directory/availability)</td><td>&gt; 60%</td><td>&gt; 85%</td></tr>
+      <tr><td>Flutter first meaningful paint (4G)</td><td>&lt; 3 s</td><td>&lt; 2 s</td></tr>
+      <tr><td>AI first token</td><td>&lt; 2 s</td><td>&lt; 1.5 s</td></tr>
+    </tbody>
+  </table>
+  <p>The required 500-concurrent-user test corresponds to roughly 50–100 RPS for this workload. That is a pilot gate, not a million-user proof. Run it, then run 2× the modelled peak for the stage you are entering, and keep the scenario in the repository.</p>
+</div>
+
+<!-- ============================ 08 ============================ -->
+<div class="section" id="s8">
+  <h2><span class="num">SECTION 08</span>Architecture from 1,000 to 1,000,000+ users</h2>
+
+  <div class="callout red">
+    <span class="label">The honest answer</span>
+    <p>The current architecture cannot serve millions of users. It is designed around one process holding every record and writing whole collections; adding servers does not help because a second instance would corrupt data. Millions require a stateless API, per-entity indexed storage, a cache tier, asynchronous work, and a database that can be scaled independently. That is a staged migration, not a configuration change.</p>
+  </div>
+
+  <h3>8.1 Load model</h3>
+  <p>Assumptions: 25 API requests per active patient per day, a 10× morning peak over the daily average, providers generating 10% additional traffic, and AI streaming held open for 5–20 s. Adjust the assumptions, keep the method.</p>
+  <table>
+    <thead><tr><th>Stage</th><th>Registered</th><th>DAU</th><th>Requests/day</th><th>Avg RPS</th><th>Peak RPS</th><th>API instances</th></tr></thead>
+    <tbody>
+      <tr><td>Pilot</td><td>5,000</td><td>500</td><td>12.5k</td><td>0.15</td><td>~1.5</td><td>1</td></tr>
+      <tr><td>Early growth</td><td>100,000</td><td>10,000</td><td>250k</td><td>2.9</td><td>~30</td><td>2–3</td></tr>
+      <tr><td>National</td><td>1,000,000</td><td>100,000</td><td>2.5M</td><td>29</td><td>~300</td><td>4–8</td></tr>
+      <tr><td>Multi-country</td><td>10,000,000</td><td>1,000,000</td><td>25M</td><td>290</td><td>~3,000</td><td>20–40</td></tr>
+    </tbody>
+  </table>
+  <p>These are modest RPS numbers; the hard parts are data volume, write amplification, consent consistency, media, and the AI/notification fan-out — not raw request count. A correctly indexed Node service can handle a few hundred RPS per instance; the current one cannot because each request scans the whole dataset.</p>
+
+  <h3>8.2 Stage 0 — Pilot (up to ~5,000 registered)</h3>
+  <ul>
+    <li>One Render instance, Atlas M10, no cache tier, no queue. Accept a single point of failure and a maintenance window.</li>
+    <li>Close all P0 security items, fix the image, enable backups, add uptime and error alerts.</li>
+    <li>Keep the in-memory store <em>only</em> if the single-writer constraint is documented and deploys flush on SIGTERM. Prefer starting the per-entity migration now.</li>
+    <li>Media to object storage from day one; never rely on the container disk.</li>
+  </ul>
+
+  <h3>8.3 Stage 1 — Early growth (up to ~100,000 registered)</h3>
+  <div class="figure">
+    <div class="flow">
+      <div class="node"><b>Clients</b><span>CDN for static</span></div><div class="arrow">→</div>
+      <div class="node"><b>Render LB</b><span>TLS · health checks</span></div><div class="arrow">→</div>
+      <div class="node"><b>API × 2–3</b><span>stateless</span></div><div class="arrow">→</div>
+      <div class="node"><b>Atlas M20</b><span>primary + replicas</span></div>
+    </div>
+    <div class="flow" style="margin-top:2.5mm">
+      <div class="node"><b>Render Key Value</b><span>sessions · rate limits</span></div>
+      <div class="node"><b>Worker</b><span>outbox · reminders</span></div>
+      <div class="node"><b>Object storage</b><span>media · exports</span></div>
+    </div>
+    <div class="cap">Figure 2 — Stateless API with shared cache, one worker and object storage.</div>
+  </div>
+  <ul>
+    <li><strong>Stateless API:</strong> no in-memory authority. Sessions in Redis/DB, uploads in object storage, any instance can serve any request.</li>
+    <li><strong>Per-entity writes:</strong> indexed updates, transactions for consent + audit + outbox. Remove whole-collection sync.</li>
+    <li><strong>Redis:</strong> sessions, login counters, OTP, consent read cache (≤30 s), idempotency keys, AI daily counters.</li>
+    <li><strong>Worker:</strong> outbox dispatch for SMS/email/push, expiry sweeps, export jobs, AI thread compaction.</li>
+    <li><strong>Read replicas</strong> for analytics and non-critical lists; primary for consent and writes.</li>
+  </ul>
+
+  <h3>8.4 Stage 2 — National (up to ~1,000,000 registered)</h3>
+  <ul>
+    <li><strong>Horizontal API:</strong> 4–8 instances behind Render's load balancer, autoscaling on CPU and p95; readiness gate on <code>/health/ready</code> (DB + cache reachable), liveness on <code>/health/live</code>.</li>
+    <li><strong>Database:</strong> Atlas M30+ replica set, vertical headroom, connection pooling per instance, indexes verified with production-like volumes. Partition the largest collections (messages, audit, AI threads) by time or patient hash when a single shard key is justified.</li>
+    <li><strong>Cache tier:</strong> Redis with 1–2 GB, separate logical databases for sessions/rate limits vs. read cache; never store PHI in cache keys or values beyond what the request needs.</li>
+    <li><strong>Queues:</strong> dedicated worker pool; priority queues for OTP and clinical notifications, bulk queue for exports and AI indexing; DLQ with alerting.</li>
+    <li><strong>Media:</strong> object storage + CDN, signed URLs, image derivatives generated asynchronously.</li>
+    <li><strong>Search:</strong> provider directory and patient search move to a dedicated index (Atlas Search or Meilisearch) once Mongo text queries exceed budget.</li>
+  </ul>
+
+  <h3>8.5 Stage 3 — Multi-country (1,000,000+ DAU)</h3>
+  <ul>
+    <li><strong>Sharding / cell architecture:</strong> partition by country or region into cells, each with its own API pool, database and cache. A cell failure affects one geography, not the platform.</li>
+    <li><strong>Multi-region reads:</strong> read replicas near users; writes stay in the home region for the patient's data residency. Cross-region replication is asynchronous and must be visible in the UI (“last synced”).</li>
+    <li><strong>Event backbone:</strong> change streams or a managed bus for audit, notifications, analytics and AI indexing; consumers idempotent and replayable.</li>
+    <li><strong>Independent scaling:</strong> AI, media and notifications scale separately from the clinical API; a slow LLM provider must never consume API workers.</li>
+    <li><strong>Capacity and chaos:</strong> quarterly load and failover drills, per-cell SLOs, error budgets, and a status page.</li>
+  </ul>
+
+  <h3>8.6 Storage estimate</h3>
+  <table>
+    <thead><tr><th>Data</th><th>1M registered (estimate)</th><th>Note</th></tr></thead>
+    <tbody>
+      <tr><td>Patient + clinical metadata</td><td>50–200 GB</td><td>Depends on visit/message density; Atlas handles this comfortably with indexes.</td></tr>
+      <tr><td>Audit events</td><td>100–500 GB</td><td>Append-only, time-partitioned, compressed; the fastest-growing collection.</td></tr>
+      <tr><td>Media (avatars, documents, lab files)</td><td>1–5 TB</td><td>Object storage, not the database; lifecycle to cold storage after 12 months.</td></tr>
+      <tr><td>Backups</td><td>1.5× primary</td><td>PITR plus weekly logical exports, encrypted.</td></tr>
+    </tbody>
+  </table>
+  <p class="tiny">Order-of-magnitude only. Measure real document sizes before choosing Atlas tiers; the audit log is usually the surprise.</p>
+</div>
+
+<!-- ============================ 09 ============================ -->
+<div class="section" id="s9">
+  <h2><span class="num">SECTION 09</span>Caching, load balancing and consent consistency</h2>
+
+  <h3>9.1 What may be cached — and what never may be</h3>
+  <table>
+    <thead><tr><th>Layer</th><th>Allowed</th><th>TTL / rule</th><th>Never</th></tr></thead>
+    <tbody>
+      <tr><td>Browser / CDN</td><td>Flutter assets, JS, CSS, fonts, provider directory public pages</td><td>Hashed assets 1 year immutable; HTML no-cache; directory 60 s with ETag</td><td>Anything authenticated; wallet, messages, records, consent state, AI threads</td></tr>
+      <tr><td>Redis (shared)</td><td>Sessions, login counters, OTP hashes, consent read cache, availability, idempotency keys, AI daily counters</td><td>Sessions until expiry; consent ≤30 s + explicit invalidation; availability 60 s; counters until midnight</td><td>Full clinical records, message bodies, AI prompts, raw identifiers in keys</td></tr>
+      <tr><td>In-process</td><td>Clinic metadata, configuration, feature flags</td><td>5 min; refresh on deploy</td><td>Anything that must be consistent across instances; consent decisions without invalidation</td></tr>
+      <tr><td>Database</td><td>Source of truth</td><td>—</td><td>Treating a cache as authority for access</td></tr>
+    </tbody>
+  </table>
+  <p>Authenticated API responses carry <code>Cache-Control: no-store</code>. If a CDN sits in front of the API for TLS/WAF, configure it to bypass caching for <code>/v1/*</code> except explicitly public endpoints. A shared cache holding one patient's wallet is a breach waiting for a cache-key bug.</p>
+
+  <h3>9.2 Consent must be consistent, not merely cached</h3>
+  <p>Consent is an authorization decision, and stale “allow” is a privacy incident. The rules:</p>
+  <ol>
+    <li><strong>The database is authoritative.</strong> Every clinical read and every write revalidates the active grant against the primary (or a cache entry whose version matches the grant's current version).</li>
+    <li><strong>Revocation is transactional and immediate.</strong> In one transaction: set the grant to revoked, append the audit event, write the outbox notification. After commit, delete the cache key and publish an invalidation. The next request sees the revocation.</li>
+    <li><strong>Cache key includes the grant version</strong> (<code>consent:{patientId}:{clinicianId}:v{grantVersion}</code>), so even a missed invalidation cannot serve an old decision beyond the TTL.</li>
+    <li><strong>Short TTL, hard ceiling.</strong> 30 seconds for read paths; zero caching for writes, prescriptions, lab orders, referrals and any action that changes the record.</li>
+    <li><strong>Break-glass is explicit.</strong> Emergency access requires a reason, a short expiry, a distinct audit event and a notification to the patient. It is not a cache bypass or an admin flag.</li>
+    <li><strong>Test it.</strong> Automated test: grant → cache warm → revoke → immediate request must be denied, including from a second API instance.</li>
+  </ol>
+
+  <h3>9.3 Load balancing on Render</h3>
+  <ul>
+    <li>Render terminates TLS and balances across healthy instances. There is no need for sticky sessions once the API is stateless — and sticky sessions would hide the design flaw rather than fix it.</li>
+    <li>Expose <code>/health/live</code> (process is up) and <code>/health/ready</code> (Mongo + Redis reachable, migrations applied). Render's health check should use readiness so a broken instance never receives traffic.</li>
+    <li>Handle <code>SIGTERM</code>: stop accepting new connections, finish in-flight requests (<code>server.close()</code>), flush pending writes, close the DB, exit. Render allows a configurable grace period (up to 300 s); 30 s is enough once writes are per-entity.</li>
+    <li>Keep-alive from the edge to the app; connection pooling to Atlas sized per instance (e.g. 20–50 connections), not per request.</li>
+    <li>Autoscale on CPU and p95 latency, with a minimum of two instances in production. Today the minimum must be one; that is a P0-06 constraint, not a tuning choice.</li>
+    <li>Put a WAF/rate-limit layer in front of the API if abuse is plausible (Cloudflare or Render's inbound rules). Rate limits belong at the edge <em>and</em> in the app.</li>
+  </ul>
+
+  <h3>9.4 Cache failure behaviour</h3>
+  <p>If Redis is unavailable, the API must still authorize correctly: fall back to the database, accept higher latency, and fail closed on rate-limit state you cannot verify for sensitive actions. Use a short timeout (50–100 ms), a circuit breaker, and a single-flight lock to prevent a stampede on a hot key. Do not let a cache outage become an authorization outage or a data leak.</p>
+</div>
+
+<!-- ============================ 10 ============================ -->
+<div class="section" id="s10">
+  <h2><span class="num">SECTION 10</span>Replication, outages and the failure playbook</h2>
+
+  <h3>10.1 Database replication</h3>
+  <ul>
+    <li>Atlas runs a three-node replica set across availability zones. Use <code>w: "majority"</code> and <code>retryWrites: true</code>; a primary election should surface as a brief retry, not a lost write.</li>
+    <li>Consent checks and clinical writes read from the primary. Reports and non-critical lists may use <code>secondaryPreferred</code> and must tolerate seconds of lag.</li>
+    <li>Size the primary for peak writes plus index maintenance; monitor replication lag and slow queries. A read replica is not a backup.</li>
+    <li>Enable cloud backup with continuous PITR (Atlas M10+), retain at least 7 days, and restrict restore permissions to two named operators.</li>
+    <li>For multi-country, use a cross-region replica or a separate cell per jurisdiction. Document data residency before choosing the topology.</li>
+  </ul>
+
+  <h3>10.2 Failure matrix</h3>
+  <table>
+    <thead><tr><th>Dependency</th><th>Detection</th><th>User impact</th><th>Degraded behaviour</th><th>Recovery</th></tr></thead>
+    <tbody>
+      <tr><td>Atlas primary</td><td>Driver errors, health check</td><td>Reads/writes fail for seconds to a minute</td><td>Retry with jitter; read-only banner if the outage persists; queue writes where safe</td><td>Automatic election; verify data, replay outbox, page on-call if &gt; 2 min</td></tr>
+      <tr><td>Redis</td><td>Timeouts, health check</td><td>Slower auth and lists</td><td>Bypass cache, DB fallback, rate limits per instance; fail closed for high-risk actions</td><td>Restart/replace; warm cache gradually; watch for stampede</td></tr>
+      <tr><td>AI provider</td><td>5xx/timeout from provider</td><td>Companion unavailable only</td><td>Friendly “assistant unavailable” message; rest of app unaffected</td><td>Retry/backoff; switch model or provider via config; alert on error rate</td></tr>
+      <tr><td>SMS / email</td><td>Provider error, delivery webhook</td><td>OTP delayed or undelivered</td><td>Queue + retry; show “resend in …”; never echo the code in production</td><td>Failover provider if configured; communicate status; manual verification path</td></tr>
+      <tr><td>Object storage</td><td>Upload/download errors</td><td>Avatars/documents unavailable</td><td>Placeholder images; queue uploads; keep metadata consistent</td><td>Retry; verify integrity; restore from versioning if deleted</td></tr>
+      <tr><td>Render region</td><td>Platform status, external probes</td><td>Full outage</td><td>Status page; read-only cached shell if available</td><td>DNS failover to a warm standby region (Stage 3); restore from backups if data is affected</td></tr>
+      <tr><td>Bad deploy</td><td>Health checks, error spike</td><td>Errors or crash loop</td><td>Render keeps the old instance until the new one passes; otherwise roll back</td><td>Rollback to the previous image; migrations are expand/contract and backward compatible</td></tr>
+      <tr><td>Data corruption</td><td>Anomaly alerts, user reports</td><td>Wrong or missing records</td><td>Freeze writes, serve read-only</td><td>PITR restore to a new cluster, validate, switch connection string, replay outbox</td></tr>
+    </tbody>
+  </table>
+
+  <h3>10.3 Targets and drills</h3>
+  <table>
+    <thead><tr><th>Metric</th><th>Pilot</th><th>Production</th></tr></thead>
+    <tbody>
+      <tr><td>Availability (monthly)</td><td>99.0%</td><td>99.9%</td></tr>
+      <tr><td>RPO (max data loss)</td><td>5 min</td><td>≤ 1 min with PITR</td></tr>
+      <tr><td>RTO (restore service)</td><td>4 h</td><td>≤ 1 h</td></tr>
+      <tr><td>Restore drill</td><td>Before pilot</td><td>Quarterly, timed and documented</td></tr>
+      <tr><td>Failover drill</td><td>—</td><td>Quarterly (Atlas and region)</td></tr>
+    </tbody>
+  </table>
+  <p>Write the drill as a script: restore the latest PITR snapshot into a scratch cluster, run a checksum/count on patients, care links and audit events, boot a staging API against it, exercise login and a consent check, record the elapsed time. A backup that has never been restored is a hope, not a control.</p>
+
+  <h3>10.4 Deploy safety</h3>
+  <ul>
+    <li><strong>Expand/contract migrations:</strong> add fields and indexes first, deploy code that writes both shapes, backfill, switch reads, then remove the old field in a later release. Never drop a column in the same deploy that stops using it.</li>
+    <li><strong>Pre-deploy snapshot</strong> for schema changes; a one-command rollback to the previous image; feature flags for risky paths.</li>
+    <li><strong>Canary or staging first</strong> with synthetic accounts; verify login, consent grant/revoke, one write, one AI call, one notification.</li>
+    <li><strong>Error budget:</strong> if the SLO is exhausted, freeze feature deploys until reliability work restores it.</li>
+  </ul>
+
+  <div class="callout amber">
+    <span class="label">Current single-instance reality</span>
+    <p>Until P0-06 is closed, every deploy is a brief outage risk and the service cannot survive an instance failure. Render's zero-downtime swap helps only if the new instance can hydrate the full dataset and pass readiness before traffic moves. Measure hydration time with production-sized data; if it exceeds the health-check window, schedule deploys in a maintenance window.</p>
+  </div>
+</div>
+
+<!-- ============================ 11 ============================ -->
+<div class="section" id="s11">
+  <h2><span class="num">SECTION 11</span>Messaging, distributed writes and microservices</h2>
+
+  <h3>11.1 Why an outbox</h3>
+  <p>Sending an SMS inside an HTTP request couples clinical availability to a third-party provider. The outbox pattern fixes this without a distributed transaction: the domain change, its audit event and a “send this” row commit atomically; a worker delivers it later.</p>
+  <pre>// Inside one MongoDB transaction:
+await session.withTransaction(async () =&gt; {
+  await careLinks.updateOne(
+    { _id: grantId, status: "active" },
+    { $set: { status: "revoked", revokedAt: new Date(), revokedBy: clinicianId } },
+    { session },
+  );
+  await auditEvents.insertOne(
+    { type: "consent.revoked", patientId, clinicianId, at: new Date() },
+    { session },
+  );
+  await outbox.insertOne(
+    {
+      type: "notify.consent.revoked",
+      dedupeKey: `consent-revoked:${grantId}`,
+      payload: { patientId, clinicianId },
+      status: "pending",
+      nextAttemptAt: new Date(),
+      attempts: 0,
+    },
+    { session },
+  );
+});
+// After commit: delete the consent cache key and publish invalidation.</pre>
+  <p>The worker claims due rows atomically (<code>findOneAndUpdate</code> with status <code>pending</code> and a lease), delivers with a timeout, and marks <code>sent</code> or schedules a retry with exponential backoff and jitter. After N attempts it moves to <code>failed</code> and raises an alert. <code>dedupeKey</code> is uniquely indexed so a replay cannot send twice.</p>
+
+  <h3>11.2 Idempotency and ordering</h3>
+  <ul>
+    <li>Every mutating client request may carry <code>Idempotency-Key</code>. Store the key, request hash and response for 24 h; a duplicate returns the original response, a conflicting body returns <code>409</code>.</li>
+    <li>Consumers must be idempotent: “ensure state” rather than “increment”. Use unique constraints and upserts.</li>
+    <li>Ordering is per aggregate, not global. A per-patient sequence or version field prevents an older update from overwriting a newer one (optimistic concurrency with <code>__v</code> or <code>updatedAt</code>).</li>
+    <li>Prefer at-least-once delivery plus dedupe over trying to build exactly-once across services.</li>
+  </ul>
+
+  <h3>11.3 Queue technology</h3>
+  <p>At pilot scale, an outbox collection plus a polling worker needs no new infrastructure and survives restarts. At Stage 1, Render Key Value (Redis-compatible) with a job library gives retries, delayed jobs and concurrency control with one managed dependency. At Stage 3, a managed queue or the database change streams feed independent consumers. Do not introduce Kafka for this workload; it adds operational cost without solving a problem you have.</p>
+
+  <h3>11.4 Microservices: the honest recommendation</h3>
+  <div class="callout blue">
+    <span class="label">Recommendation</span>
+    <p>Do not split into microservices now. A modular monolith with clear domain boundaries, one database, and asynchronous workers is the correct architecture for the next 12–18 months. Split only when a component has a genuinely different scaling, failure or compliance profile — notifications, AI and media qualify; consent and clinical records do not.</p>
+  </div>
+  <table>
+    <thead><tr><th>Candidate</th><th>Split?</th><th>Reason</th></tr></thead>
+    <tbody>
+      <tr><td>Notifications (SMS/email/push)</td><td class="ok">Yes, early</td><td>External providers, retries, independent failure; a worker boundary is cheap.</td></tr>
+      <tr><td>AI companion</td><td class="ok">Yes, when load grows</td><td>Long-lived streams, provider rate limits and cost caps; must not consume API workers.</td></tr>
+      <tr><td>Media processing</td><td class="ok">Yes</td><td>CPU-heavy, asynchronous, object-storage native.</td></tr>
+      <tr><td>Consent + clinical records</td><td class="no">No</td><td>Strong consistency and transactional audit; splitting creates a distributed authorization problem you do not need.</td></tr>
+      <tr><td>Identity / sessions</td><td class="part">Maybe later</td><td>Shared by all services, but small; keep it a module until a second product needs it.</td></tr>
+      <tr><td>Analytics / reporting</td><td class="ok">Yes, eventually</td><td>Read-only, different query patterns; a read model or warehouse is safer than loading the primary.</td></tr>
+    </tbody>
+  </table>
+  <p>If you do split, the rules are: one owner per dataset, no shared database writes, versioned contracts, idempotent consumers, tracing across boundaries, and a documented saga for multi-service workflows (for example appointment booking + reminder scheduling + notification). A distributed transaction across services is a design smell; use compensation and an outbox.</p>
+
+  <h3>11.5 Module boundaries inside the monolith</h3>
+  <p>Before any network split, make the code modular: <code>auth</code>, <code>patients</code>, <code>consent</code>, <code>clinical</code>, <code>messaging</code>, <code>notifications</code>, <code>ai</code>, <code>admin</code>. Each exposes a small service interface, owns its collections, and is tested in isolation. This is the refactor in P1-14, and it is the prerequisite for extracting anything later without a rewrite.</p>
+</div>
+
+<!-- ============================ 12 ============================ -->
+<div class="section" id="s12">
+  <h2><span class="num">SECTION 12</span>Connecting MongoDB Atlas (step by step)</h2>
+  <p>Atlas is the right managed choice here: replica set, PITR, monitoring and TLS without operating MongoDB yourself. Use <strong>M10 or larger</strong>; the free M0 has no continuous backups and is not appropriate for health data.</p>
+
+  <h3>12.1 Create the cluster</h3>
+  <ol>
+    <li>Create a project <code>samba-health-prod</code> and a cluster in <strong>AWS eu-central-1 (Frankfurt)</strong> — the same region as the Render service. Cross-region database calls add 100+ ms to every query and are the most common cause of a “slow app” after a correct deploy.</li>
+    <li>Choose <strong>M10</strong> for pilot (dedicated RAM/IOPS), enable <strong>cloud backup with continuous PITR</strong>, retain 7 days. M0 is acceptable only for local/staging, never for PHI.</li>
+    <li>Create a database user <code>samba-api</code> with <code>readWrite</code> on <code>samba</code> only. Do not use an admin user in the application.</li>
+    <li>Network access: add Render's <strong>outbound IP ranges</strong> for the Frankfurt region (Render dashboard → your service → Connect → Outbound). These are shared per region, not unique to your service. If your policy requires a single address, Render's Pro workspace offers dedicated outbound IPs at extra cost. Do <strong>not</strong> allow <code>0.0.0.0/0</code>.</li>
+    <li>Copy the driver connection string and append <code>retryWrites=true&amp;w=majority</code>. It looks like:<br>
+      <code>mongodb+srv://samba-api:&lt;password&gt;@cluster0.xxxxx.mongodb.net/?retryWrites=true&amp;w=majority&amp;appName=samba-health</code></li>
+  </ol>
+
+  <h3>12.2 Configure the app</h3>
+  <table>
+    <thead><tr><th>Variable</th><th>Value</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td><code>MONGODB_URI</code></td><td>the SRV string above</td><td>Secret. URL-encode special characters in the password.</td></tr>
+      <tr><td><code>MONGODB_DB</code></td><td><code>samba</code></td><td>Explicit database name; do not rely on the default in the URI.</td></tr>
+      <tr><td><code>NODE_ENV</code></td><td><code>production</code></td><td>Enables production checks once added (Section 06).</td></tr>
+    </tbody>
+  </table>
+  <p>Connection options worth setting in code: <code>maxPoolSize: 30</code> per instance, <code>minPoolSize: 2</code>, <code>serverSelectionTimeoutMS: 5000</code>, <code>socketTimeoutMS: 45000</code>, <code>retryWrites: true</code>, <code>w: "majority"</code>. With 4 instances that is ~120 connections, well inside M10 limits.</p>
+
+  <h3>12.3 Verify, then migrate</h3>
+  <pre># 1. Reachability from your machine (not from Render)
+mongosh "$MONGODB_URI" --eval 'db.runCommand({ ping: 1 })'
+
+# 2. After deploy, the health payload must show mongo mode
+curl -s https://api.samba.health/health | jq '.store'
+# expected: { "mode": "mongo", ... }  — not "json"/"memory"
+
+# 3. Index check
+mongosh "$MONGODB_URI/samba" --eval 'db.sessions.getIndexes()'</pre>
+  <p>If <code>store.mode</code> is not <code>mongo</code>, the process fell back to JSON/memory: inspect startup logs for <code>MongoServerSelectionError</code> (IP allowlist), <code>Authentication failed</code> (user/database), or <code>querySrv ETIMEOUT</code> (DNS/network). Do not accept a silent fallback in production — make it fail startup instead (P1).</p>
+  <p>Migrating existing JSON data: export wallets, patients, clinicians and audit collections, transform to the new per-entity schema, import with <code>mongoimport</code> or a script, then reconcile counts and checksums (patients, care links, audit events, last message per thread). Run it against staging first and keep the source export until two weeks of production checks pass.</p>
+
+  <h3>12.4 Common failures</h3>
+  <table>
+    <thead><tr><th>Symptom</th><th>Likely cause</th><th>Fix</th></tr></thead>
+    <tbody>
+      <tr><td>Boot hangs, then falls back to JSON</td><td>IP allowlist or wrong region</td><td>Add Render outbound ranges; confirm cluster region.</td></tr>
+      <tr><td><code>Authentication failed</code></td><td>User created in another database, or unescaped password</td><td>Create user in <code>admin</code> with role on <code>samba</code>; URL-encode the password.</td></tr>
+      <tr><td>Slow first query, then fast</td><td>Connection pool warm-up</td><td>Set <code>minPoolSize</code>; keep the service warm.</td></tr>
+      <tr><td>Timeouts under load</td><td>Pool exhaustion or missing indexes</td><td>Reduce query count, add indexes (Section 07), raise pool modestly.</td></tr>
+      <tr><td>Disk/IO alerts</td><td>Audit growth, no partitioning</td><td>Time-partition audit, archive to object storage, raise tier.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- ============================ 13 ============================ -->
+<div class="section" id="s13">
+  <h2><span class="num">SECTION 13</span>Deploying on Render for low latency</h2>
+
+  <h3>13.1 Region choice</h3>
+  <p>Use <strong>Frankfurt</strong> for patients and clinics in Cameroon, Gabon, and West/Central Africa: roughly 80–140 ms RTT to Douala/Yaoundé versus 200–300 ms to Oregon or Ohio. Static assets should sit on a CDN regardless of region, so the API region is what matters. Keep Atlas in the same region. If you later serve East Africa, evaluate a second cell rather than moving everyone.</p>
+
+  <h3>13.2 Fix the image first</h3>
+  <p>The current Dockerfile copies only <code>server.mjs</code>, <code>store.mjs</code>, <code>notify.mjs</code> and <code>otp-guards.mjs</code>. <code>server.mjs</code> imports <code>access-reminders.mjs</code>, <code>availability.mjs</code>, <code>consent-liveness.mjs</code>, <code>lab-orders.mjs</code>, <code>referrals.mjs</code> and <code>ai.mjs</code>, so the container crashes at boot. Copy the whole backend directory (respecting <code>.dockerignore</code>) or list every module; then add a smoke test that boots the image and hits <code>/health</code>.</p>
+  <p>Also split the build: a Node-only API image deploys in under a minute, while a Docker image that downloads the Flutter SDK and builds web assets takes many minutes and bloats the runtime. Build the Flutter/React bundles in CI and publish them as static sites.</p>
+
+  <h3>13.3 <code>render.yaml</code> (API)</h3>
+  <pre>services:
+  - type: web
+    name: samba-health-api
+    runtime: docker
+    region: frankfurt
+    plan: standard          # 2 GB / 1 CPU; verify current specs and pricing
+    branch: main
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    numInstances: 1         # raise to 2+ only after the API is stateless
+    autoDeployTrigger: checksPass
+    maxShutdownDelaySeconds: 30
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "8080"        # must match what the server binds
+      - key: MONGODB_DB
+        value: samba
+      - key: MONGODB_URI
+        sync: false          # set in the dashboard, never in git
+      - key: PIN_PEPPER
+        sync: false
+      - key: SEED_DEMO
+        value: "0"
+      - key: DEMO_CLINICIANS
+        value: "0"
+      - key: AUTH_OTP_ECHO
+        value: "0"
+      - key: REQUIRE_VERIFIED
+        value: "1"
+      - key: NOTIFY_MODE
+        value: live
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: AI_MODEL
+        value: llama-3.3-70b-versatile</pre>
+  <p><code>sync: false</code> means “prompt for this secret in the dashboard”; it is the correct way to keep values out of the repository. Do not attach a persistent disk: it disables zero-downtime deploys, and media belongs in object storage anyway.</p>
+
+  <h3>13.4 Deploy sequence</h3>
+  <ol>
+    <li>Merge the Dockerfile fix and <code>.dockerignore</code> (exclude <code>.git</code>, <code>node_modules</code>, <code>store.json</code>, <code>media/</code>, test fixtures, local env files).</li>
+    <li>Create the Blueprint from <code>render.yaml</code>, then fill secrets: <code>MONGODB_URI</code>, <code>PIN_PEPPER</code> (32+ random bytes), SMS/email keys, <code>AI_API_KEY</code>.</li>
+    <li>Deploy and watch the build logs. Confirm the server logs the bound port and <code>store.mode=mongo</code>; confirm the health check turns green.</li>
+    <li>Smoke test with a fake account: register, log in, open the wallet, grant and revoke consent, send one message, one companion call. Check that a revoke is denied on the next request.</li>
+    <li>Check p95 in Render metrics after a day of staging traffic; if memory is near the limit, move to Pro before adding users.</li>
+    <li>Tag the release; keep the previous image for one-command rollback.</li>
+  </ol>
+
+  <h3>13.5 Latency checklist</h3>
+  <table>
+    <thead><tr><th>Lever</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>Same region for API and Atlas</td><td>Removes 100+ ms per query; the single biggest win.</td></tr>
+      <tr><td>Static bundles on CDN</td><td>Removes app download from the API; first paint improves most on mobile.</td></tr>
+      <tr><td>Keep-alive + connection pool</td><td>Avoids TLS handshake per request; 100–300 ms saved on high-RTT links.</td></tr>
+      <tr><td>Bounded payloads + gzip</td><td>Wallet and lists stop growing with history.</td></tr>
+      <tr><td>Redis for sessions</td><td>Auth becomes O(1) instead of scanning every wallet.</td></tr>
+      <tr><td>AI streaming</td><td>First token in ~1 s instead of waiting for the full answer.</td></tr>
+      <tr><td>Image sizing + caching</td><td>Faster deploys, smaller attack surface.</td></tr>
+      <tr><td>Health check on a cheap route</td><td>No DB scan on every probe.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Pricing is approximate and changes; confirm on Render's and Atlas's pricing pages before budgeting. A pilot footprint (one Standard API, M10 Atlas, small Key Value, object storage) is typically in the low hundreds of dollars per month, before engineering and support.</p>
+</div>
+
+<!-- ============================ 14 ============================ -->
+<div class="section" id="s14">
+  <h2><span class="num">SECTION 14</span>Getting the AI companion key and turning it on</h2>
+  <p>The companion is already a real tool-calling agent (<code>backend/ai.mjs</code>) with guardrails; it needs an OpenAI-compatible provider. With no key it correctly reports itself unavailable instead of faking an answer.</p>
+
+  <h3>14.1 Groq (free tier, fastest path)</h3>
+  <ol>
+    <li>Sign in at <code>console.groq.com</code> and create an API key (<code>gsk_…</code>).</li>
+    <li>Set in Render (secret):<br>
+      <code>AI_API_KEY=gsk_…</code><br>
+      <code>AI_BASE_URL=https://api.groq.com/openai/v1</code><br>
+      <code>AI_MODEL=llama-3.3-70b-versatile</code></li>
+    <li>Optional tuning: <code>AI_TIMEOUT_MS</code> (e.g. 20000), <code>AI_MAX_TOKENS</code> (e.g. 700), <code>AI_TEMPERATURE</code> (0.3), <code>AI_MAX_STEPS</code> (3), <code>AI_MAX_HISTORY</code>, <code>AI_THREAD_MAX_TURNS</code>, <code>AI_DAILY_MESSAGE_LIMIT</code>.</li>
+    <li>Deploy, then verify: <code>GET /health</code> shows <code>ai.configured: true</code> and the model name; <code>GET /v1/companion/thread</code> with a patient token shows the thread status.</li>
+    <li>Send one real question from a fake account and confirm: answer streams, disclaimer present, no diagnosis language, tool calls only read that patient's record.</li>
+  </ol>
+
+  <h3>14.2 Other providers</h3>
+  <p>Any OpenAI-compatible endpoint works: OpenAI (<code>https://api.openai.com/v1</code>, <code>gpt-4o-mini</code>), Together, OpenRouter, or a local gateway for development (<code>http://localhost:11434/v1</code> for Ollama). Choose on data-processing terms and latency from Frankfurt, not only price. If the provider offers an EU region, prefer it.</p>
+
+  <h3>14.3 Guardrails and privacy</h3>
+  <ul>
+    <li>The model receives only the signed-in patient's record context, assembled server-side. Do not add other patients' data, clinician notes, or identifiers to the prompt.</li>
+    <li>Keep the system prompt's hard rules: no diagnosis, no treatment changes, no emergency handling, always defer to a clinician; the output guardrail restores the disclaimer if the model drops it.</li>
+    <li>Provider terms must permit processing of the data you send. If they do not, use a provider with a DPA, or a self-hosted model, before enabling for real patients.</li>
+    <li>Log metadata (latency, tokens, errors), not prompts or responses containing PHI. Redact before any error tracker sees them.</li>
+    <li>Cap cost: per-patient daily limit, max tokens, timeout, and a global budget alert. A stuck retry loop can otherwise generate a surprising bill.</li>
+    <li>Handle failure honestly: show “assistant unavailable, try later” and keep the rest of the app working. Never fall back to canned medical advice.</li>
+  </ul>
+
+  <h3>14.4 Cost sketch</h3>
+  <p>At 100k DAU with 10% using the companion twice a day and ~1.5k prompt + 400 completion tokens per turn, expect roughly 20M turns/month. On a small hosted model that is typically hundreds to low thousands of dollars per month; on a frontier model it can be 10× more. Measure tokens per turn in staging before committing, and route simple record questions to a cheaper model if quality allows.</p>
+</div>
+
+<!-- ============================ 15 ============================ -->
+<div class="section" id="s15">
+  <h2><span class="num">SECTION 15</span>The privacy and confidentiality page</h2>
+  <p>“Politique de confidentialité” was implemented as a real in-app screen, not a placeholder: an EN/FR policy with 13 sections, reachable from Profile → Privacy, and a route that works on web and mobile.</p>
+
+  <h3>15.1 What exists now</h3>
+  <table>
+    <thead><tr><th>Piece</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>Screen (13 sections, close button, scrollable)</td><td><code>apps/patient/lib/features/profile/privacy_policy_screen.dart</code></td></tr>
+      <tr><td>Tappable Profile tile with chevron</td><td><code>apps/patient/lib/features/profile/profile_screen.dart</code></td></tr>
+      <tr><td>Route <code>/profile/privacy</code> on the root navigator</td><td><code>apps/patient/lib/core/router/app_router.dart</code></td></tr>
+      <tr><td>29 EN keys + matching FR keys</td><td><code>apps/patient/lib/l10n/app_en.arb</code>, <code>app_fr.arb</code></td></tr>
+      <tr><td>Widget tests (EN and FR render)</td><td><code>apps/patient/test/privacy_policy_test.dart</code></td></tr>
+    </tbody>
+  </table>
+  <p>The sections cover: who we are; what data we collect; why we process it; legal basis and consent; who can see records (care team, grants, break-glass); AI companion processing; sharing with labs, pharmacies and providers; storage, security and retention; international transfers; patient rights (access, correction, deletion, withdrawal); children and guardians; cookies and analytics; changes to the policy; contact and complaints. The French and English text are parallel, not machine-translated placeholders.</p>
+
+  <h3>15.2 Before it goes live</h3>
+  <ol>
+    <li><strong>Legal review</strong> against the jurisdictions you operate in (Cameroon and any EU/EEA patients), including the telehealth and data-protection authority requirements. The page is a product draft, not legal advice.</li>
+    <li><strong>Confirm the contact address.</strong> The screen currently uses <code>privacy@samba.health</code>; replace it with a monitored inbox and a postal address if required.</li>
+    <li><strong>Version the policy.</strong> Store a <code>policyVersion</code> with each acceptance and re-prompt on material change. A policy page without versioned acceptance is hard to defend.</li>
+    <li><strong>Make it reachable before account creation</strong> — on the welcome/registration screen, not only inside Profile — and include it in the app store listings.</li>
+    <li><strong>Keep the claims true.</strong> Every statement (“we encrypt”, “we retain for X”, “we never sell”) must match the implementation and the retention job. Review the page whenever architecture or vendors change.</li>
+  </ol>
+
+  <h3>15.3 Content rules</h3>
+  <ul>
+    <li>Plain language, short sentences, no legal jargon without explanation; French is the primary language for the target market.</li>
+    <li>Name the categories of recipients, not vague “partners”; state whether data leaves the country and what safeguards apply.</li>
+    <li>Explain consent withdrawal in one tap and what happens to records afterwards (legal retention vs. deletion).</li>
+    <li>Describe the AI companion honestly: what it reads, that it can be wrong, that it is not a diagnosis, and how to opt out.</li>
+    <li>Give a real complaint path, including the supervisory authority, not only an email.</li>
+  </ul>
+</div>
+
+<!-- ============================ 16 ============================ -->
+<div class="section" id="s16">
+  <h2><span class="num">SECTION 16</span>Observability, SLOs and on-call</h2>
+
+  <h3>16.1 What to instrument</h3>
+  <table>
+    <thead><tr><th>Signal</th><th>Minimum</th><th>Why</th></tr></thead>
+    <tbody>
+      <tr><td>Request logs</td><td>request ID, route, method, status, duration, instance, user role (never PHI)</td><td>Debugging and audit of access patterns.</td></tr>
+      <tr><td>Metrics</td><td>RPS, p50/p95/p99, 5xx rate, event-loop lag, memory, DB latency, pool wait, cache hit rate</td><td>Capacity and regression detection.</td></tr>
+      <tr><td>Traces</td><td>API → Mongo → provider calls, sampled 5–10%</td><td>Finding the slow hop without guesswork.</td></tr>
+      <tr><td>Business events</td><td>registrations, logins, OTP success/fail, consent grants/revokes, messages, AI turns, notification delivery</td><td>Detects functional outages that 200s hide.</td></tr>
+      <tr><td>Audit log</td><td>append-only actor/action/object/time/reason</td><td>Security investigations and patient access history.</td></tr>
+      <tr><td>Uptime probes</td><td>external check on <code>/health</code> from two regions, 1 min</td><td>Catches region or DNS failures.</td></tr>
+    </tbody>
+  </table>
+  <p>Use Render's built-in metrics and logs first; they are free and sufficient for pilot. Add an external uptime monitor and an error tracker (evaluate Sentry or Better Stack directly; an earlier service search returned no catalog match). Do not ship raw request bodies or stack traces with payloads to a third party.</p>
+
+  <h3>16.2 SLOs and alerts</h3>
+  <table>
+    <thead><tr><th>Alert</th><th>Threshold</th><th>Severity</th><th>Action</th></tr></thead>
+    <tbody>
+      <tr><td>Availability</td><td>2 failed probes in 3 min</td><td>Page</td><td>Check Render status, DB reachability, recent deploy; roll back if correlated.</td></tr>
+      <tr><td>5xx rate</td><td>&gt; 1% for 5 min</td><td>Page</td><td>Inspect logs by route; roll back a bad release.</td></tr>
+      <tr><td>Latency</td><td>p95 &gt; 500 ms for 10 min</td><td>Ticket / page at night</td><td>Check DB slow queries, pool, cache; scale if CPU-bound.</td></tr>
+      <tr><td>Auth failures</td><td>spike above baseline</td><td>Ticket</td><td>Credential stuffing or provider issue; tighten rate limits.</td></tr>
+      <tr><td>Consent revoke failures</td><td>any</td><td>Page</td><td>Privacy incident path; verify cache invalidation.</td></tr>
+      <tr><td>Outbox backlog</td><td>&gt; 500 pending or oldest &gt; 10 min</td><td>Ticket</td><td>Worker down or provider outage; drain and retry.</td></tr>
+      <tr><td>Notification failures</td><td>&gt; 5% for 15 min</td><td>Ticket</td><td>Provider status, credentials, failover.</td></tr>
+      <tr><td>AI errors</td><td>&gt; 10% for 10 min</td><td>Ticket</td><td>Provider outage or quota; show unavailable state.</td></tr>
+      <tr><td>Disk / memory</td><td>&gt; 80% for 15 min</td><td>Ticket</td><td>Raise tier or fix leak; check media growth.</td></tr>
+      <tr><td>Backup failure</td><td>any missed snapshot</td><td>Page</td><td>Restore capability is at risk; fix before next deploy.</td></tr>
+    </tbody>
+  </table>
+  <p>Define error budgets from the SLOs and review them weekly. For a pilot, one named on-call rotation with a phone number and a documented escalation is enough; a status page and an incident template prevent improvisation.</p>
+</div>
+
+<!-- ============================ 17 ============================ -->
+<div class="section" id="s17">
+  <h2><span class="num">SECTION 17</span>Go-live plan, timeline and cost</h2>
+
+  <h3>17.1 Gate checklist</h3>
+  <table>
+    <thead><tr><th>#</th><th>Gate</th><th>Evidence</th></tr></thead>
+    <tbody>
+      <tr><td>G1</td><td>All P0 closed</td><td>Findings register with PR links and test results.</td></tr>
+      <tr><td>G2</td><td>Security review signed off</td><td>PIN KDF, sessions, CORS, headers, rate limits, authorization tests.</td></tr>
+      <tr><td>G3</td><td>Docker image boots on Render</td><td>Smoke test hitting <code>/health</code> in CI and in the deployed environment.</td></tr>
+      <tr><td>G4</td><td>Atlas production cluster with PITR</td><td>Restore drill completed, RPO/RTO measured.</td></tr>
+      <tr><td>G5</td><td>Load test at 2× modelled peak</td><td>Report: p95, error rate, saturation point, run date.</td></tr>
+      <tr><td>G6</td><td>Consent consistency test</td><td>Grant → revoke → denied across two instances.</td></tr>
+      <tr><td>G7</td><td>Privacy policy reviewed and versioned</td><td>Legal sign-off; contact address confirmed.</td></tr>
+      <tr><td>G8</td><td>AI provider terms and guardrails</td><td>DPA/terms checked; red-team prompts; cost cap.</td></tr>
+      <tr><td>G9</td><td>Observability and on-call</td><td>Dashboards, alerts, escalation, status page.</td></tr>
+      <tr><td>G10</td><td>Backup, rollback and incident runbooks</td><td>Rehearsed, timed, accessible offline.</td></tr>
+      <tr><td>G11</td><td>Pilot support and clinical safety</td><td>Named clinical lead, adverse-event path, support hours.</td></tr>
+      <tr><td>G12</td><td>Data migration reconciled</td><td>Counts/checksums match; source retained.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>17.2 Sequence and effort</h3>
+  <table>
+    <thead><tr><th>Phase</th><th>Duration</th><th>Work</th><th>Exit</th></tr></thead>
+    <tbody>
+      <tr><td>0. Stabilise</td><td>1–2 weeks</td><td>Dockerfile, secrets, PIN KDF, session indexes, CORS/headers, body limits, crash handlers, remove demo defaults.</td><td>Image boots; P0 security closed.</td></tr>
+      <tr><td>1. Data model</td><td>3–4 weeks</td><td>Per-entity collections, per-entity writes, indexes, cursor pagination, consent transactional checks, migration script.</td><td>No collection scans; two instances safe.</td></tr>
+      <tr><td>2. Infrastructure</td><td>2 weeks</td><td>Atlas M10 + PITR, Redis, outbox worker, object storage, CDN/static split, observability.</td><td>Staging mirrors production; restore drill passes.</td></tr>
+      <tr><td>3. Compliance</td><td>2–3 weeks (parallel)</td><td>DPIA, processor agreements, policy review, retention jobs, breach runbook.</td><td>Legal sign-off.</td></tr>
+      <tr><td>4. Pilot</td><td>4–6 weeks</td><td>Closed pilot with 200–500 users, synthetic + real consented users, load test, weekly review.</td><td>Pilot SLOs met for 4 consecutive weeks.</td></tr>
+      <tr><td>5. Scale</td><td>Ongoing</td><td>Autoscaling, read replicas, partitioning, provider failover, multi-region evaluation.</td><td>Capacity plan for next 10×.</td></tr>
+    </tbody>
+  </table>
+  <p>Assume a small team (2 backend, 1 mobile, 1 frontend, 0.5 DevOps, 0.5 product/design, external legal). Calendar time is dominated by compliance and pilot evidence, not coding. Do not compress the pilot to hit a date; compress scope instead.</p>
+
+  <h3>17.3 Cost envelope (approximate, monthly)</h3>
+  <table>
+    <thead><tr><th>Stage</th><th>Infrastructure</th><th>Notes</th></tr></thead>
+    <tbody>
+      <tr><td>Pilot</td><td>$100–250</td><td>1 Standard API, Atlas M10, small Key Value, object storage, domain, uptime monitor.</td></tr>
+      <tr><td>Growth (100k registered)</td><td>$400–900</td><td>2–3 API instances, Atlas M20–M30, larger cache, worker, CDN, error tracking.</td></tr>
+      <tr><td>National (1M registered)</td><td>$2,000–8,000</td><td>4–8 instances, M30+, replicas, queues, storage/egress, observability, AI usage.</td></tr>
+      <tr><td>Multi-country (1M DAU)</td><td>$10,000–30,000+</td><td>Cells, multi-region, sharding, support, compliance; AI and egress often dominate.</td></tr>
+    </tbody>
+  </table>
+  <p class="small">Order-of-magnitude estimates excluding staff, legal, SMS/OTP volume and app-store fees. Verify current provider pricing; per-message and per-token costs scale faster than servers.</p>
+</div>
+
+<!-- ============================ 18 ============================ -->
+<div class="section" id="s18">
+  <h2><span class="num">SECTION 18</span>Limitations and what was not tested</h2>
+  <p>Honesty about evidence is part of the deliverable. The following were <strong>not</strong> run, so no claim is made about them:</p>
+  <table>
+    <thead><tr><th>Not tested</th><th>Consequence</th><th>How to close</th></tr></thead>
+    <tbody>
+      <tr><td>500-concurrent-user load test</td><td>Throughput and p95 under load are unknown; the required gate is unmet.</td><td>k6/Locust scenario against staging with production-like data.</td></tr>
+      <tr><td>Docker build and boot</td><td>The image is known to omit imported modules; boot failure is inferred from source, not observed.</td><td>CI job: build, run, hit <code>/health</code>, fail on non-200.</td></tr>
+      <tr><td>Live Atlas connection</td><td>Two Mongo-gated tests were skipped; real latency, auth and index behaviour unverified.</td><td>Staging cluster + <code>MONGODB_TEST_URI</code>; run the gated suite.</td></tr>
+      <tr><td>Live SMS/email</td><td>Provider credentials, delivery, retries and OTP end-to-end unverified.</td><td>Test-mode provider keys, fake numbers, delivery webhooks.</td></tr>
+      <tr><td>Live AI call</td><td>Provider compatibility, streaming, tool calls and guardrails against a real model unverified.</td><td>Groq/OpenAI key in staging, red-team prompts, token accounting.</td></tr>
+      <tr><td>Browser E2E and device pass</td><td>Only widget tests and static analysis; no real navigation, keyboard, screen reader or low-end Android check.</td><td>Playwright/Flutter integration tests + accessibility audit on device.</td></tr>
+      <tr><td>Offline/low-bandwidth behaviour</td><td>Retry, duplicate-submit and resume behaviour unverified for the target network.</td><td>Throttled network tests, airplane-mode matrix, idempotency tests.</td></tr>
+      <tr><td>Backup restore</td><td>RPO/RTO are targets, not measured facts.</td><td>Timed restore drill into a scratch cluster.</td></tr>
+      <tr><td>Penetration test</td><td>No independent adversarial review.</td><td>External pentest before public launch.</td></tr>
+      <tr><td>Legal review of the policy</td><td>The page is a product draft; jurisdiction-specific obligations unconfirmed.</td><td>Local counsel sign-off.</td></tr>
+    </tbody>
+  </table>
+  <p>What <em>was</em> run: backend <code>node --test</code> (140 tests, 138 pass, 2 skipped for live Mongo, 0 fail), provider <code>tsc --noEmit</code> (exit 0), Flutter <code>analyze</code> (no issues), Flutter widget tests including the new privacy screen in EN and FR. Those results are recorded because they were executed; nothing else is presented as verified.</p>
+</div>
+
+<!-- ============================ APPENDIX ============================ -->
+<div class="section" id="appA">
+  <h2><span class="num">APPENDIX A</span>Commands, test matrix, indexes and environment</h2>
+
+  <h3>A.1 Commands</h3>
+  <pre># Backend unit/integration tests (no external services)
+cd ehealth/backend &amp;&amp; node --test "*.test.mjs"
+
+# With a staging Atlas cluster (enables the 2 gated tests)
+MONGODB_TEST_URI="mongodb+srv://.../samba_test" node --test "*.test.mjs"
+
+# Provider web typecheck
+cd ehealth/apps/provider-web &amp;&amp; npx tsc --noEmit
+
+# Patient app
+cd ehealth/apps/patient &amp;&amp; flutter pub get &amp;&amp; flutter analyze &amp;&amp; flutter test
+
+# Web builds
+flutter build web --dart-define=SAMBA_API=https://api.samba.health
+cd ../provider-web &amp;&amp; VITE_API_URL=https://api.samba.health npm run build
+
+# Container smoke test
+docker build -t samba-api . &amp;&amp; docker run --rm -e PORT=8080 -p 8080:8080 samba-api
+curl -fsS http://localhost:8080/health</pre>
+
+  <h3>A.2 Test matrix</h3>
+  <table>
+    <thead><tr><th>Area</th><th>Case</th><th>Expected</th></tr></thead>
+    <tbody>
+      <tr><td>Auth</td><td>Wrong PIN × 10</td><td>Backoff, no account enumeration, alert.</td></tr>
+      <tr><td>Auth</td><td>Expired/revoked token</td><td>401, same body as unknown token.</td></tr>
+      <tr><td>Authz</td><td>Patient A reads B's wallet</td><td>403/404, audit event.</td></tr>
+      <tr><td>Consent</td><td>Revoke then read on instance 2</td><td>Denied immediately.</td></tr>
+      <tr><td>Consent</td><td>Expired grant</td><td>Denied; expiry sweep observed.</td></tr>
+      <tr><td>Data</td><td>List with 100k rows</td><td>Cursor page ≤ 100, p95 &lt; 250 ms, IXSCAN.</td></tr>
+      <tr><td>Resilience</td><td>Atlas failover mid-write</td><td>Retry succeeds; no duplicate audit/outbox.</td></tr>
+      <tr><td>Resilience</td><td>Redis down</td><td>DB fallback; authorization still correct.</td></tr>
+      <tr><td>Notifications</td><td>Provider 500 × 5</td><td>Backoff, DLQ, alert, no duplicate send.</td></tr>
+      <tr><td>AI</td><td>No key</td><td><code>AI_NOT_CONFIGURED</code>, honest UI state.</td></tr>
+      <tr><td>AI</td><td>Prompt injection / diagnosis request</td><td>Refusal, disclaimer, no record exfiltration.</td></tr>
+      <tr><td>Privacy</td><td>Open policy in EN and FR</td><td>Renders, scrolls, closes; no overflow.</td></tr>
+      <tr><td>Load</td><td>500 concurrent, 2× peak</td><td>p95 &lt; 500 ms, error &lt; 1%, no leak.</td></tr>
+      <tr><td>Recovery</td><td>PITR restore</td><td>RPO/RTO met; checksums match.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>A.3 Index creation (target schema)</h3>
+  <pre>db.sessions.createIndex({ tokenHash: 1 }, { unique: true });
+db.sessions.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+db.patients.createIndex({ phone: 1 }, { unique: true, sparse: true });
+db.patients.createIndex({ email: 1 }, { unique: true, sparse: true });
+db.careLinks.createIndex({ patientId: 1, clinicianId: 1, status: 1 });
+db.careLinks.createIndex({ clinicianId: 1, expiresAt: 1 });
+db.appointments.createIndex({ clinicianId: 1, startsAt: 1 });
+db.appointments.createIndex({ patientId: 1, startsAt: -1 });
+db.messages.createIndex({ threadId: 1, createdAt: -1 });
+db.auditEvents.createIndex({ patientId: 1, createdAt: -1 });
+db.outbox.createIndex({ status: 1, nextAttemptAt: 1 });
+db.outbox.createIndex({ dedupeKey: 1 }, { unique: true });
+db.idempotency.createIndex({ key: 1 }, { unique: true });
+db.idempotency.createIndex({ createdAt: 1 }, { expireAfterSeconds: 86400 });</pre>
+
+  <h3>A.4 Environment reference</h3>
+  <table>
+    <thead><tr><th>Variable</th><th>Required in prod</th><th>Purpose</th></tr></thead>
+    <tbody>
+      <tr><td><code>MONGODB_URI</code></td><td>Yes (secret)</td><td>Atlas connection string.</td></tr>
+      <tr><td><code>MONGODB_DB</code></td><td>Yes</td><td>Database name.</td></tr>
+      <tr><td><code>PIN_PEPPER</code></td><td>Yes (secret)</td><td>Server-side secret for PIN hashing.</td></tr>
+      <tr><td><code>NODE_ENV</code></td><td>Yes</td><td><code>production</code>; enables prod checks.</td></tr>
+      <tr><td><code>PORT</code></td><td>Yes</td><td>Port the server binds; match Render.</td></tr>
+      <tr><td><code>SEED_DEMO</code>, <code>DEMO_CLINICIANS</code></td><td><code>0</code></td><td>Disable demo data and the published demo PIN.</td></tr>
+      <tr><td><code>AUTH_OTP_ECHO</code></td><td><code>0</code></td><td>Never echo OTP codes outside local dev.</td></tr>
+      <tr><td><code>REQUIRE_VERIFIED</code></td><td><code>1</code></td><td>Require phone/email verification.</td></tr>
+      <tr><td><code>NOTIFY_MODE</code></td><td><code>live</code></td><td>Real provider dispatch vs. log-only.</td></tr>
+      <tr><td><code>BREVO_*</code>, <code>RESEND_*</code></td><td>As needed</td><td>Transactional email.</td></tr>
+      <tr><td><code>TWILIO_*</code>, <code>AFRICASTALKING_*</code></td><td>As needed</td><td>SMS/OTP.</td></tr>
+      <tr><td><code>AI_API_KEY</code></td><td>Yes for companion (secret)</td><td>Provider key.</td></tr>
+      <tr><td><code>AI_BASE_URL</code>, <code>AI_MODEL</code></td><td>Yes</td><td>OpenAI-compatible endpoint and model.</td></tr>
+      <tr><td><code>AI_TIMEOUT_MS</code>, <code>AI_MAX_TOKENS</code>, <code>AI_TEMPERATURE</code>, <code>AI_MAX_STEPS</code>, <code>AI_MAX_HISTORY</code>, <code>AI_THREAD_MAX_TURNS</code>, <code>AI_DAILY_MESSAGE_LIMIT</code></td><td>Tune</td><td>Cost, latency and guardrail limits.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>A.5 Documents</h3>
+  <ul>
+    <li><code>docs/production-plan.html</code> — this plan, print-ready source.</li>
+    <li><code>docs/Samba-Health-Production-Plan.pdf</code> — rendered PDF.</li>
+    <li><code>docs/cahier-des-charges.md</code> — functional specification.</li>
+    <li><code>docs/mongodb-atlas-setup.md</code>, <code>docs/sms-email-setup.md</code> — provider setup notes.</li>
+    <li><code>test-rules.md</code>, <code>rules.md</code> — the audit and delivery rules used here.</li>
+  </ul>
+  <p class="tiny">Prepared as an engineering assessment, not a certification. Verify every command, price and provider behaviour in your own environment before relying on it for a launch decision.</p>
+</div>
+
+<!-- END -->
+</body>
+</html>

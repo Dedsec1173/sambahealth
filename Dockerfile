@@ -32,13 +32,16 @@ ENV SAMBA_WEB_ROOT=/app/apps/patient/build/web
 ENV SAMBA_PROVIDER_WEB_ROOT=/app/apps/provider-web/dist
 ENV STORE_PATH=/data/store.json
 ENV SEED_DEMO=false
+ENV DEMO_CLINICIANS=false
+ENV REQUIRE_VERIFIED=true
 
 COPY backend/package.json backend/package-lock.json ./backend/
 RUN cd backend && npm ci --omit=dev --no-audit --no-fund
-COPY backend/server.mjs ./backend/server.mjs
-COPY backend/store.mjs ./backend/store.mjs
-COPY backend/notify.mjs ./backend/notify.mjs
-COPY backend/otp-guards.mjs ./backend/otp-guards.mjs
+# Copy every runtime module. The previous explicit list missed six imports
+# (ai, access-reminders, availability, consent-liveness, lab-orders, referrals),
+# so the image crashed at boot with ERR_MODULE_NOT_FOUND.
+COPY backend/*.mjs ./backend/
+RUN rm -f backend/*.test.mjs
 COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
@@ -49,9 +52,25 @@ RUN mkdir -p /data \
   && test -f backend/notify.mjs \
   && test -f backend/otp-guards.mjs \
   && test -f backend/store.mjs \
+  && test -f backend/ai.mjs \
+  && test -f backend/access-reminders.mjs \
+  && test -f backend/availability.mjs \
+  && test -f backend/consent-liveness.mjs \
+  && test -f backend/lab-orders.mjs \
+  && test -f backend/referrals.mjs \
+  && test -f backend/config.mjs \
+  && test -f backend/auth.mjs \
+  && test -f backend/login-guard.mjs \
+  && test -f backend/http-hardening.mjs \
+  && test -f backend/idempotency.mjs \
+  && test -f backend/mutation-tracker.mjs \
+  && test -f backend/outbox.mjs \
+  && test -f backend/pagination.mjs \
+  && test -f backend/s3-media.mjs \
+  && test -f backend/backup.mjs \
+  && test -f backend/restore-store.mjs \
   && test -d backend/node_modules/mongodb \
-  && node --check backend/server.mjs \
-  && node --check backend/store.mjs \
-  && echo "Runtime web bundle OK"
+  && for f in backend/*.mjs; do node --check "$f" || exit 1; done \
+  && echo "Runtime modules and web bundle OK"
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]

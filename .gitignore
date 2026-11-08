@@ -33,6 +33,8 @@ Thumbs.db
 # Local store (WS-2: patient data lives in MongoDB — never commit it)
 backend/store.json
 backend/store.json.backup-*
+backend/backups/
+backups/
 
 # Secrets and local config
 .env
@@ -53,3 +55,6 @@ docs/pptx-assets/
 
 # Live self-check scratch output (scripts/verify-live)
 scripts/verify-live/work/
+
+# Synthetic load-test accounts and bearer tokens
+scripts/load/work/

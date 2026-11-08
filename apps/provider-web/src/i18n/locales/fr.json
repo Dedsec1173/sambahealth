@@ -33,7 +33,7 @@
     "asideBody": "Connectez-vous à votre profil enregistré, puis ouvrez uniquement les portefeuilles patients liés à vos relations de soins.",
     "kicker": "Accès clinicien",
     "title": "Connexion",
-    "hint": "Utilisez le nom d’utilisateur de votre profil clinicien. Compte démo : nkomo / PIN 123456.",
+    "hint": "Utilisez le nom d’utilisateur de votre profil clinicien.",
     "username": "Nom d’utilisateur",
     "pin": "Code PIN",
     "submit": "Entrer dans l’espace clinique",

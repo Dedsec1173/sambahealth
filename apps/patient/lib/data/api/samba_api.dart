@@ -143,12 +143,17 @@ class SambaApi {
 
   Future<Map<String, dynamic>> _post(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    String? idempotencyKey,
+  }) async {
+    final key = idempotencyKey?.trim() ?? '';
     final response = await http
         .post(
           Uri.parse('$baseUrl$path'),
-          headers: _headers,
+          headers: {
+            ..._headers,
+            if (key.isNotEmpty) 'Idempotency-Key': key,
+          },
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 20));
@@ -347,22 +352,23 @@ class SambaApi {
     required String role,
     required String scope,
     required int days,
+    String? idempotencyKey,
   }) async {
     final json = await _post('/v1/consents', {
       'providerName': providerName,
       'role': role,
       'scope': scope,
       'days': days,
-    });
+    }, idempotencyKey: idempotencyKey);
     return accessGrantFromJson(json);
   }
 
-  Future<void> revokeConsent(String id) async {
-    await _post('/v1/consents/$id/revoke', {});
+  Future<void> revokeConsent(String id, {String? idempotencyKey}) async {
+    await _post('/v1/consents/$id/revoke', {}, idempotencyKey: idempotencyKey);
   }
 
-  Future<void> renewConsent(String id) async {
-    await _post('/v1/consents/$id/renew', {});
+  Future<void> renewConsent(String id, {String? idempotencyKey}) async {
+    await _post('/v1/consents/$id/renew', {}, idempotencyKey: idempotencyKey);
   }
 
   /// Ask the live AI companion (WS-3). The server assembles the patient's own

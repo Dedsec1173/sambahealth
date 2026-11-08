@@ -176,8 +176,8 @@ After redeploy, the **boot log** must show:
 AI companion: live (model llama-3.3-70b-versatile via https://api.groq.com/openai/v1)
 ```
 
-Then check `GET /health` → `"ai": { "configured": true, ... }`, and ask a real
-question:
+Then check `GET /health/details` (with `HEALTH_TOKEN` as a Bearer token) →
+`"ai": { "configured": true, ... }`, and ask a real question:
 
 ```bash
 curl -s -X POST https://YOUR-APP.up.railway.app/v1/companion \
@@ -201,7 +201,7 @@ for a typo, or that you edited the same environment you deployed.
   without breaking the other.
 - **Rotate** immediately if a key ever leaks (provider console → revoke → create
   new → update Railway).
-- The server **never logs or returns the key** — `/health` only exposes
+- The server **never logs or returns the key** — `/health/details` (token-gated) only exposes
   `{configured, model, baseUrl}`, never the secret.
 - Free/consumer chat subscriptions (e.g. ChatGPT Plus) are **not** API keys and
   cannot be used here.
@@ -226,7 +226,7 @@ for a typo, or that you edited the same environment you deployed.
 1. [ ] Create the key at the provider you chose (§2/§3/§4).
 2. [ ] Set `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` in Railway (§5).
 3. [ ] Redeploy; boot log shows `AI companion: live …`.
-4. [ ] `/health` shows `ai.configured: true`.
+4. [ ] `/health/details` shows `ai.configured: true` (with `HEALTH_TOKEN`).
 5. [ ] Ask one question in the app; badge shows `AI · live` and `toolsUsed` is non-empty.
 6. [ ] Set a provider **spend limit** and confirm `AI_DAILY_MESSAGE_LIMIT`.
 7. [ ] Store the key in your password manager; keep staging and prod keys separate.

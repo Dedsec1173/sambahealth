@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Samba Health — Simple Fix Plan</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root {
+    --ink: #14202b;
+    --muted: #5b6b7a;
+    --line: #d5dee6;
+    --blue: #14506e;
+    --blue-soft: #eaf2f7;
+    --red: #a32121;
+    --amber: #8a5a00;
+    --green: #1d6b45;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 9.4pt;
+    line-height: 1.45;
+    color: var(--ink);
+    background: #fff;
+  }
+  h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; color: var(--blue); margin: 0 0 3mm; }
+  h1 { font-size: 30pt; line-height: 1.08; letter-spacing: -0.4pt; }
+  h2 { font-size: 16pt; margin-top: 9mm; padding-bottom: 1.5mm; border-bottom: 1.5pt solid var(--blue); }
+  h3 { font-size: 11.5pt; margin-top: 6mm; color: var(--ink); }
+  h4 { font-size: 9.8pt; margin-top: 4mm; color: var(--ink); }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 3mm 5mm; padding: 0; }
+  li { margin-bottom: 1.2mm; }
+  .cover { min-height: 250mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+  .kicker { font-size: 8pt; letter-spacing: 2pt; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .subtitle { font-size: 12.5pt; color: var(--muted); max-width: 140mm; margin-top: 5mm; }
+  .meta { border-top: 1pt solid var(--line); padding-top: 4mm; font-size: 8.4pt; color: var(--muted); }
+  .meta b { color: var(--ink); }
+  .section { page-break-before: always; }
+  .section.first { page-break-before: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; font-size: 8.2pt; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  th { text-align: left; background: var(--blue-soft); color: var(--blue); padding: 2mm; border-bottom: 1pt solid var(--blue); font-size: 7.6pt; text-transform: uppercase; letter-spacing: 0.4pt; }
+  td { padding: 2mm; border-bottom: 0.5pt solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: #fbfcfd; }
+  .tag { display: inline-block; padding: 0.3mm 1.4mm; border-radius: 2pt; font-size: 7pt; font-weight: 700; white-space: nowrap; }
+  .p0 { background: #fbe9e9; color: var(--red); }
+  .p1 { background: #fdf2df; color: var(--amber); }
+  .p2 { background: #eaf2f7; color: var(--blue); }
+  .me { color: var(--green); font-weight: 700; }
+  .you { color: var(--red); font-weight: 700; }
+  .both { color: var(--amber); font-weight: 700; }
+  .callout { border-left: 3pt solid var(--blue); background: var(--blue-soft); padding: 3mm 4mm; margin: 4mm 0; page-break-inside: avoid; }
+  .callout.red { border-color: var(--red); background: #fdf1f1; }
+  .callout.amber { border-color: var(--amber); background: #fdf8ec; }
+  .callout.green { border-color: var(--green); background: #eef7f1; }
+  .callout .label { display: block; font-size: 7.4pt; font-weight: 800; letter-spacing: 1pt; text-transform: uppercase; color: var(--muted); margin-bottom: 1.2mm; }
+  .callout p:last-child { margin-bottom: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .card { border: 0.8pt solid var(--line); border-radius: 3pt; padding: 3.5mm; page-break-inside: avoid; }
+  .card h4 { margin-top: 0; }
+  .card .days { font-size: 7.8pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5pt; }
+  .small { font-size: 8pt; color: var(--muted); }
+  .tiny { font-size: 7.4pt; color: var(--muted); }
+  .week { border-left: 2.5pt solid var(--blue); padding: 0 0 0 4mm; margin: 0 0 4.5mm; page-break-inside: avoid; }
+  .week h4 { margin-bottom: 1mm; }
+  .week .goal { font-size: 8pt; color: var(--muted); font-style: italic; margin-bottom: 1.5mm; }
+  .check { list-style: none; margin-left: 0; }
+  .check li { padding-left: 5.5mm; position: relative; }
+  .check li::before { content: "☐"; position: absolute; left: 0; color: var(--blue); font-size: 10pt; }
+  .num { display: inline-block; width: 6.5mm; height: 6.5mm; line-height: 6.5mm; text-align: center; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 8.5pt; margin-right: 2mm; }
+  .flow { display: flex; align-items: stretch; gap: 2mm; margin: 3mm 0 5mm; }
+  .node { flex: 1; border: 0.8pt solid var(--line); border-radius: 3pt; padding: 2.5mm; text-align: center; font-size: 8pt; }
+  .node b { display: block; color: var(--blue); font-size: 8.6pt; }
+  .arrow { align-self: center; color: var(--muted); font-size: 11pt; }
+  .footer { margin-top: 8mm; padding-top: 2mm; border-top: 0.5pt solid var(--line); font-size: 7.4pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div>
+    <div class="kicker">Samba Health · Engineering</div>
+    <h1>Simple Fix Plan</h1>
+    <p class="subtitle">A plain, ordered plan to close all 38 findings — 17 P0, 15 P1, 6 P2 — and reach a defensible pilot.</p>
+  </div>
+  <div>
+    <div class="callout">
+      <span class="label">The whole plan in one sentence</span>
+      <p>Make it boot, make it safe, make it durable, then make it observable — in that order. Every other feature waits.</p>
+    </div>
+    <div class="meta">
+      <b>Prepared:</b> November 2026 &nbsp;·&nbsp; <b>Scope:</b> 38 findings from the production audit<br>
+      <b>Assumption:</b> 2 backend engineers, 1 mobile/frontend engineer, 0.5 DevOps, legal in parallel<br>
+      <b>Target:</b> pilot-ready in 8 weeks, all findings closed in 14 weeks
+    </div>
+  </div>
+</div>
+
+<!-- 01 -->
+<div class="section first">
+  <h2><span class="num">1</span>The one-page plan</h2>
+  <p>Six phases. Each phase has one goal and a clear exit. Do not start the next phase until the exit is true — especially not the storage rewrite before the security fixes.</p>
+
+  <table>
+    <thead><tr><th style="width:14mm">Phase</th><th>Goal</th><th>What ships</th><th style="width:20mm">Days</th><th style="width:24mm">Exit test</th></tr></thead>
+    <tbody>
+      <tr><td><b>0</b></td><td>Stop the bleeding</td><td>Dockerfile fix, demo defaults off, config validation, health split</td><td>1–2</td><td>Container boots and <code>/health</code> is minimal</td></tr>
+      <tr><td><b>1</b></td><td>Close the front door</td><td>PIN hashing, login throttling, expiring/revocable sessions, CORS, headers, body limits, crash handlers</td><td>10–12</td><td>Auth tests + header scan pass</td></tr>
+      <tr><td><b>2</b></td><td>Make data durable and fast</td><td>Per-entity Mongo schema, indexes, pagination, idempotency, transactions + outbox, media to object storage, backups</td><td>20–25</td><td>Two instances safe; 100k-row queries use IXSCAN</td></tr>
+      <tr><td><b>3</b></td><td>See and prove it</td><td>CI/CD, staging, request IDs, metrics, alerts, load test, restore drill</td><td>8–10</td><td>500 concurrent users, p95 &lt; 500 ms, errors &lt; 1%</td></tr>
+      <tr><td><b>4</b></td><td>Close product and legal gaps</td><td>Export/delete/retention, AI governance, DPIA/DPAs, notifications, offline queue, FHIR scope, push, payments decision</td><td>18–25</td><td>Rights work end to end; AI eval signed off</td></tr>
+      <tr><td><b>5</b></td><td>Pilot and clean up</td><td>Monolith split, PWA/fonts/OpenAPI/logs/dependencies, 4-week pilot</td><td>12–15 + pilot</td><td>4 weeks of pilot SLOs; zero P0/P1 open</td></tr>
+    </tbody>
+  </table>
+
+  <div class="grid">
+    <div class="card">
+      <h4>If you only have one engineer</h4>
+      <p class="days">Roughly double the calendar</p>
+      <p>Do Phases 0–1 first (2–3 weeks), then Phase 2 in slices. Defer the monolith split, push notifications and real payments until after the pilot. Never defer backups, PIN hashing or session expiry.</p>
+    </div>
+    <div class="card">
+      <h4>What “done” means</h4>
+      <p class="days">Not “it compiles”</p>
+      <p>Every P0 closed with a test, every P1 either closed or explicitly accepted in writing, the load test and restore drill run, and legal sign-off recorded. “100% bug-free” does not exist; “no known launch blocker” does.</p>
+    </div>
+  </div>
+
+  <div class="callout red">
+    <span class="label">Do not do this</span>
+    <p>Do not rewrite the storage layer before fixing auth and the image. Do not add features while P0s are open. Do not “temporarily” keep the demo PIN, the default pepper or JSON storage in production.</p>
+  </div>
+</div>
+
+<!-- 02 -->
+<div class="section">
+  <h2><span class="num">2</span>Phase 0–1: boot and security</h2>
+  <p><b>Goal:</b> the app starts reliably and an attacker cannot walk in. This is the highest return per day in the whole plan.</p>
+
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:42mm">Problem</th><th>Simple fix</th><th style="width:11mm">Days</th><th style="width:14mm">Owner</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p0">P0-07</span></td><td>Docker image misses six modules; container crashes</td><td>Copy all <code>backend/*.mjs</code>; add a CI step that boots the image and calls <code>/health</code>.</td><td>0.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-08</span></td><td>Demo clinicians on by default, published PIN</td><td>Default to off; refuse to start in production if demo seeding is on.</td><td>0.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-15</span></td><td>Missing config silently falls back to JSON</td><td>Validate env at boot; fail closed in production; print a redacted summary.</td><td>1.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-15</span></td><td>Public health leaks counts, DB name, AI URL</td><td>Public <code>/health</code> returns <code>{ok:true}</code>; details behind an internal token.</td><td>0.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-01</span></td><td>Unsalted SHA-256 PINs, default pepper</td><td>scrypt with random salt and versioned format; rehash on login; require a real pepper.</td><td>2</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-02</span></td><td>No login throttling</td><td>Per-account and per-IP counters, exponential backoff, alert on spikes.</td><td>2</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-03</span></td><td>Sessions never expire, O(N) lookup</td><td>32-byte token, store only hash, expiry, logout, revoke-all, indexed lookup.</td><td>3</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-04</span></td><td>Wildcard CORS</td><td>Exact origin allowlist, <code>Vary: Origin</code>, separate media policy.</td><td>0.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-05</span></td><td>Unbounded bodies, no timeouts</td><td>1 MB JSON / 8 MB media caps, <code>413</code>, request/header timeouts.</td><td>1</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-14</span></td><td>No security headers, compression, TLS redirect</td><td>Header middleware, CSP for both SPAs, HSTS, gzip, <code>no-store</code> on PHI.</td><td>1.5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-13</span></td><td>Silent crashes, no observability</td><td><code>uncaughtException</code>/<code>unhandledRejection</code>, request IDs, metrics, uptime alert.</td><td>4</td><td class="me">Me</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout amber">
+    <span class="label">Exit test</span>
+    <p>Build the image, run it, hit <code>/health</code>, log in with a fake account, fail the PIN ten times and see backoff, revoke a session and see it rejected. All four must pass before Phase 2.</p>
+  </div>
+</div>
+
+<!-- 03 -->
+<div class="section">
+  <h2><span class="num">3</span>Phase 2: data, durability and speed</h2>
+  <p><b>Goal:</b> stop holding the whole database in one process. This is the largest phase and the prerequisite for every scale claim.</p>
+
+  <div class="flow">
+    <div class="node"><b>Phase 2a</b>Schema + indexes</div><div class="arrow">→</div>
+    <div class="node"><b>Phase 2b</b>Per-entity writes</div><div class="arrow">→</div>
+    <div class="node"><b>Phase 2c</b>Transactions + outbox</div><div class="arrow">→</div>
+    <div class="node"><b>Phase 2d</b>Two instances</div>
+  </div>
+
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:42mm">Problem</th><th>Simple fix</th><th style="width:11mm">Days</th><th style="width:14mm">Owner</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p0">P0-06</span></td><td>Whole-store rewrite, single writer, 5 s loss window</td><td>Per-entity collections; update only the changed document; remove fingerprint/diff sync; keep SIGTERM flush.</td><td>12–18</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-01</span></td><td>Auth and consent scan all memory</td><td>Indexed session and consent lookups; benchmark at 10k/100k/1M.</td><td>3</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-02</span></td><td>Full-wallet responses</td><td>Summary DTOs, projections, cursor pages (20 default, 100 max).</td><td>5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-04</span></td><td>Retries duplicate writes</td><td><code>Idempotency-Key</code> with a 24 h unique index.</td><td>3</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-05</span></td><td>Consent, audit and notification can partially fail</td><td>One transaction; outbox row in the same transaction; worker dispatch.</td><td>4</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-06</span></td><td>Notifications block the request</td><td>Queue + worker, retry with jitter, DLQ, delivery status.</td><td>4</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-09</span></td><td>Media on ephemeral disk</td><td>S3-compatible storage, random keys, re-encode, CDN; local adapter for dev.</td><td>3</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p0">P0-11</span></td><td>No dependable backups</td><td>Atlas M10+ with PITR, 7-day retention, quarterly restore drill.</td><td>1</td><td class="both">Both</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout green">
+    <span class="label">Exit test</span>
+    <p>Seed 100k patients, run the hot queries and confirm <code>IXSCAN</code> with documents examined ≈ documents returned. Start two API instances, write on one, read on the other, revoke consent on one and confirm the other denies it immediately. Kill an instance mid-write and confirm no duplicate audit or notification.</p>
+  </div>
+</div>
+
+<!-- 04 -->
+<div class="section">
+  <h2><span class="num">4</span>Phase 3–4: proof, rights, AI and compliance</h2>
+  <p><b>Goal:</b> turn “it works on my machine” into evidence, and make the promises on the privacy page true.</p>
+
+  <h3>Phase 3 — observability and proof</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:42mm">Problem</th><th>Simple fix</th><th style="width:11mm">Days</th><th style="width:14mm">Owner</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p0">P0-12</span></td><td>No CI/CD gate</td><td>Pipeline: tests → Flutter analyze/test → tsc → docker boot → staging smoke.</td><td>2</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-12</span></td><td>No staging or load evidence</td><td>Staging with synthetic data; k6 scenario at 500 users and 2× peak.</td><td>4</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p2">P2-04</span></td><td>Unstructured logs</td><td>JSON logs with request ID, route, status, duration; redact PHI.</td><td>2</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p2">P2-05</span></td><td>No dependency automation</td><td>Dependabot/Renovate, weekly audit, pinned Node, SBOM.</td><td>1</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-08</span></td><td>Live SMS/email never verified</td><td>Test send to a controlled number, callback handling, delivery alert.</td><td>2</td><td class="both">Both</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Phase 4 — patient rights, AI and legal</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th style="width:42mm">Problem</th><th>Simple fix</th><th style="width:11mm">Days</th><th style="width:14mm">Owner</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p0">P0-16</span></td><td>No export, deletion or retention</td><td>Export (JSON + readable), delete/anonymise with legal hold, retention job, hash-chained audit.</td><td>4</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-17</span></td><td>AI not clinically governed</td><td>Eval set (FR/EN), prompt-injection tests, tool allowlist, cost caps, DPA, visible notice.</td><td>6–10</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p1">P1-13</span></td><td>No DPIA, DPAs, breach runbook</td><td>Legal workstream with named owner; 72 h notification procedure; staff training.</td><td>5</td><td class="you">You</td></tr>
+      <tr><td><span class="tag p1">P1-09</span></td><td>FHIR-lite ignores consent scope</td><td>Scope every exported resource to the active grant; tests per resource; document gaps.</td><td>5</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-07</span></td><td>Offline queue only covers consent</td><td>Extend to profile, messages, appointments with idempotency and pending UI.</td><td>4</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p1">P1-10</span></td><td>No push or reminders</td><td>Push tokens, scheduler, quiet hours, opt-out, FR/EN templates.</td><td>5</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p1">P1-11</span></td><td>Payments simulated</td><td>Label “coming soon” now, or integrate a real provider with webhooks and ledger.</td><td>5–8</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p1">P1-03</span></td><td>No HTTP caching/ETags</td><td>ETag on wallet snapshots, immutable assets, <code>no-store</code> on PHI.</td><td>2</td><td class="me">Me</td></tr>
+      <tr><td><span class="tag p0">P0-10</span></td><td>PHI may be in git history</td><td>Audit history; if found, scrub with <code>git filter-repo</code>, rotate secrets, add pre-commit scan.</td><td>2</td><td class="both">Both</td></tr>
+      <tr><td><span class="tag p1">P1-14</span></td><td>5,281-line monolith</td><td>Split by domain behind interfaces; no behaviour change.</td><td>8–12</td><td class="me">Me</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<!-- 05 -->
+<div class="section">
+  <h2><span class="num">5</span>Phase 5: small items and the pilot</h2>
+
+  <h3>P2 cleanup — 8–12 days</h3>
+  <table>
+    <thead><tr><th style="width:12mm">ID</th><th>Problem</th><th>Simple fix</th><th style="width:11mm">Days</th></tr></thead>
+    <tbody>
+      <tr><td><span class="tag p2">P2-01</span></td><td>Google Fonts fetched at runtime</td><td>Bundle fonts or use system fonts; remove the third-party request.</td><td>1</td></tr>
+      <tr><td><span class="tag p2">P2-02</span></td><td>PWA/service worker disabled</td><td>Versioned cache and a safe update flow.</td><td>2</td></tr>
+      <tr><td><span class="tag p2">P2-03</span></td><td>No API contract</td><td>OpenAPI spec, contract tests, typed clients.</td><td>3</td></tr>
+      <tr><td><span class="tag p2">P2-06</span></td><td>JSON fallback trap</td><td>Refuse JSON mode when <code>NODE_ENV=production</code>.</td><td>0.5</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Week-by-week schedule (2 backend + 1 frontend + 0.5 DevOps)</h3>
+  <div class="week">
+    <h4>Weeks 1–2 — Boot and identity</h4>
+    <div class="goal">Exit: image boots, auth is safe, headers and limits are in place.</div>
+    <p>P0-07, P0-08, P0-15, P1-15, P0-01, P0-02, P0-03, P0-04, P0-05, P0-14, P0-13. Start the CI pipeline skeleton early so every change is tested.</p>
+  </div>
+  <div class="week">
+    <h4>Weeks 3–6 — Storage rewrite</h4>
+    <div class="goal">Exit: per-entity writes, two instances safe, hot queries indexed.</div>
+    <p>P0-06 first (schema + writes), then P1-01, P1-02, P1-04, P1-05, P1-06, P0-09, P0-11. Migration rehearsed on staging; source export retained.</p>
+  </div>
+  <div class="week">
+    <h4>Weeks 6–7 — Proof</h4>
+    <div class="goal">Exit: CI gate, staging, load test at 500 users, restore drill.</div>
+    <p>P0-12, P1-12, P2-04, P2-05, P1-08. Publish the numbers; do not accept “looks fast”.</p>
+  </div>
+  <div class="week">
+    <h4>Weeks 8–10 — Rights, AI, product gaps</h4>
+    <div class="goal">Exit: export/delete/retention work; AI eval signed off; legal pack complete.</div>
+    <p>P0-16, P0-17, P1-09, P1-07, P1-10, P1-03; legal runs P1-13 in parallel. Payments: decide real or label.</p>
+  </div>
+  <div class="week">
+    <h4>Weeks 11–14 — Cleanup and pilot</h4>
+    <div class="goal">Exit: zero P0/P1 open; 4 weeks of pilot SLOs met.</div>
+    <p>P1-14 split, P2 items, P0-10 history scrub, penetration test, then a 200–500 user closed pilot. Weekly review of latency, errors and incidents.</p>
+  </div>
+
+  <div class="callout">
+    <span class="label">Total effort</span>
+    <p>≈ 90–115 engineer-days. With three engineers and legal in parallel, that is roughly 14 weeks including the pilot. One engineer: plan for 6–7 months, and keep the P0 order exactly as written.</p>
+  </div>
+</div>
+
+<!-- 06 -->
+<div class="section">
+  <h2><span class="num">6</span>Launch checklist</h2>
+  <p>Print this page. A pilot starts only when every box is ticked with evidence, not opinion.</p>
+
+  <h3>Security and data</h3>
+  <ul class="check">
+    <li>All 17 P0 findings closed with a test or a recorded manual check.</li>
+    <li>PINs use scrypt/Argon2 with a unique salt and a non-default pepper.</li>
+    <li>Sessions expire, can be revoked, and are looked up by hash index.</li>
+    <li>CORS allowlists exact origins; headers and body limits are verified with a scan.</li>
+    <li>No demo accounts, no default secrets, no JSON fallback in production.</li>
+    <li>Atlas M10+ with PITR; restore drill completed and timed.</li>
+    <li>Media in object storage; two instances can serve the same request.</li>
+    <li>Consent revoke is denied immediately on a second instance.</li>
+  </ul>
+
+  <h3>Evidence</h3>
+  <ul class="check">
+    <li>CI runs tests, analyze, typecheck and a container boot on every PR.</li>
+    <li>500-concurrent-user test: p95 &lt; 500 ms, error rate &lt; 1%.</li>
+    <li>Hot queries verified with <code>explain()</code> at 100k+ documents.</li>
+    <li>Backup restore measured against RPO ≤ 5 min and RTO ≤ 4 h (pilot).</li>
+    <li>Privacy page text matches the implementation and is versioned.</li>
+  </ul>
+
+  <h3>Legal and operations</h3>
+  <ul class="check">
+    <li>DPIA, processor agreements and breach runbook signed off.</li>
+    <li>Privacy contact inbox monitored; policy approved by local counsel.</li>
+    <li>AI provider terms allow the data; clinical lead signed the eval set.</li>
+    <li>On-call named, alerts tested, status page ready.</li>
+    <li>Pilot consent forms and support hours agreed with clinics.</li>
+  </ul>
+
+  <div class="callout green">
+    <span class="label">The honest verdict rule</span>
+    <p>If a box is unticked, the answer is “not ready”, regardless of how well the demo went. That is cheaper than discovering it with real patients.</p>
+  </div>
+
+  <div class="footer">
+    Samba Health — Simple Fix Plan · Companion to <i>Samba-Health-Production-Plan.pdf</i> · November 2026<br>
+    Effort is engineer-days for one experienced engineer, including tests, excluding review latency. Verify provider pricing and legal requirements in your jurisdiction.
+  </div>
+</div>
+
+</body>
+</html>

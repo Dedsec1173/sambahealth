@@ -1,6 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { createGzip, gzip } from "node:zlib";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -19,7 +20,26 @@ import {
   shouldAutoRemind,
 } from "./access-reminders.mjs";
 import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecordOtpSend, isOtpSendLocked, pruneOtpSendState as guardPruneOtpSendState } from "./otp-guards.mjs";
-import { createStoreSync, OTP_SEND_STATE_KEY } from "./store.mjs";
+import {
+  applyRemoteDocument,
+  createStoreSync,
+  hydrateCollectionDefaults,
+  OTP_SEND_STATE_KEY,
+  STORE_COLLECTIONS,
+} from "./store.mjs";
+import {
+  IDEMPOTENCY_MAX_RESPONSE_BYTES,
+  idempotencyExpiresAt,
+  idempotencyId,
+  idempotencyState,
+  normalizeIdempotencyKey,
+  requestFingerprint,
+} from "./idempotency.mjs";
+import { createMutationTracker } from "./mutation-tracker.mjs";
+import { newOutboxRecord, processOutbox } from "./outbox.mjs";
+import { paginateItems, parsePageRequest } from "./pagination.mjs";
+import { createS3Client, loadS3Config } from "./s3-media.mjs";
+import { startBackupScheduler } from "./backup.mjs";
 import {
   CLINIC_TZ,
   clinicDayKey,
@@ -48,6 +68,29 @@ import {
   runCompanionAgent,
   sanitizeHistory,
 } from "./ai.mjs";
+import { DEFAULT_PIN_PEPPER, validateProductionConfig } from "./config.mjs";
+import {
+  hashOtpCode,
+  hashPin,
+  hashPinSync,
+  hashSessionToken,
+  newSessionToken,
+  tokenFingerprint,
+  verifyPin,
+} from "./auth.mjs";
+import { createLoginGuard, loginKeys } from "./login-guard.mjs";
+import {
+  acceptsGzip,
+  badJsonError,
+  bodyLimitError,
+  clientIp,
+  corsHeaders,
+  isOriginAllowed,
+  isTextContentType,
+  parseAllowedOrigins,
+  securityHeaders,
+} from "./http-hardening.mjs";
+import { createObservability } from "./observability.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -60,19 +103,77 @@ const PROVIDER_WEB_ROOT = process.env.SAMBA_PROVIDER_WEB_ROOT
   ? process.env.SAMBA_PROVIDER_WEB_ROOT
   : join(__dirname, "..", "apps", "provider-web", "dist");
 const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "true";
-// Demo clinician logins (nkomo / deido / bonanjo / admin, PIN 123456) are the
-// pilot's documented demo accounts. They used to be created on EVERY boot even
-// with SEED_DEMO=false, so a production database always carried four accounts
-// whose PIN is published in the README. Set DEMO_CLINICIANS=false on a real
-// deployment; the default keeps the current pilot behaviour unchanged.
-const DEMO_CLINICIANS = String(process.env.DEMO_CLINICIANS ?? "true").toLowerCase() !== "false";
-const PIN_PEPPER = process.env.PIN_PEPPER || "samba-health-pin-pepper";
+// Demo clinician logins (nkomo / deido / bonanjo / admin, PIN 123456) are test
+// fixtures, not production accounts. They are OFF unless DEMO_CLINICIANS is
+// explicitly enabled, and production startup rejects them (see config.mjs).
+const DEMO_CLINICIANS = String(process.env.DEMO_CLINICIANS ?? "false").toLowerCase() === "true";
+const PIN_PEPPER = process.env.PIN_PEPPER || DEFAULT_PIN_PEPPER;
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
 const AVATAR_MAX_BYTES = 900 * 1024;
+// Phase 2 / P0-09: avatars go to S3-compatible storage when configured; the
+// local media directory remains the zero-config development fallback.
+const S3_MEDIA = createS3Client({ config: loadS3Config() });
+
+// --- Phase 1: sessions, throttling and HTTP limits -------------------------
+const PRODUCTION = String(process.env.NODE_ENV || "development") === "production";
+
+function positiveNumber(value, fallback) {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+// Patient sessions last a month; a clinician shift lasts 12 hours by default.
+const PATIENT_SESSION_TTL_MS =
+  positiveNumber(process.env.PATIENT_SESSION_DAYS, 30) * 86400000;
+const PROVIDER_SESSION_TTL_MS =
+  positiveNumber(process.env.PROVIDER_SESSION_HOURS, 12) * 3600000;
+const MAX_SESSIONS_PER_ACCOUNT = positiveNumber(
+  process.env.MAX_SESSIONS_PER_ACCOUNT,
+  10,
+);
+const SESSION_TOUCH_MS = 5 * 60 * 1000;
+const MAX_JSON_BYTES = positiveNumber(process.env.MAX_JSON_BYTES, 1024 * 1024);
+// Profile/avatar routes carry a base64 image; the decoded image is still capped
+// at AVATAR_MAX_BYTES by saveAvatarFile().
+const MAX_MEDIA_JSON_BYTES = positiveNumber(
+  process.env.MAX_MEDIA_JSON_BYTES,
+  8 * 1024 * 1024,
+);
+const TRUST_PROXY = String(process.env.TRUST_PROXY || "false").toLowerCase() === "true";
+const ALLOWED_ORIGINS = parseAllowedOrigins(process.env.ALLOWED_ORIGINS, {
+  production: PRODUCTION,
+});
+const FORCE_HTTPS =
+  process.env.FORCE_HTTPS != null
+    ? String(process.env.FORCE_HTTPS).toLowerCase() === "true"
+    : PRODUCTION;
+const loginGuard = createLoginGuard();
+const IDEMPOTENCY_HEADER = "idempotency-key";
+const metrics = {
+  startedAt: new Date().toISOString(),
+  requests: 0,
+  responses5xx: 0,
+  loginFailures: 0,
+  loginLockouts: 0,
+  sessionsIssued: 0,
+  sessionsRevoked: 0,
+  idempotencyReplays: 0,
+  idempotencyConflicts: 0,
+};
+const observability = createObservability({
+  service: "samba-health-api",
+  metrics,
+  enabled: String(process.env.REQUEST_LOG ?? "true").toLowerCase() !== "false",
+  slowMs: positiveNumber(process.env.SLOW_REQUEST_MS, 1000),
+});
 // How often the unattended consent-reminder sweep runs. 0 disables the timer
 // (the admin route still works), which is what the HTTP tests use.
 const sweepEnv = Number(process.env.REMINDER_SWEEP_MINUTES ?? 60);
 const REMINDER_SWEEP_MINUTES = Number.isFinite(sweepEnv) ? Math.max(0, sweepEnv) : 60;
+// Reminder sends are queued and drained by this worker. 0 disables the timer
+// (rows stay pending); useful for HTTP tests that never want background work.
+const outboxEnv = Number(process.env.OUTBOX_INTERVAL_MS ?? 3000);
+const OUTBOX_INTERVAL_MS = Number.isFinite(outboxEnv) ? Math.max(0, outboxEnv) : 3000;
 
 // --- OTP delivery + verification abuse guards (env-tunable, sensible defaults) ---
 // NOTIFY_MODE=log   → never call live providers, always log (kill-switch)
@@ -97,6 +198,18 @@ const REQUIRE_VERIFIED = String(process.env.REQUIRE_VERIFIED || "false").toLower
 // MONGODB_URI unset -> the previous synchronous JSON store at STORE_PATH
 const MONGODB_URI = String(process.env.MONGODB_URI || "").trim();
 const MONGODB_DB = process.env.MONGODB_DB || "samba";
+
+// Fail closed before connecting to anything: production must not run on the
+// JSON fallback, a default pepper, demo accounts, log-only OTP or unverified users.
+const CONFIG_CHECK = validateProductionConfig(process.env);
+for (const message of CONFIG_CHECK.warnings) {
+  process.stderr.write(`[config] warning: ${message}\n`);
+}
+if (!CONFIG_CHECK.ok) {
+  process.stderr.write("[config] Refusing to start with an unsafe production configuration:\n");
+  for (const message of CONFIG_CHECK.errors) process.stderr.write(`  - ${message}\n`);
+  process.exit(1);
+}
 const STORE_SYNC_DEBOUNCE_MS = Number(process.env.STORE_SYNC_DEBOUNCE_MS || 250);
 // Hard cap on staleness: a debounced write is forced out within this window even
 // if no signal ever reaches us (SIGTERM cannot be delivered on Windows).
@@ -117,6 +230,17 @@ const storeSync = createStoreSync({
 const AI_CONFIG = loadAiConfig();
 const AI_STATUS = describeAi();
 const AI_MAX_PROMPT_CHARS = 2000;
+const HEALTH_TOKEN = String(process.env.HEALTH_TOKEN || "").trim();
+
+/** Constant-time check for the internal diagnostics token. No token = disabled. */
+function healthDetailsAllowed(req) {
+  if (!HEALTH_TOKEN) return false;
+  const match = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization || ""));
+  if (!match) return false;
+  const given = createHash("sha256").update(match[1]).digest();
+  const expected = createHash("sha256").update(HEALTH_TOKEN).digest();
+  return timingSafeEqual(given, expected);
+}
 
 const MIME = {
   ".html": "text/html; charset=utf-8",
@@ -241,8 +365,23 @@ const seedProviders = {
   },
 };
 
-const store = await loadStore();
+const loadedStore = await loadStore();
+const mutationTracker = createMutationTracker(loadedStore, STORE_COLLECTIONS);
+let store = mutationTracker.proxy;
+const sessionIndex = new Map();
+// Consent share codes are unique enough to index in memory; this replaces the
+// per-request scan of every wallet. Mongo gets the same path via its index.
+const consentIndex = new Map();
+// Phase 2 / P1-01: username and clinician-roster lookups no longer scan every
+// wallet/link on each request. Both caches are invalidated on local writes and
+// change-stream updates.
+const usernameIndex = new Map();
+let careLinkIndex = null;
 ensureSeedClinicians();
+migrateLegacySessions();
+reindexConsents();
+reindexUsernames();
+pruneExpiredIdempotency();
 let healedRecords = false;
 for (const wallet of Object.values(store.wallets || {})) {
   if (ensureWalletClinicalRecords(wallet)) healedRecords = true;
@@ -250,6 +389,8 @@ for (const wallet of Object.values(store.wallets || {})) {
 if (healedRecords) persist();
 // Make the first (seed/heal) write durable before we start serving.
 await storeSync.flush();
+storeSync.onRemoteChange?.(applyRemoteChange);
+await storeSync.startWatching?.();
 
 function normalizePhone(value) {
   let digits = String(value || "").replace(/\D/g, "");
@@ -261,10 +402,6 @@ function normalizePhone(value) {
     digits = digits.slice(1);
   }
   return digits;
-}
-
-function hashPin(pin) {
-  return createHash("sha256").update(`${PIN_PEPPER}:${String(pin)}`).digest("hex");
 }
 
 function normalizeEmail(value) {
@@ -484,9 +621,7 @@ function resolvePatientAccount(identifier) {
   }
   const username = normalizeUsername(raw);
   if (/^[a-z0-9._-]{3,32}$/.test(username)) {
-    const wallet = allWallets().find(
-      (item) => normalizeUsername(item.patient?.username) === username && item.auth?.pinHash,
-    );
+    const wallet = walletByUsername(username);
     if (!wallet?.patient) return null;
     return {
       audience: "patient",
@@ -590,7 +725,7 @@ async function issueOtp({ audience, accountId, purpose, channel, dest }) {
   const code = makeOtpCode();
   const key = otpKey(audience, accountId, purpose);
   store.otps[key] = {
-    codeHash: hashPin(code),
+    codeHash: hashOtpCode(code, PIN_PEPPER),
     channel,
     dest,
     purpose,
@@ -626,7 +761,7 @@ function consumeOtp({ audience, accountId, purpose, code }) {
     persist();
     return { ok: false, error: "Too many attempts. Request a new code." };
   }
-  if (entry.codeHash !== hashPin(String(code || "").trim())) {
+  if (entry.codeHash !== hashOtpCode(code, PIN_PEPPER)) {
     persist();
     return { ok: false, error: "Incorrect code." };
   }
@@ -635,21 +770,249 @@ function consumeOtp({ audience, accountId, purpose, code }) {
   return { ok: true };
 }
 
+function sessionTtlMs(audience) {
+  return audience === "provider" ? PROVIDER_SESSION_TTL_MS : PATIENT_SESSION_TTL_MS;
+}
+
+function ensureSessions() {
+  if (!Array.isArray(store.sessions)) store.sessions = [];
+  return store.sessions;
+}
+
+function reindexSessions() {
+  sessionIndex.clear();
+  const now = Date.now();
+  for (const session of ensureSessions()) {
+    if (!session?.tokenHash || session.revokedAt) continue;
+    if (new Date(session.expiresAt).getTime() <= now) continue;
+    sessionIndex.set(session.tokenHash, session);
+  }
+}
+
+/**
+ * One-time migration from the old plaintext `auth.token` / `clinician.token`
+ * fields. We know the old token at boot, so it can be hashed into a real
+ * session instead of logging every existing user out. The plaintext field is
+ * removed from the store either way.
+ */
+function migrateLegacySessions() {
+  ensureSessions();
+  let changed = false;
+  const now = Date.now();
+  const seen = new Set(store.sessions.map((session) => session.tokenHash));
+
+  const adopt = (legacyToken, audience, accountId) => {
+    const token = String(legacyToken || "");
+    if (!token) return false;
+    const tokenHash = hashSessionToken(token);
+    if (!seen.has(tokenHash)) {
+      seen.add(tokenHash);
+      store.sessions.push({
+        id: randomUUID(),
+        audience,
+        accountId,
+        tokenHash,
+        createdAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + sessionTtlMs(audience)).toISOString(),
+        lastUsedAt: new Date(now).toISOString(),
+        revokedAt: null,
+      });
+    }
+    return true;
+  };
+
+  for (const wallet of Object.values(store.wallets || {})) {
+    if (wallet?.auth?.token && adopt(wallet.auth.token, "patient", wallet.auth.phone)) {
+      delete wallet.auth.token;
+      changed = true;
+    }
+  }
+  for (const clinician of Object.values(store.clinicians || {})) {
+    if (clinician?.token && adopt(clinician.token, "provider", clinician.username)) {
+      delete clinician.token;
+      changed = true;
+    }
+  }
+
+  reindexSessions();
+  if (changed) persistCritical();
+}
+
+function reindexConsents() {
+  consentIndex.clear();
+  for (const wallet of Object.values(store.wallets || {})) {
+    for (const grant of wallet?.consents || []) {
+      const code = String(grant?.shareCode || "").toUpperCase().replace(/\s+/g, "");
+      if (!code) continue;
+      if (!consentIndex.has(code)) consentIndex.set(code, []);
+      consentIndex.get(code).push({ wallet, grant });
+    }
+  }
+}
+
+function indexConsent(wallet, grant) {
+  const code = String(grant?.shareCode || "").toUpperCase().replace(/\s+/g, "");
+  if (!code) return;
+  if (!consentIndex.has(code)) consentIndex.set(code, []);
+  const entries = consentIndex.get(code);
+  if (!entries.some((entry) => entry.grant === grant)) entries.push({ wallet, grant });
+}
+
+function reindexConsentsForWallet(wallet, phoneKey) {
+  for (const [code, entries] of consentIndex) {
+    const kept = entries.filter(
+      (entry) =>
+        entry.wallet !== wallet &&
+        String(entry.wallet?.auth?.phone || "") !== String(phoneKey || ""),
+    );
+    if (kept.length) consentIndex.set(code, kept);
+    else consentIndex.delete(code);
+  }
+  for (const grant of wallet?.consents || []) indexConsent(wallet, grant);
+}
+
+/** Apply a write made by another API instance without echoing it back. */
+function applyRemoteChange(change) {
+  const descriptor = STORE_COLLECTIONS.find((item) => item.collection === change.collection);
+  if (!descriptor) return;
+  mutationTracker.withoutTracking(() => {
+    applyRemoteDocument(store, descriptor, change.id, change.operationType, change.document);
+  });
+  if (descriptor.collection === "sessions") reindexSessions();
+  if (descriptor.collection === "wallets") {
+    reindexConsentsForWallet(store.wallets?.[change.id] || null, change.id);
+    reindexUsernames();
+  }
+  if (descriptor.collection === "careLinks") invalidateCareLinkIndex();
+}
+
+function createSession(audience, accountId) {
+  ensureSessions();
+  const now = Date.now();
+  const active = store.sessions
+    .filter(
+      (session) =>
+        session.audience === audience &&
+        session.accountId === accountId &&
+        !session.revokedAt &&
+        new Date(session.expiresAt).getTime() > now,
+    )
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+
+  while (active.length >= MAX_SESSIONS_PER_ACCOUNT) {
+    const oldest = active.shift();
+    oldest.revokedAt = new Date(now).toISOString();
+    sessionIndex.delete(oldest.tokenHash);
+    metrics.sessionsRevoked += 1;
+  }
+
+  const token = newSessionToken();
+  const session = {
+    id: randomUUID(),
+    audience,
+    accountId,
+    tokenHash: hashSessionToken(token),
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + sessionTtlMs(audience)).toISOString(),
+    lastUsedAt: new Date(now).toISOString(),
+    revokedAt: null,
+  };
+  store.sessions.push(session);
+  sessionIndex.set(session.tokenHash, session);
+  metrics.sessionsIssued += 1;
+  persistCritical();
+  return { token, expiresAt: session.expiresAt };
+}
+
+function sessionForToken(token, audience) {
+  if (!token) return null;
+  const tokenHash = hashSessionToken(token);
+  let session = sessionIndex.get(tokenHash);
+  if (!session) {
+    ensureSessions();
+    session = store.sessions.find((item) => item.tokenHash === tokenHash) || null;
+    if (!session) return null;
+    sessionIndex.set(tokenHash, session);
+  }
+  if (session.audience !== audience || session.revokedAt) return null;
+  if (new Date(session.expiresAt).getTime() <= Date.now()) {
+    session.revokedAt = new Date().toISOString();
+    sessionIndex.delete(tokenHash);
+    persist();
+    return null;
+  }
+  const lastUsed = new Date(session.lastUsedAt || session.createdAt || 0).getTime();
+  if (Date.now() - lastUsed > SESSION_TOUCH_MS) {
+    // In-memory only: writing this on every request would turn reads into writes.
+    session.lastUsedAt = new Date().toISOString();
+  }
+  return session;
+}
+
+function revokeSessionToken(token) {
+  if (!token) return 0;
+  const tokenHash = hashSessionToken(token);
+  ensureSessions();
+  const session = store.sessions.find((item) => item.tokenHash === tokenHash);
+  if (!session || session.revokedAt) return 0;
+  session.revokedAt = new Date().toISOString();
+  sessionIndex.delete(tokenHash);
+  metrics.sessionsRevoked += 1;
+  persistCritical();
+  return 1;
+}
+
+function revokeAllSessions(audience, accountId) {
+  ensureSessions();
+  let revoked = 0;
+  for (const session of store.sessions) {
+    if (
+      session.audience !== audience ||
+      session.accountId !== accountId ||
+      session.revokedAt
+    ) {
+      continue;
+    }
+    session.revokedAt = new Date().toISOString();
+    sessionIndex.delete(session.tokenHash);
+    revoked += 1;
+  }
+  if (revoked) {
+    metrics.sessionsRevoked += revoked;
+    persistCritical();
+  }
+  return revoked;
+}
+
+function pruneSessions() {
+  ensureSessions();
+  const cutoff = Date.now() - 7 * 86400000;
+  const before = store.sessions.length;
+  store.sessions = store.sessions.filter((session) => {
+    const expires = new Date(session.expiresAt).getTime();
+    if (Number.isFinite(expires) && expires > cutoff) return true;
+    const revoked = new Date(session.revokedAt || 0).getTime();
+    return Number.isFinite(revoked) && revoked > cutoff;
+  });
+  reindexSessions();
+  if (store.sessions.length !== before) persist();
+}
+
 function issuePatientSession(wallet) {
-  wallet.auth.token = randomUUID();
-  persist();
+  const session = createSession("patient", wallet.auth.phone);
   return {
-    token: wallet.auth.token,
+    token: session.token,
+    sessionExpiresAt: session.expiresAt,
     patient: wallet.patient,
     ...walletPayload(wallet),
   };
 }
 
 function issueProviderSession(clinician) {
-  clinician.token = randomUUID();
-  persist();
+  const session = createSession("provider", clinician.username);
   return {
-    token: clinician.token,
+    token: session.token,
+    sessionExpiresAt: session.expiresAt,
     name: clinician.fullName,
     role: clinician.role,
     facility: clinician.facility,
@@ -663,13 +1026,19 @@ function newSambaId() {
 }
 
 function emptyStore() {
-  return { wallets: {}, clinicians: {}, careLinks: [], messages: [], appointments: [], refillRequests: [], otps: {}, billing: { accounts: [], payments: [], preferences: {} } };
+  // Every registered collection gets its empty shape here. Keep billing's
+  // nested defaults because its descriptor is a single document.
+  return hydrateCollectionDefaults({}, {
+    wallets: {},
+    clinicians: {},
+    billing: { accounts: [], payments: [], preferences: {} },
+  });
 }
 
 function seedDemoStore(empty) {
   empty.wallets["677124408"] = {
     patient: structuredClone(demoPatient),
-    auth: { phone: "677124408", pinHash: hashPin("123456"), token: null },
+    auth: { phone: "677124408", pinHash: hashPinSync("123456", PIN_PEPPER) },
     appointment: {
       id: "rdv-1",
       clinicianId: "clin-nkomo",
@@ -710,16 +1079,9 @@ function seedDemoStore(empty) {
 /** Normalize a raw store snapshot (JSON file or MongoDB) into the in-memory shape. */
 function normalizeSnapshot(raw) {
   if (raw.wallets && typeof raw.wallets === "object") {
-    return {
+    return hydrateCollectionDefaults(raw, {
       wallets: raw.wallets,
       clinicians: raw.clinicians && typeof raw.clinicians === "object" ? raw.clinicians : {},
-      careLinks: Array.isArray(raw.careLinks) ? raw.careLinks : [],
-      messages: Array.isArray(raw.messages) ? raw.messages : [],
-      appointments: Array.isArray(raw.appointments) ? raw.appointments : [],
-      refillRequests: Array.isArray(raw.refillRequests) ? raw.refillRequests : [],
-      otps: raw.otps && typeof raw.otps === "object" ? raw.otps : {},
-      [OTP_SEND_STATE_KEY]:
-        raw[OTP_SEND_STATE_KEY] && typeof raw[OTP_SEND_STATE_KEY] === "object" ? raw[OTP_SEND_STATE_KEY] : {},
       billing:
         raw.billing && typeof raw.billing === "object"
           ? {
@@ -731,7 +1093,7 @@ function normalizeSnapshot(raw) {
                   : {},
             }
           : { accounts: [], payments: [], preferences: {} },
-    };
+    });
   }
   // Migrate a legacy single-patient store into wallets-by-phone.
   const migrated = emptyStore();
@@ -794,14 +1156,214 @@ async function loadStore() {
  * Mongo mode: debounced dirty-collection sync to Atlas.
  */
 function persist() {
+  invalidateCareLinkIndex();
   if (!Array.isArray(store.messages)) store.messages = [];
   if (!Array.isArray(store.appointments)) store.appointments = [];
   if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
   if (!Array.isArray(store.labOrders)) store.labOrders = [];
   if (!Array.isArray(store.referrals)) store.referrals = [];
+  if (!Array.isArray(store.outbox)) store.outbox = [];
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   ensureBilling();
-  storeSync.persist(store);
+  storeSync.persist(store, mutationTracker.take());
+}
+
+/**
+ * A credential or consent change must not sit in the debounce window. JSON mode
+ * is already synchronous; Mongo mode flushes immediately, while the regular
+ * 250 ms debounce remains for chatty, less critical writes.
+ */
+function persistCritical() {
+  persist();
+  const pending = storeSync.flush();
+  if (pending && typeof pending.catch === "function") {
+    pending.catch((error) => {
+      process.stderr.write(`[store] critical flush failed: ${error?.message || error}\n`);
+    });
+  }
+}
+
+function ensureOutbox() {
+  if (!Array.isArray(store.outbox)) store.outbox = [];
+  return store.outbox;
+}
+
+/**
+ * Queue a reminder before touching the network. The request returns as soon as
+ * the row is durable in memory; the worker below retries with backoff and marks
+ * permanently failed rows `dead` for operator inspection.
+ */
+function queueOutbox({ channel, to, subject, text, kind, walletPhone, actor }) {
+  const record = newOutboxRecord({
+    channel,
+    to,
+    subject,
+    text,
+    kind,
+    walletPhone,
+    actor,
+  });
+  ensureOutbox().push(record);
+  return record;
+}
+
+let outboxDraining = false;
+
+async function persistCriticalNow() {
+  persist();
+  await storeSync.flush();
+}
+
+async function drainOutbox() {
+  if (outboxDraining) return { skipped: true };
+  outboxDraining = true;
+  try {
+    return await drainOutboxBatch();
+  } finally {
+    outboxDraining = false;
+  }
+}
+
+async function drainOutboxBatch() {
+  const records = ensureOutbox();
+  const result = await processOutbox({
+    records,
+    // Flush the claim to Mongo before the gateway call. A crash leaves a
+    // `sending` row with a lease, not a pending row another worker can send
+    // immediately behind our back.
+    beforeBatch: () => persistCriticalNow(),
+    send: async (record) => {
+      if (record.channel === "sms") {
+        return sendSmsLive({ to: record.to, message: record.text });
+      }
+      if (record.channel === "email") {
+        return sendEmailLive({ to: record.to, subject: record.subject, text: record.text });
+      }
+      return { ok: false, error: `Unknown outbox channel: ${record.channel}` };
+    },
+    log: (line) => process.stderr.write(`${line}\n`),
+  });
+  if (result.attempted && !result.skipped) persistCritical();
+  return result;
+}
+
+function ensureIdempotencyStore() {
+  if (!store.idempotency || typeof store.idempotency !== "object" || Array.isArray(store.idempotency)) {
+    store.idempotency = {};
+  }
+  return store.idempotency;
+}
+
+function pruneExpiredIdempotency(now = Date.now()) {
+  const records = ensureIdempotencyStore();
+  let removed = 0;
+  for (const [id, record] of Object.entries(records)) {
+    if (idempotencyState(record, record?.fingerprint, now) === "missing") {
+      delete records[id];
+      removed += 1;
+    }
+  }
+  if (removed) persist();
+  return removed;
+}
+
+function idempotencyBodyLimit(path) {
+  return /\/(?:profile|avatar)(?:\/|$)/.test(path) ? MAX_MEDIA_JSON_BYTES : MAX_JSON_BYTES;
+}
+
+/**
+ * Opt-in replay for authenticated writes. This runs before the route so a
+ * retry never reaches a mutation; the body is cached for the normal handler.
+ * Returns false when the response has already been sent.
+ */
+async function prepareIdempotency(req, res, method, path) {
+  if (!["POST", "PUT", "PATCH", "DELETE"].includes(method)) return true;
+  if (!path.startsWith("/v1/") || path.startsWith("/v1/auth/") || path.startsWith("/v1/companion/")) {
+    return true;
+  }
+  const rawKey = req.headers[IDEMPOTENCY_HEADER];
+  if (!rawKey) return true;
+  const key = normalizeIdempotencyKey(Array.isArray(rawKey) ? rawKey[0] : rawKey);
+  if (!key) {
+    send(res, 400, { error: "Idempotency-Key must be 8-128 URL-safe characters." });
+    return false;
+  }
+  const token = bearerToken(req);
+  // Do not cache an unauthenticated request: the route must stay free to 401.
+  if (!token) return true;
+
+  const body = await readBody(req, idempotencyBodyLimit(path));
+  const tokenHash = hashSessionToken(token);
+  const id = idempotencyId(tokenHash, method, path, key);
+  const fingerprint = requestFingerprint({ method, path, body });
+  const records = ensureIdempotencyStore();
+  const now = Date.now();
+  // JSON mode has no TTL index; keep the map bounded on long-running dev servers.
+  if (Object.keys(records).length > 500) pruneExpiredIdempotency(now);
+  const existing = records[id];
+  const state = idempotencyState(existing, fingerprint, now);
+
+  if (state === "replay") {
+    metrics.idempotencyReplays += 1;
+    send(res, existing.status, existing.body, { "Idempotency-Replayed": "true" });
+    return false;
+  }
+  if (state === "conflict") {
+    metrics.idempotencyConflicts += 1;
+    send(res, 409, {
+      error: "This Idempotency-Key was already used for a different request.",
+    });
+    return false;
+  }
+  if (state === "pending") {
+    metrics.idempotencyConflicts += 1;
+    send(res, 409, { error: "A request with this Idempotency-Key is still in progress." });
+    return false;
+  }
+
+  const record = {
+    tokenHash,
+    method,
+    path,
+    key,
+    fingerprint,
+    status: 0,
+    body: null,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: idempotencyExpiresAt(now),
+    completedAt: null,
+  };
+  records[id] = record;
+  persistCritical();
+  res._idempotency = { id, fingerprint };
+  return true;
+}
+
+/** Store a successful response, or drop the pending record after an error. */
+function finishIdempotency(res, status, body) {
+  const pending = res._idempotency;
+  if (!pending) return;
+  res._idempotency = null;
+  const records = ensureIdempotencyStore();
+  const record = records[pending.id];
+  if (!record || record.fingerprint !== pending.fingerprint) return;
+  const ok = status >= 200 && status < 300;
+  let serialized = "";
+  try {
+    serialized = JSON.stringify(body ?? null);
+  } catch {
+    serialized = "";
+  }
+  if (ok && Buffer.byteLength(serialized, "utf8") <= IDEMPOTENCY_MAX_RESPONSE_BYTES) {
+    record.status = status;
+    record.body = body ?? null;
+    record.completedAt = new Date().toISOString();
+    persistCritical();
+    return;
+  }
+  // Never replay a large response or an error: the client may safely retry.
+  delete records[pending.id];
+  persist();
 }
 
 function clinicianPublic(clinician) {
@@ -827,7 +1389,7 @@ function clinicianPublic(clinician) {
   };
 }
 
-function saveAvatarFile(kind, id, dataUrl) {
+async function saveAvatarFile(kind, id, dataUrl) {
   const raw = String(dataUrl || "").trim();
   const match = raw.match(/^data:(image\/(png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
   if (!match) {
@@ -851,36 +1413,75 @@ function saveAvatarFile(kind, id, dataUrl) {
     String(id || "user")
       .replace(/[^a-zA-Z0-9_-]/g, "")
       .slice(0, 64) || "user";
+  const filename = `${safeId}.${subtype === "jpeg" ? "jpg" : subtype}`;
+  const key = `avatars/${safeKind}/${filename}`;
+  if (S3_MEDIA.configured) {
+    try {
+      const uploaded = await S3_MEDIA.putObject({
+        key,
+        body: buffer,
+        contentType: `image/${subtype}`,
+      });
+      if (!uploaded.ok) return { ok: false, error: "Photo storage is unavailable. Try again." };
+      return {
+        ok: true,
+        photoUrl: S3_MEDIA.publicUrl(key) || `/media/${key}?v=${Date.now()}`,
+      };
+    } catch {
+      return { ok: false, error: "Photo storage is unavailable. Try again." };
+    }
+  }
   const dir = join(MEDIA_ROOT, "avatars", safeKind);
   mkdirSync(dir, { recursive: true });
-  const filename = `${safeId}.${subtype === "jpeg" ? "jpg" : subtype}`;
   const abs = join(dir, filename);
   writeFileSync(abs, buffer);
   return {
     ok: true,
-    photoUrl: `/media/avatars/${safeKind}/${filename}?v=${Date.now()}`,
+    photoUrl: `/media/${key}?v=${Date.now()}`,
   };
 }
 
-function serveMedia(req, res, urlPath) {
+async function serveMedia(req, res, urlPath) {
   const relative = decodeURIComponent(String(urlPath || "").replace(/^\/media\/?/, ""));
-  if (!relative || relative.includes("\0")) return false;
+  if (!relative || relative.includes("\0") || relative.includes("..")) return false;
   const abs = normalize(join(MEDIA_ROOT, relative));
   const root = normalize(MEDIA_ROOT);
-  if (abs !== root && !abs.startsWith(root + "/") && !abs.startsWith(root + "\\")) {
-    return false;
+  if (abs === root || abs.startsWith(root + "/") || abs.startsWith(root + "\\")) {
+    if (existsSync(abs) && statSync(abs).isFile()) {
+      const type = MIME[extname(abs).toLowerCase()] || "application/octet-stream";
+      const stats = statSync(abs);
+      res.writeHead(200, {
+        "Content-Type": type,
+        "Content-Length": stats.size,
+        "Cache-Control": "private, max-age=86400",
+        ...securityHeaders({ production: PRODUCTION }),
+        ...corsHeaders(req, ALLOWED_ORIGINS),
+      });
+      createReadStream(abs).pipe(res);
+      return true;
+    }
   }
-  if (!existsSync(abs) || !statSync(abs).isFile()) return false;
-  const type = MIME[extname(abs).toLowerCase()] || "application/octet-stream";
-  const stats = statSync(abs);
-  res.writeHead(200, {
-    "Content-Type": type,
-    "Content-Length": stats.size,
-    "Access-Control-Allow-Origin": "*",
-    "Cache-Control": "public, max-age=86400",
-  });
-  createReadStream(abs).pipe(res);
-  return true;
+  if (S3_MEDIA.configured) {
+    try {
+      const object = await S3_MEDIA.getObject(relative);
+      if (object.ok) {
+        const body = Buffer.from(await object.response.arrayBuffer());
+        const type = object.response.headers.get("content-type") || "application/octet-stream";
+        res.writeHead(200, {
+          "Content-Type": type,
+          "Content-Length": body.length,
+          "Cache-Control": "private, max-age=86400",
+          ...securityHeaders({ production: PRODUCTION }),
+          ...corsHeaders(req, ALLOWED_ORIGINS),
+        });
+        res.end(body);
+        return true;
+      }
+    } catch {
+      // Fall through to the caller's 404; never leak provider details.
+    }
+  }
+  return false;
 }
 
 function ensureAppointments() {
@@ -1139,6 +1740,32 @@ function buildReminders(wallet) {
   return reminders.slice(0, 6);
 }
 
+function reindexUsernames() {
+  usernameIndex.clear();
+  for (const [mapKey, wallet] of Object.entries(store.wallets || {})) {
+    const key = normalizeUsername(wallet?.patient?.username);
+    if (key) usernameIndex.set(key, mapKey);
+  }
+}
+
+function walletByUsername(value) {
+  const key = normalizeUsername(value);
+  if (!key) return null;
+  const cached = usernameIndex.get(key);
+  if (cached && store.wallets?.[cached]?.auth?.pinHash) return store.wallets[cached];
+  for (const [mapKey, wallet] of Object.entries(store.wallets || {})) {
+    if (normalizeUsername(wallet?.patient?.username) === key && wallet?.auth?.pinHash) {
+      usernameIndex.set(key, mapKey);
+      return wallet;
+    }
+  }
+  return null;
+}
+
+function invalidateCareLinkIndex() {
+  careLinkIndex = null;
+}
+
 function patientCareTeam(patientPhone) {
   const links = (store.careLinks || []).filter(
     (item) => item.patientPhone === patientPhone && item.status === "active",
@@ -1361,8 +1988,7 @@ function ensureSeedClinicians() {
     store.clinicians[username] = {
       id: `clin-${username}`,
       username,
-      pinHash: hashPin(seed.pin),
-      token: null,
+      pinHash: hashPinSync(seed.pin, PIN_PEPPER),
       fullName: seed.name,
       title: seed.title,
       role: seed.role,
@@ -1390,8 +2016,9 @@ function ensureSeedClinicians() {
 }
 
 function clinicianByToken(token) {
-  if (!token) return null;
-  return Object.values(store.clinicians || {}).find((item) => item.token && item.token === token) || null;
+  const session = sessionForToken(token, "provider");
+  if (!session) return null;
+  return store.clinicians[session.accountId] || null;
 }
 
 function requireClinicianAuth(req, res) {
@@ -1431,7 +2058,14 @@ function careRelationshipExists(clinicianId, patientPhone) {
 }
 
 function linksForClinician(clinicianId) {
-  return (store.careLinks || []).filter((item) => item.clinicianId === clinicianId);
+  if (!careLinkIndex) {
+    careLinkIndex = new Map();
+    for (const link of store.careLinks || []) {
+      if (!careLinkIndex.has(link.clinicianId)) careLinkIndex.set(link.clinicianId, []);
+      careLinkIndex.get(link.clinicianId).push(link);
+    }
+  }
+  return careLinkIndex.get(clinicianId) || [];
 }
 
 /**
@@ -1465,34 +2099,72 @@ async function deliverRenewalReminder({ clinician, link, wallet, grant, auto = f
   };
   store.messages.push(message);
 
-  // Both sends never throw and each has its own timeout, so run them together:
-  // a slow SMS gateway must not delay the email by 10 seconds.
+  // Live mode writes durable rows and returns without waiting on a gateway.
+  // Log mode keeps the old synchronous shape so local tests see `provider: log`.
   const tasks = [];
-  if (phone) {
-    tasks.push(
-      sendSmsLive({ to: phone, message: reminder.sms }).then((result) => ({
+  if (NOTIFY_MODE === "live") {
+    if (phone) {
+      queueOutbox({
         channel: "sms",
-        provider: result.provider,
+        to: phone,
+        text: reminder.sms,
+        kind: "renewal",
+        walletPhone: link.patientPhone,
+        actor: clinicianDisplayName(clinician),
+      });
+      tasks.push({
+        channel: "sms",
+        provider: "queued",
         maskedDest: maskDestination("phone", phone),
-        ok: result.ok,
-        error: result.error,
-      })),
-    );
-  }
-  if (channels.email) {
-    tasks.push(
-      sendEmailLive({
+        ok: true,
+        queued: true,
+      });
+    }
+    if (channels.email) {
+      queueOutbox({
+        channel: "email",
         to: channels.email,
         subject: reminder.subject,
         text: reminder.text,
-      }).then((result) => ({
+        kind: "renewal",
+        walletPhone: link.patientPhone,
+        actor: clinicianDisplayName(clinician),
+      });
+      tasks.push({
         channel: "email",
-        provider: result.provider,
+        provider: "queued",
         maskedDest: maskDestination("email", channels.email),
-        ok: result.ok,
-        error: result.error,
-      })),
-    );
+        ok: true,
+        queued: true,
+      });
+    }
+  } else {
+    if (phone) {
+      tasks.push(
+        sendSmsLive({ to: phone, message: reminder.sms }).then((result) => ({
+          channel: "sms",
+          provider: result.provider,
+          maskedDest: maskDestination("phone", phone),
+          ok: result.ok,
+          error: result.error,
+        })),
+      );
+    }
+    if (channels.email) {
+      tasks.push(
+        sendEmailLive({
+          to: channels.email,
+          subject: reminder.subject,
+          text: reminder.text,
+        }).then((result) => ({
+          channel: "email",
+          provider: result.provider,
+          maskedDest: maskDestination("email", channels.email),
+          ok: result.ok,
+          error: result.error,
+        })),
+      );
+    }
   }
   const attempts = await Promise.all(tasks);
 
@@ -1505,14 +2177,19 @@ async function deliverRenewalReminder({ clinician, link, wallet, grant, auto = f
   // Log mode reports ok without sending anything, so it must not be written
   // into the audit trail as a delivery.
   const reached = attempts
-    .filter((item) => item.ok && item.provider !== "log")
+    .filter((item) => item.ok && item.provider !== "log" && !item.queued)
     .map((item) => item.channel);
+  const queued = attempts.filter((item) => item.queued).map((item) => item.channel);
+  const delivery = [
+    reached.length ? `app, ${reached.join(", ")}` : "app only",
+    queued.length ? `queued: ${queued.join(", ")}` : "",
+  ]
+    .filter(Boolean)
+    .join("; ");
   addLog(
     wallet,
     clinicianDisplayName(clinician),
-    `${auto ? "Automatic renewal" : "Renewal"} reminder sent (${
-      reached.length ? `app, ${reached.join(", ")}` : "app only"
-    })`,
+    `${auto ? "Automatic renewal" : "Renewal"} reminder sent (${delivery})`,
   );
   return { message, attempts, remindedAt: link.lastReminderAt, language: reminder.language };
 }
@@ -1591,8 +2268,9 @@ function walletByPhone(phone) {
 }
 
 function walletByToken(token) {
-  if (!token) return null;
-  return allWallets().find((item) => item.auth?.token && item.auth.token === token) || null;
+  const session = sessionForToken(token, "patient");
+  if (!session) return null;
+  return store.wallets[session.accountId] || null;
 }
 
 function ensureWallet(phone) {
@@ -1966,6 +2644,47 @@ function companionRecordContext(wallet) {
   return buildRecordContext(wallet, { refills, nextAppointment: scheduled ? appointment : null });
 }
 
+function walletSummaryPayload(wallet) {
+  if (ensureWalletClinicalRecords(wallet)) persist();
+  const appointment = wallet.appointment || emptyAppointment();
+  const status = String(appointment.status || "").toLowerCase();
+  const unscheduled =
+    !appointment ||
+    appointment.id === "none" ||
+    status === "declined" ||
+    status === "none" ||
+    String(appointment.reason || "").toLowerCase().includes("no appointment");
+  const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+  ensureRefills();
+  const verification = ensureVerification(wallet);
+  const billing = phone ? billingSummaryFor(phone) : null;
+  const grants = (wallet.consents || []).filter((item) => grantIsLive(item));
+  return {
+    summary: true,
+    patient: wallet.patient,
+    verification,
+    appointment: unscheduled
+      ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
+      : appointment,
+    reminders: buildReminders(wallet),
+    counts: {
+      records: (wallet.records || []).length,
+      activeConsents: grants.length,
+      logs: (wallet.logs || []).length,
+      refillRequests: store.refillRequests.filter((item) => item.patientPhone === phone).length,
+      careTeam: phone ? patientCareTeam(phone).length : 0,
+    },
+    billing: billing
+      ? {
+          currency: billing.currency,
+          totalBalance: billing.totalBalance,
+          overdueBalance: billing.overdueBalance,
+          openAccounts: billing.openAccounts,
+        }
+      : { currency: "XAF", totalBalance: 0, overdueBalance: 0, openAccounts: 0 },
+  };
+}
+
 function walletPayload(wallet) {
   if (ensureWalletClinicalRecords(wallet)) {
     persist();
@@ -2131,7 +2850,19 @@ function fhirFromRecord(wallet, item) {
   };
 }
 
+function findGrantByCode(code) {
+  const normalized = String(code || "").toUpperCase().replace(/\s+/g, "");
+  const entries = consentIndex.get(normalized) || [];
+  return entries.find((entry) => entry.grant.status === "active") || null;
+}
+
 function findGrant(code, role) {
+  // Indexed path first. The fallback scan repairs a stale index (for example
+  // after a direct store edit) and keeps the old behaviour safe.
+  const indexed = consentIndex.get(String(code || "").toUpperCase().replace(/\s+/g, "")) || [];
+  for (const entry of indexed) {
+    if (entry.grant.role === role && entry.grant.status === "active") return entry;
+  }
   for (const wallet of allWallets()) {
     const grant = (wallet.consents || []).find(
       (item) =>
@@ -2139,7 +2870,10 @@ function findGrant(code, role) {
         item.role === role &&
         item.status === "active",
     );
-    if (grant) return { wallet, grant };
+    if (grant) {
+      indexConsent(wallet, grant);
+      return { wallet, grant };
+    }
   }
   return null;
 }
@@ -2160,26 +2894,41 @@ function resolveProviderWallet(body) {
   return null;
 }
 
-function corsHeaders() {
-  return {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Headers": "Content-Type, Authorization",
-    "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, OPTIONS",
+function send(res, status, body, extraHeaders = {}) {
+  finishIdempotency(res, status, body);
+  const req = res.req;
+  const headers = {
+    ...securityHeaders({ production: PRODUCTION }),
+    ...corsHeaders(req, ALLOWED_ORIGINS),
+    // Every API response can contain PHI or a credential; shared caches must not keep it.
+    "Cache-Control": "no-store",
+    ...extraHeaders,
   };
-}
-
-function send(res, status, body) {
   if (status === 204) {
-    res.writeHead(204, corsHeaders());
+    res.writeHead(204, headers);
     res.end();
     return;
   }
-  const data = JSON.stringify(body);
-  res.writeHead(status, {
-    "Content-Type": "application/json; charset=utf-8",
-    "Content-Length": Buffer.byteLength(data),
-    ...corsHeaders(),
-  });
+
+  const data = Buffer.from(JSON.stringify(body));
+  if (data.length >= 1024 && acceptsGzip(req)) {
+    gzip(data, (error, compressed) => {
+      if (error) {
+        headers["Content-Length"] = data.length;
+        res.writeHead(status, headers);
+        res.end(data);
+        return;
+      }
+      headers["Content-Encoding"] = "gzip";
+      headers.Vary = headers.Vary ? `${headers.Vary}, Accept-Encoding` : "Accept-Encoding";
+      headers["Content-Length"] = compressed.length;
+      res.writeHead(status, headers);
+      res.end(compressed);
+    });
+    return;
+  }
+  headers["Content-Length"] = data.length;
+  res.writeHead(status, headers);
   res.end(data);
 }
 
@@ -2211,8 +2960,9 @@ function serveStatic(req, res, root, urlPath) {
     if (!wantsSpaFallback(urlPath)) {
       res.writeHead(404, {
         "Content-Type": "text/plain; charset=utf-8",
-        "Access-Control-Allow-Origin": "*",
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-store",
+        ...securityHeaders({ production: PRODUCTION }),
+        ...corsHeaders(req, ALLOWED_ORIGINS),
       });
       res.end("Not found");
       return true;
@@ -2229,11 +2979,20 @@ function serveStatic(req, res, root, urlPath) {
     filePath.endsWith("flutter.js") ||
     filePath.endsWith("flutter_service_worker.js") ||
     filePath.endsWith("version.json");
-  res.writeHead(200, {
+  const headers = {
     "Content-Type": type,
-    "Access-Control-Allow-Origin": "*",
     "Cache-Control": isHtml || isEntrypoint ? "no-cache" : "public, max-age=3600",
-  });
+    ...securityHeaders({ production: PRODUCTION, html: isHtml }),
+    ...corsHeaders(req, ALLOWED_ORIGINS),
+  };
+  if (acceptsGzip(req) && isTextContentType(type)) {
+    headers["Content-Encoding"] = "gzip";
+    headers.Vary = headers.Vary ? `${headers.Vary}, Accept-Encoding` : "Accept-Encoding";
+    res.writeHead(200, headers);
+    createReadStream(filePath).pipe(createGzip()).pipe(res);
+    return true;
+  }
+  res.writeHead(200, headers);
   createReadStream(filePath).pipe(res);
   return true;
 }
@@ -2247,22 +3006,52 @@ function serveProvider(req, res, urlPath) {
   return serveStatic(req, res, PROVIDER_WEB_ROOT, relative);
 }
 
-function readBody(req) {
+function readBody(req, limitBytes = MAX_JSON_BYTES) {
+  // Idempotency middleware may have consumed the stream already. Returning the
+  // cached value also makes a double read safe for every route.
+  if (Object.prototype.hasOwnProperty.call(req, "_bodyValue")) {
+    return Promise.resolve(req._bodyValue);
+  }
   return new Promise((resolve, reject) => {
+    const declared = Number(req.headers["content-length"] || 0);
+    if (Number.isFinite(declared) && declared > limitBytes) {
+      reject(bodyLimitError(limitBytes));
+      return;
+    }
     const chunks = [];
-    req.on("data", (chunk) => chunks.push(chunk));
+    let total = 0;
+    let settled = false;
+    req.on("data", (chunk) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > limitBytes) {
+        settled = true;
+        chunks.length = 0;
+        reject(bodyLimitError(limitBytes));
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
       if (chunks.length === 0) {
-        resolve({});
+        req._bodyValue = {};
+        resolve(req._bodyValue);
         return;
       }
       try {
-        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
-      } catch (error) {
-        reject(error);
+        req._bodyValue = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        resolve(req._bodyValue);
+      } catch {
+        reject(badJsonError());
       }
     });
-    req.on("error", reject);
+    req.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
   });
 }
 
@@ -2270,6 +3059,34 @@ const server = createServer(async (req, res) => {
   const url = new URL(req.url || "/", `http://${req.headers.host || "localhost"}`);
   const path = url.pathname;
   const method = req.method || "GET";
+  req.id = randomUUID();
+  res.setHeader("X-Request-Id", req.id);
+  const requestStartedAt = performance.now();
+  let requestRecorded = false;
+  const recordRequest = () => {
+    if (requestRecorded) return;
+    requestRecorded = true;
+    observability.record({
+      requestId: req.id,
+      method,
+      path,
+      status: res.writableFinished || res.headersSent ? res.statusCode : 499,
+      durationMs: performance.now() - requestStartedAt,
+    });
+  };
+  res.once("finish", recordRequest);
+  res.once("close", recordRequest);
+
+  if (FORCE_HTTPS && req.headers["x-forwarded-proto"] === "http" && !path.startsWith("/health")) {
+    res.writeHead(301, { Location: `https://${req.headers.host || "localhost"}${req.url || "/"}` });
+    res.end();
+    return;
+  }
+
+  if (!isOriginAllowed(req, ALLOWED_ORIGINS)) {
+    send(res, 403, { error: "Origin not allowed." });
+    return;
+  }
 
   if (method === "OPTIONS") {
     send(res, 204, null);
@@ -2277,14 +3094,42 @@ const server = createServer(async (req, res) => {
   }
 
   try {
-    if (method === "GET" && path === "/health") {
+    if (!(await prepareIdempotency(req, res, method, path))) return;
+
+    if (method === "GET" && (path === "/health" || path === "/health/live")) {
+      send(res, 200, { ok: true, service: "samba-health-api" });
+      return;
+    }
+
+    if (method === "GET" && path === "/health/ready") {
+      const info = storeSync.describe();
+      const ready = info.mode === "mongo" ? info.connected === true : true;
+      send(res, ready ? 200 : 503, { ready });
+      return;
+    }
+
+    if (method === "GET" && path === "/health/details") {
+      if (!healthDetailsAllowed(req)) {
+        send(res, 404, { error: "Not found." });
+        return;
+      }
       const webMain = join(WEB_ROOT, "main.dart.js");
       send(res, 200, {
         ok: true,
         service: "samba-health-api",
+        uptimeSeconds: Math.round(process.uptime()),
         wallets: Object.keys(store.wallets || {}).length,
         store: storeSync.describe(),
         ai: AI_STATUS,
+        sessions: {
+          active: sessionIndex.size,
+          total: Array.isArray(store.sessions) ? store.sessions.length : 0,
+        },
+        metrics: {
+          ...observability.snapshot(),
+          loginGuardEntries: loginGuard.size(),
+          uptimeSeconds: Math.round(process.uptime()),
+        },
         webRoot: WEB_ROOT,
         webBundle: existsSync(webMain),
       });
@@ -2292,8 +3137,19 @@ const server = createServer(async (req, res) => {
     }
 
     if (method === "GET" && path.startsWith("/media/")) {
-      if (serveMedia(req, res, path)) return;
+      if (await serveMedia(req, res, path)) return;
       send(res, 404, { error: "Not found." });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/wallet/summary") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet. Register first." });
+        return;
+      }
+      send(res, 200, walletSummaryPayload(wallet));
       return;
     }
 
@@ -2463,6 +3319,16 @@ const server = createServer(async (req, res) => {
       const items = store.refillRequests
         .filter((item) => item.patientPhone === wallet.auth.phone)
         .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+      const page = parsePageRequest(url);
+      if (page.requested) {
+        const paged = paginateItems(items, page);
+        send(res, 200, {
+          refillRequests: paged.items,
+          nextCursor: paged.nextCursor,
+          total: items.length,
+        });
+        return;
+      }
       send(res, 200, { refillRequests: items });
       return;
     }
@@ -2907,10 +3773,16 @@ const server = createServer(async (req, res) => {
       markThreadRead(threadId, viewer);
       const thread = buildThreadSummary(patientPhone, clinicianMatch.id, viewer);
       const negotiation = activeNegotiation(patientPhone, clinicianMatch.id);
+      const items = messagesForThread(threadId);
+      const page = parsePageRequest(url);
+      const paged = page.requested
+        ? paginateItems(items, page)
+        : { items, nextCursor: null };
       send(res, 200, {
         thread,
         negotiation,
-        messages: messagesForThread(threadId).map((item) => publicMessage(item)),
+        messages: paged.items.map((item) => publicMessage(item)),
+        ...(page.requested ? { nextCursor: paged.nextCursor, total: items.length } : {}),
       });
       return;
     }
@@ -3151,12 +4023,10 @@ const server = createServer(async (req, res) => {
         send(res, 409, { error: "That license number is already on Samba Health." });
         return;
       }
-      const token = randomUUID();
       const clinician = {
         id: `clin-${username}`,
         username,
-        pinHash: hashPin(pin),
-        token,
+        pinHash: await hashPin(pin, PIN_PEPPER),
         fullName,
         title,
         role,
@@ -3172,9 +4042,10 @@ const server = createServer(async (req, res) => {
         createdAt: new Date().toISOString(),
       };
       store.clinicians[username] = clinician;
-      persist();
+      const session = issueProviderSession(clinician);
       send(res, 201, {
-        token,
+        token: session.token,
+        sessionExpiresAt: session.expiresAt,
         name: clinician.fullName,
         role: clinician.role,
         facility: clinician.facility,
@@ -3187,20 +4058,60 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const key = String(body.username || "").trim().toLowerCase();
       const pin = String(body.pin || "").trim();
+      const keys = loginKeys("provider", key, clientIp(req, TRUST_PROXY));
+      const gate = loginGuard.check(keys);
+      if (!gate.ok) {
+        metrics.loginLockouts += 1;
+        res.setHeader("Retry-After", String(gate.retryAfterSec));
+        send(res, 429, {
+          error: "Too many sign-in attempts. Wait a few minutes and try again.",
+          retryAfterSec: gate.retryAfterSec,
+        });
+        return;
+      }
       const found = store.clinicians[key];
-      if (!found || found.pinHash !== hashPin(pin)) {
+      const verified = found
+        ? await verifyPin(pin, found.pinHash, PIN_PEPPER)
+        : { ok: false, needsRehash: false };
+      if (!found || !verified.ok) {
+        metrics.loginFailures += 1;
+        const failure = loginGuard.recordFailure(keys);
+        if (failure.locked) {
+          metrics.loginLockouts += 1;
+          process.stderr.write(
+            `[security] login lockout (${failure.scope}) for provider ${tokenFingerprint(key)}\n`,
+          );
+          res.setHeader("Retry-After", String(failure.retryAfterSec));
+        }
         send(res, 401, { error: "Incorrect username or PIN." });
         return;
       }
-      found.token = randomUUID();
-      persist();
-      send(res, 200, {
-        token: found.token,
-        name: found.fullName,
-        role: found.role,
-        facility: found.facility,
-        profile: clinicianPublic(found),
-      });
+      loginGuard.recordSuccess(keys);
+      if (verified.needsRehash) {
+        found.pinHash = await hashPin(pin, PIN_PEPPER);
+        persist();
+      }
+      send(res, 200, issueProviderSession(found));
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/logout") {
+      const revoked = revokeSessionToken(bearerToken(req));
+      send(res, 200, { ok: true, revoked });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/auth/sessions/revoke-all") {
+      const patient = walletByToken(bearerToken(req));
+      const clinician = patient ? null : clinicianByToken(bearerToken(req));
+      if (!patient && !clinician) {
+        send(res, 401, { error: "Sign in required." });
+        return;
+      }
+      const revoked = patient
+        ? revokeAllSessions("patient", patient.auth.phone)
+        : revokeAllSessions("provider", clinician.username);
+      send(res, 200, { ok: true, revoked });
       return;
     }
 
@@ -3946,7 +4857,7 @@ const server = createServer(async (req, res) => {
     if (method === "PUT" && path === "/v1/provider/profile") {
       const clinician = requireClinicianAuth(req, res);
       if (!clinician) return;
-      const body = await readBody(req);
+      const body = await readBody(req, MAX_MEDIA_JSON_BYTES);
       const fullName = pickText(body.fullName, clinician.fullName).trim();
       const title = pickText(body.title, clinician.title || "Dr.").trim() || "Dr.";
       const specialty = pickText(body.specialty, clinician.specialty).trim();
@@ -3985,7 +4896,7 @@ const server = createServer(async (req, res) => {
       }
       let photoUrl = clinician.photoUrl || "";
       if (body.photoBase64) {
-        const saved = saveAvatarFile(
+        const saved = await saveAvatarFile(
           "clinician",
           clinician.id || clinician.username,
           body.photoBase64,
@@ -4073,18 +4984,11 @@ const server = createServer(async (req, res) => {
       }
       // Share code alone can resolve the patient wallet.
       if (!grant) {
-        for (const [walletPhone, candidate] of Object.entries(store.wallets || {})) {
-          const found = (candidate.consents || []).find(
-            (item) =>
-              String(item.shareCode || "").toUpperCase().replace(/\s+/g, "") === shareCode &&
-              item.status === "active",
-          );
-          if (found) {
-            wallet = candidate;
-            grant = found;
-            phone = walletPhone;
-            break;
-          }
+        const found = findGrantByCode(shareCode);
+        if (found) {
+          wallet = found.wallet;
+          grant = found.grant;
+          phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
         }
       }
       if (!wallet?.patient) {
@@ -4209,7 +5113,7 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "No patient wallet yet." });
         return;
       }
-      const body = await readBody(req);
+      const body = await readBody(req, MAX_MEDIA_JSON_BYTES);
       const fullName = pickText(body.fullName, wallet.patient.fullName).trim();
       const city = pickText(body.city, wallet.patient.city).trim();
       const birthDate = pickText(body.birthDate, wallet.patient.birthDate).trim();
@@ -4243,7 +5147,7 @@ const server = createServer(async (req, res) => {
       }
       let photoUrl = wallet.patient.photoUrl || "";
       if (body.photoBase64) {
-        const saved = saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
+        const saved = await saveAvatarFile("patient", wallet.auth?.phone || wallet.patient.sambaId, body.photoBase64);
         if (!saved.ok) {
           send(res, 400, { error: saved.error });
           return;
@@ -4330,9 +5234,7 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
-      const usernameTaken = allWallets().some(
-        (item) => normalizeUsername(item.patient?.username) === username && item.auth?.pinHash,
-      );
+      const usernameTaken = Boolean(walletByUsername(username));
       if (usernameTaken) {
         send(res, 409, { error: "That username is already taken. Choose another." });
         return;
@@ -4344,7 +5246,6 @@ const server = createServer(async (req, res) => {
         send(res, 409, { error: "That email already has a wallet. Sign in instead." });
         return;
       }
-      const token = randomUUID();
       const wallet = ensureWallet(phone);
       wallet.patient = {
         sambaId: wallet.patient?.sambaId || newSambaId(),
@@ -4368,8 +5269,7 @@ const server = createServer(async (req, res) => {
       };
       wallet.auth = {
         phone,
-        pinHash: hashPin(pin),
-        token,
+        pinHash: await hashPin(pin, PIN_PEPPER),
         verification: emptyVerification(),
       };
       if (!wallet.appointment) wallet.appointment = emptyAppointment();
@@ -4377,8 +5277,9 @@ const server = createServer(async (req, res) => {
       if (!Array.isArray(wallet.consents)) wallet.consents = [];
       if (!Array.isArray(wallet.logs)) wallet.logs = [];
       addLog(wallet, fullName, "Patient wallet created");
+      reindexUsernames();
       persist();
-      send(res, 201, { token, patient: wallet.patient, ...walletPayload(wallet) });
+      send(res, 201, issuePatientSession(wallet));
       return;
     }
 
@@ -4386,14 +5287,49 @@ const server = createServer(async (req, res) => {
       const body = await readBody(req);
       const identifier = String(body.identifier || body.phone || body.email || body.username || "").trim();
       const pin = String(body.pin || "").trim();
+      // Resolve first so phone/email/username variants share one throttle key.
       const account = resolvePatientAccount(identifier);
+      const keys = loginKeys(
+        "patient",
+        account?.accountId || identifier,
+        clientIp(req, TRUST_PROXY),
+      );
+      const gate = loginGuard.check(keys);
+      if (!gate.ok) {
+        metrics.loginLockouts += 1;
+        res.setHeader("Retry-After", String(gate.retryAfterSec));
+        send(res, 429, {
+          error: "Too many sign-in attempts. Wait a few minutes and try again.",
+          retryAfterSec: gate.retryAfterSec,
+        });
+        return;
+      }
       if (!account?.wallet?.auth?.pinHash || !account.wallet.patient) {
+        metrics.loginFailures += 1;
+        loginGuard.recordFailure(keys);
         send(res, 404, { error: "No wallet found. Create one first." });
         return;
       }
-      if (account.wallet.auth.pinHash !== hashPin(pin) || !/^\d{6}$/.test(pin)) {
+      const verified = /^\d{6}$/.test(pin)
+        ? await verifyPin(pin, account.wallet.auth.pinHash, PIN_PEPPER)
+        : { ok: false, needsRehash: false };
+      if (!verified.ok) {
+        metrics.loginFailures += 1;
+        const failure = loginGuard.recordFailure(keys);
+        if (failure.locked) {
+          metrics.loginLockouts += 1;
+          process.stderr.write(
+            `[security] login lockout (${failure.scope}) for patient ${tokenFingerprint(identifier)}\n`,
+          );
+          res.setHeader("Retry-After", String(failure.retryAfterSec));
+        }
         send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
+      }
+      loginGuard.recordSuccess(keys);
+      if (verified.needsRehash) {
+        account.wallet.auth.pinHash = await hashPin(pin, PIN_PEPPER);
+        persist();
       }
       // Soft verification gate (WS-1): off by default; REQUIRE_VERIFIED=true
       // forces phone OR email verification before PIN sign-in.
@@ -4700,8 +5636,9 @@ const server = createServer(async (req, res) => {
           send(res, 404, { error: "Wallet not found." });
           return;
         }
-        wallet.auth.pinHash = hashPin(newPin);
+        wallet.auth.pinHash = await hashPin(newPin, PIN_PEPPER);
         delete store.otps[`reset:${ticket}`];
+        revokeAllSessions("patient", wallet.auth.phone);
         const session = issuePatientSession(wallet);
         send(res, 200, { ok: true, ...session });
         return;
@@ -4711,8 +5648,9 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "Clinician not found." });
         return;
       }
-      clinician.pinHash = hashPin(newPin);
+      clinician.pinHash = await hashPin(newPin, PIN_PEPPER);
       delete store.otps[`reset:${ticket}`];
+      revokeAllSessions("provider", clinician.username);
       const session = issueProviderSession(clinician);
       send(res, 200, { ok: true, ...session });
       return;
@@ -4739,8 +5677,9 @@ const server = createServer(async (req, res) => {
       };
       if (!Array.isArray(wallet.consents)) wallet.consents = [];
       wallet.consents.unshift(grant);
+      indexConsent(wallet, grant);
       addLog(wallet, grant.providerName, `Consent granted (${days} days)`);
-      persist();
+      persistCritical();
       send(res, 201, grant);
       return;
     }
@@ -4756,7 +5695,7 @@ const server = createServer(async (req, res) => {
       }
       grant.status = "revoked";
       addLog(wallet, grant.providerName, "Consent revoked");
-      persist();
+      persistCritical();
       send(res, 200, grant);
       return;
     }
@@ -4775,7 +5714,7 @@ const server = createServer(async (req, res) => {
       grant.grantedAt = now.toISOString();
       grant.expiresAt = new Date(now.getTime() + 90 * 86400000).toISOString();
       addLog(wallet, grant.providerName, "Consent renewed for 90 days");
-      persist();
+      persistCritical();
       send(res, 200, grant);
       return;
     }
@@ -5204,21 +6143,63 @@ const server = createServer(async (req, res) => {
 
     send(res, 404, { error: "Not found." });
   } catch (error) {
-    process.stderr.write(`API error: ${error?.stack || error}\n`);
-    send(res, 500, {
-      error: "Something went wrong while handling that request. Please try again.",
+    const status = Number(error?.statusCode) || 500;
+    if (status >= 500) {
+      process.stderr.write(
+        `[api] ${req.id} ${method} ${path} failed: ${error?.stack || error}\n`,
+      );
+    } else {
+      process.stderr.write(
+        `[api] ${req.id} ${method} ${path} rejected (${status}): ${error?.message || error}\n`,
+      );
+    }
+    if (res.headersSent) {
+      res.end();
+      return;
+    }
+    send(res, status, {
+      error:
+        error?.publicMessage ||
+        (status === 500
+          ? "Something went wrong while handling that request. Please try again."
+          : String(error?.message || "That request could not be processed.")),
     });
   }
 });
+
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;
+server.keepAliveTimeout = 5_000;
+
+/**
+ * A process that cannot guarantee its state must stop, not keep serving PHI.
+ * Best-effort flush, then exit non-zero; the external uptime check owns the alert.
+ */
+function fatal(kind, error) {
+  process.stderr.write(`[fatal] ${kind}: ${error?.stack || error}\n`);
+  const timer = setTimeout(() => process.exit(1), 3000);
+  timer.unref?.();
+  Promise.resolve(storeSync.close())
+    .catch((closeError) => {
+      process.stderr.write(`[fatal] store flush failed: ${closeError?.message || closeError}\n`);
+    })
+    .finally(() => process.exit(1));
+}
+process.on("uncaughtException", (error) => fatal("uncaughtException", error));
+process.on("unhandledRejection", (reason) => fatal("unhandledRejection", reason));
 
 // Flush the store before the process exits so a pending debounced write is not
 // lost. NB: Windows cannot deliver SIGTERM at all (the process is killed without
 // running handlers), so this is a best-effort fast path on Linux/Railway; the
 // max-staleness flush in store.mjs is what actually bounds the loss window.
 let shuttingDown = false;
+let outboxTimer = null;
+let stopBackupScheduler = null;
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
+  if (outboxTimer) clearInterval(outboxTimer);
+  if (stopBackupScheduler) stopBackupScheduler();
   process.stdout.write(`\n[shutdown] ${signal} received — flushing the store...\n`);
   server.close();
   try {
@@ -5241,7 +6222,9 @@ server.listen(PORT, "0.0.0.0", () => {
   process.stdout.write(
     `Store: ${storeInfo.mode === "mongo" ? `MongoDB (database ${storeInfo.db})` : STORE_PATH}\n`,
   );
-  process.stdout.write(`SEED_DEMO=${SEED_DEMO}\n`);
+  process.stdout.write(
+    `Config: env=${CONFIG_CHECK.summary.nodeEnv} demoClinicians=${DEMO_CLINICIANS} seedDemo=${SEED_DEMO} notify=${NOTIFY_MODE} requireVerified=${REQUIRE_VERIFIED} ai=${AI_STATUS.configured ? "configured" : "off"}\n`,
+  );
   process.stdout.write(
     AI_STATUS.configured
       ? `AI companion: live (model ${AI_STATUS.model} via ${AI_STATUS.baseUrl})\n`
@@ -5258,6 +6241,44 @@ server.listen(PORT, "0.0.0.0", () => {
       ? `Provider portal served from ${PROVIDER_WEB_ROOT} at /provider\n`
       : `Provider portal build missing. Build apps/provider-web or deploy with the Dockerfile.\n`,
   );
+  pruneSessions();
+  const sessionPruneTimer = setInterval(() => {
+    loginGuard.prune();
+    pruneSessions();
+  }, 6 * 3600 * 1000);
+  sessionPruneTimer.unref?.();
+
+  if (OUTBOX_INTERVAL_MS > 0) {
+    outboxTimer = setInterval(() => {
+      void drainOutbox().catch((error) => {
+        process.stderr.write(`[outbox] drain failed: ${error?.message || error}\n`);
+      });
+    }, OUTBOX_INTERVAL_MS);
+    outboxTimer.unref?.();
+    process.stdout.write(`Notification outbox: every ${OUTBOX_INTERVAL_MS} ms\n`);
+    void drainOutbox().catch((error) => {
+      process.stderr.write(`[outbox] initial drain failed: ${error?.message || error}\n`);
+    });
+  } else {
+    process.stdout.write("Notification outbox: disabled (OUTBOX_INTERVAL_MS=0)\n");
+  }
+
+  stopBackupScheduler = startBackupScheduler({
+    storePath: STORE_PATH,
+    mongoUri: MONGODB_URI,
+    mongoDb: MONGODB_DB,
+    upload: S3_MEDIA.configured
+      ? ({ key, body }) => S3_MEDIA.putObject({ key, body, contentType: "application/octet-stream" })
+      : undefined,
+    remotePrefix: process.env.S3_BACKUP_PREFIX || "backups",
+    log: (message) => process.stderr.write(`[backup] ${message}\n`),
+  });
+  process.stdout.write(
+    `Logical backups: every ${Number(process.env.BACKUP_INTERVAL_HOURS || 24)}h (encrypted=${
+      Boolean(process.env.BACKUP_ENCRYPTION_KEY)
+    })\n`,
+  );
+
   if (REMINDER_SWEEP_MINUTES > 0) {
     const sweepTimer = setInterval(() => {
       void runReminderSweep()

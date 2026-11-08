@@ -1,0 +1,132 @@
+# Samba Health — limitation register
+
+**Updated:** 2026-11-08
+**Scope:** every limitation found in the Phase 0 and Phase 1 security work, plus the
+known open findings from the production audit. Each row names the phase that owns
+the fix. "Closed" means a test or a recorded manual check exists; it does not mean
+the whole product is production-ready.
+
+## Status legend
+
+| Status | Meaning |
+| --- | --- |
+| ✅ Closed | Implemented and verified in this repository. |
+| 🟡 Mitigated | Risk reduced, but a named part remains open. |
+| ⛔ Blocked | Code is ready, but the check needs an external environment/credential. |
+| ⬜ Open | Not implemented yet; target phase is listed. |
+
+## 1. Closed in Phase 0
+
+| ID | Limitation | Resolution | Evidence |
+| --- | --- | --- | --- |
+| P0-07 | Docker image omitted six runtime modules | Copy all `backend/*.mjs`, remove tests, `node --check` every module | Dockerfile; static import check; **image not built — see L-01** |
+| P0-08 | Demo clinicians enabled by default with a published PIN | Default `false`; production rejects `true`; client-side provider demo fallback removed | `config.test.mjs`, `health.test.mjs`, provider-panel tests |
+| P0-15 | Missing configuration silently fell back to JSON | Fail-closed production validation with all errors reported at once | `config.test.mjs`, manual boot exit 1 |
+| P1-15 | Public `/health` leaked counts, DB name and AI URL | Minimal `/health` and `/health/live`; `/health/ready` boolean; details behind `HEALTH_TOKEN` | `health.test.mjs` |
+
+## 2. Closed in Phase 1
+
+| ID | Limitation | Resolution | Evidence |
+| --- | --- | --- | --- |
+| P0-01 | Unsalted `sha256(pepper:pin)` PINs | Salted scrypt with versioned format; legacy hash verifies once and rehashes on login | `auth.test.mjs`, `security.test.mjs` migration test |
+| P0-02 | No login throttling | Per-account and per-IP counters; 5 failures → 30 s, exponential to 15 min; lockout log + metrics | `login-guard.test.mjs`, `security.test.mjs` |
+| P0-03 | Tokens never expired, stored plaintext, no logout | 256-bit tokens, only SHA-256 hash stored, expiry, logout, revoke-all, migration of old tokens | `security.test.mjs` (login, logout, revoke-all, expiry, migration) |
+| P0-04 | Wildcard CORS | Exact origin allowlist, `Vary: Origin`, disallowed origins receive `403` | `http-hardening.test.mjs`, `security.test.mjs` |
+| P0-05 | Unbounded bodies and no timeouts | 1 MB JSON / 8 MB profile cap, `413`, `400` on bad JSON, request/header/keep-alive timeouts | `security.test.mjs`, server settings |
+| P0-14 | No security headers, compression or HTTPS redirect | `nosniff`, `DENY`, referrer/permissions policy, CSP, HSTS in production, gzip, `no-store` on API, production HTTPS redirect | `http-hardening.test.mjs`, `security.test.mjs` |
+| P0-13 | Silent crashes, no request correlation or metrics | `uncaughtException`/`unhandledRejection` fail fast, request IDs, JSON request logs and latency/status/route counters in token-gated `/health/details` | server code; request-ID assertion in `security.test.mjs`; `observability.test.mjs` |
+
+## 3. Closed or advanced in Phase 2 (current slice)
+
+| ID | Limitation | Resolution | Evidence |
+| --- | --- | --- | --- |
+| P1-04 | Retries duplicate writes | Optional `Idempotency-Key` on authenticated `/v1/` writes; 24 h replay record, `409` on body mismatch, TTL index, immediate flush | `idempotency.test.mjs`; provider-panel replay test |
+| L-20 | Hydration silently dropped later collections | `hydrateCollectionDefaults()` now fills every registered collection; lab orders, referrals, companion threads and idempotency records survive a restart | `store.test.mjs` hydration test |
+| L-21 | Session/consent writes could sit in the 5 s debounce window | Session issue/revoke and consent grant/revoke/renew use `persistCritical()` (immediate flush); a mutation during an in-flight flush stays dirty instead of being lost | code path; JSON mode tests; Mongo flush still unverified — L-02 |
+| L-22 | Share-code lookup scanned every wallet | In-memory consent index plus Mongo multikey index on `consents.shareCode`; fallback scan repairs a stale index | provider-panel consent/link tests |
+| P0-11 | No dependable backups | Logical export, AES-256-GCM encryption, scheduled backup timer, S3 upload of encrypted files, atomic restore CLI and tests; Atlas PITR/restore drill remain external | `backup.test.mjs`; `restore-store.mjs`; `export-store.mjs` |
+| P0-06 | Whole-store rewrite and single writer | Mutation tracker writes only changed documents; MongoDB change streams apply remote docs and refresh indexes | `mutation-tracker.test.mjs`, `store.test.mjs`; live two-instance check **not run** — L-02/L-06 |
+| P0-09 | Avatars on ephemeral disk | S3-compatible adapter with SigV4, local fallback, private-bucket media proxy | `s3-media.test.mjs`; live bucket **not run** — L-03 |
+| P1-01 | Username/roster scans | In-memory username and clinician-roster indexes, invalidated on writes and change-stream updates; Mongo indexes exist | server code; no benchmark at 10k/100k/1M — L-05 |
+| P1-02 | Full-wallet responses | `GET /v1/wallet/summary` projection; opt-in cursor pagination on refills and thread messages | `pagination.test.mjs` |
+| P1-05 | Notification/audit partial failure | Durable outbox rows with retry, jitter, dead-letter state, and a flushed `sending` lease before provider calls; reminder request returns after enqueue | `outbox.test.mjs`; at-least-once after a post-send crash |
+| P1-06 | Notifications block requests | Live reminders no longer await the SMS/email gateway; OTP stays synchronous by design | `outbox.test.mjs`, provider-panel tests |
+
+**Phase 2 exit test is not met yet.** The API still hydrates the whole dataset into one
+process, and two instances were not started here. Do not autoscale until the live
+two-instance check and the remaining external rows below are closed.
+
+## 3b. Closed in Phase 3 (current slice)
+
+| ID | Limitation | Resolution | Evidence |
+| --- | --- | --- | --- |
+| P2-04 | Unstructured logs and manual incident correlation | One JSON line per finished request with `requestId`, method, redacted route, status and duration; query strings, bodies, headers, tokens and dynamic path identifiers are excluded; latency/status/route counters in `/health/details` | `observability.test.mjs`, `health.test.mjs`; log schema in [`observability.md`](observability.md) |
+
+## 4. Open limitations and findings
+
+### 3.1 Verification / environment limitations
+
+| ID | Limitation | Impact | Owner phase | Action to close |
+| --- | --- | --- | --- | --- |
+| L-01 | Docker is not installed on the development machine, so the image was not built or booted here | The Dockerfile is checked statically only locally; a missing file or build-stage break could reach deployment | Phase 3 / P0-12 | CI now builds the image and boots it with a test env, calls `/health`, signs in as a demo clinician and revokes the session. The workflow has not run on GitHub yet. |
+| L-02 | No Atlas/MongoDB URI or live `mongod` is available here | The two Mongo-gated store tests skip; Atlas SRV, indexes and TTL behaviour are unverified in this run | Phase 3 / P1-12 | Run `MONGODB_TEST_URI=… node --test` against a scratch cluster; run `verify-live` with `PROBE_MONGO` |
+| L-03 | No live SMS/email/AI credentials | Delivery adapters were tested with mocks only; a real provider may still reject a key or sender | Phase 3 / P1-08 | One controlled send per channel; provider callback/error-rate check |
+| L-04 | No browser/device E2E in this phase | CSP and gzip are unit/integration tested, but not visually exercised in Chrome or on a phone | Phase 4/5 | Playwright run on both SPAs, Flutter integration test, 390 px viewport |
+| L-05 | No load test has been executed | Scrypt, session writes and the read path are not measured at 500 users; a scenario existing is not evidence | Phase 3 / P1-12 | Run the seeded k6 scenario at 500 and 1,000 VUs against staging; record p95/error budget and `/health/details` |
+| L-06 | No live restore drill or Atlas PITR | The local encrypted backup/restore path is tested, but no timed restore into a clean environment exists | Phase 2 remaining | Atlas M10+, 7-day PITR, timed restore into staging using `restore-store.mjs` |
+| L-07 | PHI may remain in git history | A clone can expose old wallet data even after `.gitignore` | Phase 5 / P0-10 | Audit history; if confirmed, `git filter-repo` with explicit approval and a coordinated force-push; rotate secrets |
+
+### 3.2 Phase 1 limitations that remain
+
+| ID | Limitation | Impact | Owner phase | Action to close |
+| --- | --- | --- | --- | --- |
+| L-08 | Login counters are in-process only | A restart clears a lockout; multiple instances do not share counters | Phase 2 remaining | Move counters to the indexed session/consent store or Redis with a shared TTL |
+| L-09 | Lockout alerts are structured logs plus counters, not an external alert | Nobody is paged during an attack unless the log drain or uptime provider is configured | Phase 3 / P2-04 | Structured request/security logs and a documented alert set now exist; connect the log drain/error tracker and alert on the `loginLockouts` rate |
+| L-10 | Legacy SHA-256 PIN hashes remain for accounts that never sign in again | A stolen dormant database can still be brute-forced faster than scrypt | Phase 2 data migration | Force a PIN reset for dormant accounts or add a one-time rehash-on-reset campaign; current behaviour is lazy rehash only |
+| L-11 | Old demo clinician rows are not deleted by the default change | An existing database keeps `nkomo`/`deido`/`bonanjo`/`admin` until an operator removes them | Phase 2 remaining | Run the documented cleanup against the live database, then verify zero rows |
+| L-12 | `lastUsedAt` is updated in memory but not persisted each request | Session audit precision is approximate; a crash loses recent activity times | Phase 2 | Persist a coarse touch (e.g. hourly) or record session use in the audit log |
+| L-13 | Patient and provider UIs still clear the local token without always calling `/v1/auth/logout` | A copied token remains valid until expiry after a local sign-out | Phase 4 UX | Wire sign-out to the endpoint; offer "sign out everywhere" |
+| L-14 | CSP allows `unsafe-inline`/`unsafe-eval` for the Flutter web build | It blocks external scripts and framing but is weaker than a nonce-based policy | Phase 5 / P2 | Build with a CSP-compatible Flutter target, then remove the unsafe directives and re-run browser E2E |
+| L-15 | `TRUST_PROXY` defaults to `false` | Behind Render/Railway every request shares the proxy IP, so the per-IP counter is coarse | Operations | Set `TRUST_PROXY=true` only on a deployment that strips client-supplied forwarding headers |
+| L-16 | Sessions are stored inside the whole-store snapshot | Token lookup is O(1), but each session write still marks the whole store dirty; critical flushes reduce the loss window, not the write cost | Phase 2 remaining | Per-entity session collection with direct writes |
+| L-17 | Migration from plaintext tokens assumes one booting instance | Two instances migrating simultaneously could race on the unique `tokenHash` index | Phase 2 remaining | Run migration once as a deploy step; make adoption idempotent at the database level |
+| L-18 | Scrypt runs on Node's libuv thread pool per login | A burst of logins saturates the pool and is CPU/memory heavy; measured only at unit scale | Phase 2/3 | Benchmark at 500 users; tune `UV_THREADPOOL_SIZE`, queue sign-ins, or move to an external identity service |
+| L-19 | OTPs issued before this deploy used the old SHA-256 `codeHash` | In-flight codes (10-minute TTL) fail once after deployment; users must request a new code | Operations | Accept the one-time invalidation during a low-traffic window; no stored data migration is needed |
+| L-23 | Idempotency is opt-in and not applied to auth or the streaming companion | Consent/revoke/renew now reuse a stable key in the Flutter queue; other queued writes and auth responses are not covered | Client rollout / Phase 4 | Add keys to the remaining queued writes as they are created; auth stays deliberately uncached |
+| L-24 | Scheduled backups have no off-host retention proof | Encrypted files are uploaded to S3 when configured, but no lifecycle/retention rule or quarterly restore has been exercised | Phase 3 / P0-11 | Set bucket lifecycle retention and run a timed restore into staging from the uploaded object |
+
+### 3.3 Still-open production findings (from the audit plan)
+
+| ID | Finding | Target phase | Notes |
+| --- | --- | --- | --- |
+| P0-06 | Whole-store rewrite, single writer, 5 s loss window | Phase 2 remaining | 🟡 Per-document writes and change-stream apply are implemented. A live two-instance run (replica set/Atlas) is still required; same-document concurrent writes remain last-writer-wins. |
+| P0-09 | Media on ephemeral disk | Phase 2 | 🟡 S3-compatible adapter and private-bucket proxy are tested with a fake transport; a real bucket/CDN upload is still external. |
+| P0-11 | No dependable backups | Phase 2 remaining | 🟡 Encryption, scheduler and restore CLI are verified locally; Atlas M10+ PITR and a timed off-host restore drill remain external. |
+| P0-12 | No CI/CD gate | Phase 3 | 🟡 `.github/workflows/ci.yml` now runs backend tests with Mongo, all-module syntax checks, Flutter analyze/test, provider `tsc`, Docker build, and a container boot/sign-in/logout probe. Staging smoke tooling exists. The workflow has not run on GitHub yet; staging deployment, branch protection and remote promotion are still missing. |
+| P0-16 | No export, deletion or retention | Phase 4 | Export JSON/readable, delete/anonymise with legal hold, retention job, hash-chained audit |
+| P0-17 | AI not clinically governed | Phase 4 | FR/EN eval set, prompt-injection suite, tool allowlist, cost caps, DPA, clinical sign-off |
+| P1-01 | Auth and consent scan all memory | Phase 2 remaining | 🟡 Username and clinician-roster indexes are now maintained in memory and invalidated on writes/change streams; benchmark at 10k/100k/1M still not run. |
+| P1-02 | Full-wallet responses | Phase 2 | ✅ `GET /v1/wallet/summary` plus opt-in cursor pages (50 default, 200 max) on refills and thread messages. |
+| P1-03 | No HTTP caching/ETags | Phase 4 | ETag on wallet snapshots, immutable assets, `no-store` on PHI |
+| P1-05 | Consent/audit/notification can partially fail | Phase 2 | 🟡 Reminders use a durable outbox; the outbox row is not written in the same MongoDB transaction as the consent change, and delivery is at-least-once. |
+| P1-06 | Notifications block the request | Phase 2 | 🟡 Live reminders enqueue and return; OTP delivery stays synchronous because sign-in needs the code. |
+| P1-07 | Offline queue only covers consent | Phase 4 | Extend to profile, messages, appointments with idempotency and pending UI |
+| P1-08 | Live SMS/email never verified | Phase 3 | Controlled test send, callbacks, delivery alert |
+| P1-09 | FHIR-lite ignores consent scope | Phase 4 | Scope every exported resource to the active grant; tests per resource |
+| P1-10 | No push or appointment reminders | Phase 4 | Push tokens, scheduler, quiet hours, opt-out, FR/EN templates |
+| P1-11 | Payments are simulated | Phase 4 | Label "coming soon" or integrate a real provider with webhooks and ledger |
+| P1-12 | No staging or load evidence | Phase 3 | 🟡 Synthetic seeder, k6 500/1,000-VU scenario and staging smoke script exist; neither has been run against staging. |
+| P1-13 | No DPIA, DPAs or breach runbook | Phase 4 (legal) | Named owner, processor agreements, 72 h notification procedure, staff training |
+| P1-14 | 5,281-line monolith | Phase 5 | Split by domain behind interfaces; no behaviour change |
+| P2-01 | Google Fonts fetched at runtime | Phase 5 | Bundle fonts or use system fonts |
+| P2-02 | PWA/service worker disabled | Phase 5 | Versioned cache and safe update flow |
+| P2-03 | No API contract | Phase 5 | OpenAPI spec, contract tests, typed clients |
+| P2-05 | No dependency automation | Phase 5 | Dependabot/Renovate, weekly audit, pinned Node, SBOM |
+| P2-06 | JSON fallback trap | Phase 0/1 (partly) | Production already refuses JSON; keep JSON only for local dev |
+
+## 5. Rules for closing a row
+
+1. The fix must have a test or a recorded manual check with the exact command.
+2. A skipped environment test stays ⛔ or ⬜, never ✅.
+3. Update this table in the same change as the fix.
+4. Never close a security row by weakening an assertion or suppressing an error.

@@ -1898,6 +1898,186 @@ abstract class AppLocalizations {
   /// **'Cancel'**
   String get verifyCancel;
 
+  /// No description provided for @privacyPolicyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy policy'**
+  String get privacyPolicyTitle;
+
+  /// No description provided for @privacyPolicyIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Samba Health is a patient-owned health wallet. This page explains what data we hold, who can see it, and the control you keep over it.'**
+  String get privacyPolicyIntro;
+
+  /// No description provided for @privacyUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Last updated: 7 November 2026'**
+  String get privacyUpdated;
+
+  /// No description provided for @privacyWhoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Who we are'**
+  String get privacyWhoTitle;
+
+  /// No description provided for @privacyWhoBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Samba Health operates the patient wallet and the clinician portal used by participating clinics, pharmacies and laboratories in Cameroon. You own your health record. The clinic that wrote a record remains responsible for its clinical accuracy.'**
+  String get privacyWhoBody;
+
+  /// No description provided for @privacyCollectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'What we collect'**
+  String get privacyCollectTitle;
+
+  /// No description provided for @privacyCollectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We store the details you give us (name, phone, email, date of birth, city, blood group, allergies, conditions and emergency contact), the records your care team writes (visits, prescriptions, lab results and appointments), your consent grants and access log, and your messages with clinicians and the companion. Server logs keep limited technical data, such as request time and error details, for security.'**
+  String get privacyCollectBody;
+
+  /// No description provided for @privacyWhyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Why we use it'**
+  String get privacyWhyTitle;
+
+  /// No description provided for @privacyWhyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We use this data only to run your wallet, to share your record with a provider you have authorised, to send login codes and care reminders, to keep an audit trail, and to meet legal and safety obligations. We do not sell health data and we do not use it for advertising.'**
+  String get privacyWhyBody;
+
+  /// No description provided for @privacyWhoSeesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Who can see your record'**
+  String get privacyWhoSeesTitle;
+
+  /// No description provided for @privacyWhoSeesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A clinician can open your record only while your consent is active, scoped to their role and not expired. A pharmacy sees prescriptions, and a laboratory sees the results it is allowed to post. Revoking a grant closes access immediately; the provider keeps only the audit line that access once existed. Our operators can see consents, the audit log and the integrity ledger, but not clinical content unless it is necessary to fix a fault.'**
+  String get privacyWhoSeesBody;
+
+  /// No description provided for @privacyAiTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The AI companion'**
+  String get privacyAiTitle;
+
+  /// No description provided for @privacyAiBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When you ask the companion a question, the relevant parts of your own record are sent to the AI provider configured for Samba Health so the model can write an answer. The model is instructed to explain, not diagnose, and to reply in your language. We do not allow the provider to train on your data. If no provider is configured, the companion says it is unavailable instead of inventing an answer. You can use the rest of the wallet without the companion.'**
+  String get privacyAiBody;
+
+  /// No description provided for @privacyStoreTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Where it is stored'**
+  String get privacyStoreTitle;
+
+  /// No description provided for @privacyStoreBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Health records are stored in MongoDB Atlas with encryption at rest and encryption in transit. Your device keeps an offline copy of your wallet so you can read it without a network; that copy stays on your device and is cleared when you sign out. Each written event also carries an integrity hash so tampering can be detected.'**
+  String get privacyStoreBody;
+
+  /// No description provided for @privacyRetentionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'How long we keep it'**
+  String get privacyRetentionTitle;
+
+  /// No description provided for @privacyRetentionBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We keep your wallet for as long as your account exists. Consent and access records are kept for the period required to prove who saw what. When you ask us to delete your account, we remove your health record; audit lines that the law requires us to keep are retained without clinical detail.'**
+  String get privacyRetentionBody;
+
+  /// No description provided for @privacyRightsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your rights'**
+  String get privacyRightsTitle;
+
+  /// No description provided for @privacyRightsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'You can read and export your wallet, correct your details, withdraw any consent, ask for deletion, and ask for a copy of your access log. Write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.'**
+  String get privacyRightsBody;
+
+  /// No description provided for @privacySecurityTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Security'**
+  String get privacySecurityTitle;
+
+  /// No description provided for @privacySecurityBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign-in uses a 6-digit PIN stored as a one-way hash, sessions use bearer tokens, and traffic is protected by TLS. Every provider read and write is written to your audit trail. No system is perfect: if you suspect unauthorised access, revoke active consents in the app and contact us immediately.'**
+  String get privacySecurityBody;
+
+  /// No description provided for @privacyMessagesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'SMS and email'**
+  String get privacyMessagesTitle;
+
+  /// No description provided for @privacyMessagesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'We use your phone number and email to send login and verification codes and, when a consent is about to expire, a renewal reminder. Delivery is handled by SMS and email providers acting on our instructions; they receive only the destination and the message needed for that delivery.'**
+  String get privacyMessagesBody;
+
+  /// No description provided for @privacyChildrenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Children'**
+  String get privacyChildrenTitle;
+
+  /// No description provided for @privacyChildrenBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A person under 18 should use Samba Health with a parent or guardian, who grants consent on their behalf. Contact us if a child\'s record was created without that consent.'**
+  String get privacyChildrenBody;
+
+  /// No description provided for @privacyChangesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Changes to this policy'**
+  String get privacyChangesTitle;
+
+  /// No description provided for @privacyChangesBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If this policy changes in a way that affects your rights, we will show a notice in the app before the change takes effect. The date at the top always shows the current version.'**
+  String get privacyChangesBody;
+
+  /// No description provided for @privacyContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact us'**
+  String get privacyContactTitle;
+
+  /// No description provided for @privacyContactBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Questions, requests or a suspected breach: privacy@samba.health. You can also speak to the clinic that holds your care relationship.'**
+  String get privacyContactBody;
+
+  /// No description provided for @privacyClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to profile'**
+  String get privacyClose;
+
   /// No description provided for @genericRequestFailed.
   ///
   /// In en, this message translates to:

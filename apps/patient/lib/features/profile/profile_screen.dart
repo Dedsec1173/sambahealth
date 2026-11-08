@@ -596,6 +596,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         color: AppColors.info,
                         title: l10n.privacy,
                         subtitle: l10n.privacySubtitle,
+                        onTap: () => context.push('/profile/privacy'),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.muted,
+                        ),
                       ),
                       const Divider(height: 1, color: AppColors.line),
                       _InfoTile(
@@ -975,6 +980,7 @@ class _InfoTile extends StatelessWidget {
     required this.title,
     required this.subtitle,
     this.trailing,
+    this.onTap,
   });
 
   final IconData icon;
@@ -983,10 +989,11 @@ class _InfoTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final Widget? trailing;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
+    final content = Padding(
       padding: const EdgeInsets.fromLTRB(4, 14, 4, 14),
       child: Row(
         children: [
@@ -1018,6 +1025,12 @@ class _InfoTile extends StatelessWidget {
           ?trailing,
         ],
       ),
+    );
+    if (onTap == null) return content;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: content,
     );
   }
 }

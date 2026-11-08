@@ -710,6 +710,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       queuedAt: DateTime.now(),
       kind: kind,
       payload: payload,
+      idempotencyKey: _uuid.v4(),
     );
     _commit(state.copyWith(queue: [...state.queue, item]));
   }
@@ -847,11 +848,18 @@ class WalletController extends StateNotifier<WalletSnapshot> {
             role: '${item.payload['role'] ?? 'Doctor'}',
             scope: '${item.payload['scope'] ?? 'Record'}',
             days: int.tryParse('${item.payload['days']}') ?? 7,
+            idempotencyKey: item.idempotencyKey,
           );
         } else if (item.kind == 'revoke') {
-          await _api.revokeConsent('${item.payload['id']}');
+          await _api.revokeConsent(
+            '${item.payload['id']}',
+            idempotencyKey: item.idempotencyKey,
+          );
         } else if (item.kind == 'renew') {
-          await _api.renewConsent('${item.payload['id']}');
+          await _api.renewConsent(
+            '${item.payload['id']}',
+            idempotencyKey: item.idempotencyKey,
+          );
         }
       } catch (_) {
         _commit(state.copyWith(apiReachable: false));

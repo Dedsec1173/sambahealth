@@ -60,7 +60,7 @@ A correct boot prints:
 [store] Connected to MongoDB database "samba".
 Samba Health API on http://0.0.0.0:8080
 Store: MongoDB (database samba)
-SEED_DEMO=false
+Config: env=production demoClinicians=false seedDemo=false notify=live requireVerified=true ai=off
 Wallets: 0
 ```
 
@@ -68,6 +68,10 @@ Wallets: 0
 
 ```bash
 curl -s http://localhost:8080/health
+# {"ok":true,"service":"samba-health-api"}          (public liveness, no internals)
+
+HEALTH_TOKEN=... curl -s -H "Authorization: Bearer $HEALTH_TOKEN" \
+  http://localhost:8080/health/details
 # {"ok":true,...,"store":{"mode":"mongo","db":"samba","connected":true,"pendingWrites":false,"lastError":null},...}
 ```
 
@@ -75,7 +79,14 @@ curl -s http://localhost:8080/health
 - `connected: true` → the ping succeeded.
 - `lastError: null` → the last sync succeeded. A non-null value means writes are being retried.
 
-The URL is **never** logged (it contains the password) — only the database name is.
+Diagnostics are only returned when `HEALTH_TOKEN` is set and sent as a Bearer token; without it,
+`/health/details` is a 404. The public `/health` never exposes the store, counts or AI config. The URL
+is **never** logged (it contains the password) — only the database name is.
+
+> **Production guard (Phase 0):** with `NODE_ENV=production` the API now refuses to boot unless
+> `MONGODB_URI` is set, `PIN_PEPPER` is unique and at least 32 characters, `DEMO_CLINICIANS=false`,
+> `SEED_DEMO=false`, `NOTIFY_MODE=live` with at least one SMS/email provider, `AUTH_OTP_ECHO=false`
+> and `REQUIRE_VERIFIED=true`. It also refuses the JSON fallback instead of silently writing to disk.
 
 ---
 
@@ -97,19 +108,25 @@ node scripts/migrate-store-to-mongo.mjs --uri "..." --db samba --store backend/s
 
 - **Idempotent** — documents are replaced by `_id`, never duplicated. Safe to re-run.
 - It creates the indexes as part of the run.
-- **Back up before the first cutover:** `cp backend/store.json backend/store.json.backup-$(date +%s)`.
-  Keep that copy until the API has served one full release on Atlas. It is your rollback.
+- **Back up before the first cutover:** run `cd backend && npm run backup -- ../backups/pre-cutover.json`
+  (or `cp backend/store.json backend/store.json.backup-$(date +%s)` while still on JSON). Encrypt the
+  file and keep it until the API has served one full release on Atlas. It is your rollback.
 
 ### What ends up in Atlas
 
 | Collection | Contents | `_id` |
 | --- | --- | --- |
-| `wallets` | patient wallets (incl. `auth.verification`, hashed PIN, token) | phone |
-| `clinicians` | providers | username |
+| `wallets` | patient wallets (incl. `auth.verification` and the hashed PIN; no plaintext token) | phone |
+| `clinicians` | providers (hashed PIN; no plaintext token) | username |
+| `sessions` | hashed bearer sessions with expiry | session `id` |
+| `idempotency` | 24 h replay records for `Idempotency-Key` requests | SHA-256 key |
 | `careLinks` | consent links | link `id` |
 | `messages` | patient ↔ clinician threads | message `id` |
 | `appointments` | bookings & negotiation | appointment `id` |
 | `refillRequests` | pharmacy refills | request `id` |
+| `labOrders` | clinician lab orders | order `id` |
+| `referrals` | clinician referrals | referral `id` |
+| `companionThreads` | AI companion threads | patient phone |
 | `otps` | active codes + reset tickets | `audience:account:purpose` |
 | `otpSends` | per-destination send-rate state | destination |
 | `billing` | one nested document (accounts/payments/preferences) | `"billing"` |
@@ -119,12 +136,20 @@ node scripts/migrate-store-to-mongo.mjs --uri "..." --db samba --store backend/s
 | Index | Purpose |
 | --- | --- |
 | `wallets.wallet_phone_unique` | unique + sparse on `auth.phone` |
-| `wallets.wallet_token` | token lookup (sparse) |
-| `clinicians.clinician_token` | token lookup (sparse) |
+| `wallets.wallet_username` | sparse username lookup |
+| `wallets.wallet_consent_share_code`, `wallets.wallet_consent_expiry` | consent code/expiry scans |
+| `clinicians.clinician_token` | legacy token lookup (sparse) |
+| `sessions.session_token_hash` | unique hashed token lookup |
+| `sessions.session_ttl` | TTL on `expiresAt` |
+| `sessions.session_account` | revoke-all per account |
 | **`otps.otp_ttl`** | **TTL on `expiresAt`** — expired codes delete themselves |
-| `appointments.appointment_patient_clinician` | schedule queries |
-| `careLinks.carelink_patient`, `careLinks.carelink_clinician` | consent lookups |
-| `messages.message_thread` | thread listing |
+| **`idempotency.idempotency_ttl`** | **TTL on `expiresAt`** — replay records expire after 24 h |
+| `appointments.appointment_patient_clinician`, `appointment_clinician_status_when`, `appointment_patient_when` | schedule and roster queries |
+| `careLinks.carelink_patient`, `carelink_clinician`, `carelink_patient_status`, `carelink_clinician_status` | consent lookups |
+| `messages.message_thread`, `message_patient_clinician`, `message_clinician` | thread and inbox queries |
+| `refillRequests.refill_patient_requested`, `refill_clinician_status` | refill queues |
+| `labOrders.laborder_clinician_status`, `laborder_patient` | lab worklists |
+| `referrals.referral_target_status`, `referral_source`, `referral_patient` | referral inbox |
 
 Verify from `mongosh`:
 
@@ -157,19 +182,27 @@ db.wallets.countDocuments()
    fallback path is never taken. (Keeping it is harmless but misleading.)
 4. **Run the migration once** against the production database before the first deploy, or let the
    app start empty and register accounts fresh.
-5. **Deploy, then check `GET /health` on the public URL** — `mode: "mongo"`, `connected: true`.
+5. **Deploy, then check `GET /health/details` on the public URL** (with `HEALTH_TOKEN`) — `mode: "mongo"`, `connected: true`.
 6. Register a throwaway patient, sign in, and confirm the wallet count rises in `mongosh`. Delete
    the throwaway afterwards.
 
-### The one production invariant you must not break
+### Two-instance status (do not assume it is safe yet)
 
-> **Run exactly ONE API instance.**
+> **The write path is now per-document, and MongoDB change streams propagate remote documents.**
 
-The store is an in-memory cache with a whole-store sync. Two instances would each hold their own
-copy and overwrite each other's collections (last-writer-wins per `_id`) — silent data loss. This is
-fine on a single Railway service, and it is why the design is "cache-first" rather than a rewrite.
-**Do not enable horizontal scaling.** See [Part 5](#part-5--production-hardening) for what has to
-change before you ever do.
+The mutation tracker marks only the changed wallet/message/consent, so a flush upserts or deletes
+those `_id`s instead of rewriting the whole collection. A booted instance starts a change stream and
+applies remote documents without re-marking them dirty. Sessions, consent share codes, usernames and
+the clinician roster are reindexed when a remote document arrives.
+
+That is the code path required for two writers, but **a live two-instance run has not been possible
+on this machine**. Until it passes against a replica set/Atlas, keep one Railway instance. Known
+remaining limits: two writers can still race on the same document (last writer wins), the outbox is
+at-least-once, and change streams require a replica set. Verify with:
+
+```bash
+MONGODB_TEST_URI="mongodb+srv://..." node scripts/verify-live/two-instance.mjs
+```
 
 ---
 
@@ -178,18 +211,20 @@ change before you ever do.
 These are the WS-2 limitations, ordered by risk. Each one is a real, open item — none of them are
 already handled by the WS-2 change.
 
-### 5.1 Do not scale past one instance (highest risk)
+### 5.1 Scale only after the live two-instance check
 
-**Problem:** every instance hydrates the whole dataset and writes back whole collections.
-**Fix:** either (a) keep a single instance — cheapest and correct at this size; or (b) convert the
-mutation paths to targeted Mongo updates (`updateOne`/`findOneAndUpdate` per entity) instead of
-whole-collection sync, and add a shared coordination primitive (e.g. an outbox or change stream)
-before adding replicas. Do not "just" raise the replica count.
+**Problem:** every instance still hydrates the whole dataset at boot. Writes are now per entity and
+change streams propagate them, but same-document concurrency is last-writer-wins and no distributed
+lock serialises two writers.
+**Fix:** run the two-instance script against a scratch replica set first. At this size, keeping one
+instance remains the cheapest correct choice; autoscaling requires the remaining concurrency work.
 
-### 5.2 Multi-instance-safe write path (if you need scale)
+### 5.2 Change streams need a replica set
 
-**Problem:** the flush is a full-collection diff per collection; safe for one writer only.
-**Fix:** split `persist()` into per-entity writes. That is the WS-2 follow-up that unlocks scaling.
+**Problem:** a standalone `mongod` does not support `db.watch()`. The API logs a warning and continues
+with local writes, which means two instances would not see each other.
+**Fix:** use Atlas or a replica set, confirm the change-stream start line at boot, and run the
+`two-instance.mjs` check. Do not treat a standalone dev database as evidence of multi-instance safety.
 
 ### 5.3 Signal-independent durability (already partially done)
 
@@ -199,8 +234,8 @@ cannot deliver `SIGTERM`, so the process is killed without flushing.
 **Already mitigated:** writes are forced out within `STORE_MAX_FLUSH_INTERVAL_MS` (default 5 s)
 regardless of any signal.
 **Fix for production:** keep `STORE_MAX_FLUSH_INTERVAL_MS` at or below your tolerance for lost
-writes (5 s is fine); add a Railway **healthcheck** on `/health` and confirm `pendingWrites: false`
-in a steady state. For a stricter guarantee, write synchronously on money/PHI-critical mutations.
+writes (5 s is fine); add a Railway **healthcheck** on `/health` (liveness) or `/health/ready`, and
+inspect `pendingWrites: false` via `/health/details` in a steady state. For a stricter guarantee, write synchronously on money/PHI-critical mutations.
 
 ### 5.4 Auth persistence hardening (WS-2 folded work, NOT done)
 
@@ -255,7 +290,8 @@ built in the WS-2 environment** (no Docker available) and there is no CI. Before
 ```bash
 docker build -t samba-health .
 docker run --rm -e MONGODB_URI="..." -e MONGODB_DB=samba -p 8080:8080 samba-health
-curl -s localhost:8080/health   # expect mode:"mongo"
+curl -s localhost:8080/health   # expect {"ok":true,"service":"samba-health-api"}
+curl -s -H "Authorization: Bearer $HEALTH_TOKEN" localhost:8080/health/details  # expect mode:"mongo"
 ```
 Then add a GitHub Actions job that builds the image and runs `npm test` in `backend/`.
 
@@ -272,11 +308,11 @@ throwaway cluster before go-live.
 
 | Symptom | Cause / fix |
 | --- | --- |
-| `/health` shows `mode: "json"` | `MONGODB_URI` is empty or not set for that process. Check the Railway variable name and restart. |
+| `/health/details` shows `mode: "json"` | `MONGODB_URI` is empty or not set for that process. Check the Railway variable name and restart. |
 | Boot fails with `Could not connect to MongoDB` and exit code 1 | Atlas unreachable, wrong password, or the IP is not allowlisted. This is intentional — the API refuses to start rather than serve an empty store over live data. |
 | `MongoServerSelectionError` on boot | Network Access / egress IP. Add the Railway egress IP in Atlas. |
 | Boot fails: `mongodb driver could not be loaded` | `MONGODB_URI` is set but the driver is missing. Run `npm install` in `backend/` (Docker does `npm ci`). |
-| `lastError` non-null in `/health` | The last sync failed; the change stays dirty and retries on the next write. Check Atlas connectivity and the logs for the message. |
+| `lastError` non-null in `/health/details` | The last sync failed; the change stays dirty and retries on the next write. Check Atlas connectivity and the logs for the message. |
 | Wallets reset to 0 after deploy | Wrong `MONGODB_DB`, or a fresh database. Confirm the DB name and that the migration targeted it. |
 | Data looks stale by a few seconds | Expected — writes are debounced. Tune `STORE_SYNC_DEBOUNCE_MS` / `STORE_MAX_FLUSH_INTERVAL_MS`. |
 

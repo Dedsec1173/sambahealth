@@ -33,7 +33,7 @@
     "asideBody": "Sign in to your registered profile, then open only the patient wallets linked to your care relationships.",
     "kicker": "Clinician access",
     "title": "Sign in",
-    "hint": "Use the username from your clinician profile. Seed clinic account: nkomo / PIN 123456.",
+    "hint": "Use the username from your clinician profile.",
     "username": "Username",
     "pin": "PIN",
     "submit": "Enter clinic workspace",

@@ -53,6 +53,8 @@ function startServer() {
       SAMBA_WEB_ROOT: join(TMP, "no-web"),
       SAMBA_PROVIDER_WEB_ROOT: join(TMP, "no-provider"),
       SEED_DEMO: "false",
+      // Explicit opt-in: demo clinicians are off by default in production now.
+      DEMO_CLINICIANS: "true",
       AUTH_OTP_ECHO: "true",
       NOTIFY_MODE: "log",
       // The sweep is triggered explicitly through the admin route in these tests.
@@ -78,17 +80,18 @@ async function waitForHealth(timeoutMs = 15000) {
   throw new Error("server did not become healthy in time");
 }
 
-async function call(method, path, { token, body } = {}) {
+async function call(method, path, { token, body, headers = {} } = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const json = await res.json().catch(() => ({}));
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 
 async function login(username, pin) {
@@ -613,6 +616,40 @@ test("the patient's language is saved and rejects anything but en/fr", async () 
   const wallet = await call("GET", "/v1/wallet", { token: patientToken });
   assert.equal(wallet.status, 200);
   assert.equal(wallet.json.patient.language, "fr", "the choice is stored on the wallet");
+});
+
+test("a repeated Idempotency-Key returns the original message and writes once", async () => {
+  const key = `message-retry-${Date.now()}`;
+  const payload = { clinicianId: "clin-nkomo", body: "Retry-safe hello" };
+  const first = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: payload,
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(first.status, 201, JSON.stringify(first.json));
+  const messageId = first.json.message.id;
+
+  const replay = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: payload,
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(replay.status, 201, JSON.stringify(replay.json));
+  assert.equal(replay.headers.get("idempotency-replayed"), "true");
+  assert.equal(replay.json.message.id, messageId, "the original response is replayed");
+
+  const conflict = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: { ...payload, body: "A different payload" },
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(conflict.status, 409, JSON.stringify(conflict.json));
+
+  const thread = await call("GET", `/v1/messages/threads/th-${PATIENT_PHONE}-clin-nkomo`, {
+    token: patientToken,
+  });
+  const copies = (thread.json.messages || []).filter((item) => item.body === payload.body);
+  assert.equal(copies.length, 1, "the retry did not append a second message");
 });
 
 test("the renewal reminder leaves the app over SMS and email, once per cooldown", async () => {

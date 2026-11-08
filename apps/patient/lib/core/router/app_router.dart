@@ -17,6 +17,7 @@ import '../../features/consent/consent_screen.dart';
 import '../../features/messages/messages_screen.dart';
 import '../../features/messages/new_message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/profile/privacy_policy_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/records/record_detail_screen.dart';
 import '../../features/records/records_screen.dart';
@@ -115,6 +116,13 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootKey,
         path: '/profile',
         builder: (context, state) => const ProfileScreen(),
+        routes: [
+          GoRoute(
+            parentNavigatorKey: _rootKey,
+            path: 'privacy',
+            builder: (context, state) => const PrivacyPolicyScreen(),
+          ),
+        ],
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,
