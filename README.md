@@ -71,8 +71,26 @@ Real registration + PIN sign-in. No demo login button.
 - PINs are salted **scrypt** hashes (`scrypt$1$…`). Old SHA-256 hashes are accepted once and rehashed on the next successful sign-in.
 - Bearer tokens are 256-bit random values; only their SHA-256 hash is stored. They expire (`PATIENT_SESSION_DAYS` / `PROVIDER_SESSION_HOURS`) and can be revoked with `POST /v1/auth/logout` or `POST /v1/auth/sessions/revoke-all`. Both apps call logout on sign-out; the patient flow also offers "Every device", and either one still signs out locally when the API is unreachable.
 - Five wrong PINs lock that account for 30 seconds; repeated failures double the lock up to 15 minutes. A per-IP counter also catches spraying. Set `TRUST_PROXY=true` behind Render/Railway or every request appears to come from the proxy IP.
-- CORS is an exact-origin allowlist with `Vary: Origin`; there is no wildcard. API responses are `no-store`, and JSON/HTML responses are gzip-compressed.
+- CORS is an exact-origin allowlist with `Vary: Origin`; there is no wildcard. API responses are `no-store` except the revalidatable wallet reads below, and JSON/HTML responses are gzip-compressed.
 - JSON bodies are capped (default 1 MB; profile/avatar routes 8 MB) and oversized bodies return `413`. Malformed JSON returns `400`.
+
+### Caching and revalidation (P1-03)
+
+`GET /v1/wallet` and `GET /v1/wallet/summary` return a strong `ETag` with
+`Cache-Control: private, no-cache`. A repeat request with `If-None-Match`
+returns `304` and no body, so revalidating a wallet costs one round trip without
+re-downloading PHI. The unscheduled appointment timestamp is stable between
+reads, so the tag only changes when a write changes the wallet.
+
+The patient app keeps the last wallet body and its ETag, sends `If-None-Match`
+on later reads, and reuses the cached snapshot on `304`. That cache is dropped
+when the token or base URL changes, so it can never cross accounts.
+
+Static files send an `mtime+size` ETag and answer `If-None-Match` with `304`;
+`index.html` and the Flutter entrypoints stay `no-cache`, while other assets
+keep one hour of freshness. Build assets are not marked `immutable` because the
+Flutter build does not put content hashes in filenames. Every other API response
+remains `no-store`.
 
 6. After deploy, open the Railway public URL (patient wallet).
 7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (local demo only, with `DEMO_CLINICIANS=true`: `nkomo` / PIN `123456`).
