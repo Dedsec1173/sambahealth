@@ -11,6 +11,7 @@ String _ymd(DateTime value) {
   final d = value.day.toString().padLeft(2, '0');
   return '$y-$m-$d';
 }
+
 bool _isLocalHost(String host) {
   return host.isEmpty ||
       host == 'localhost' ||
@@ -44,8 +45,9 @@ String defaultApiBaseUrl() {
 
 String resolveApiBaseUrl(String? saved) {
   final value = (saved?.trim() ?? '');
-  final cleaned =
-      value.endsWith('/') ? value.substring(0, value.length - 1) : value;
+  final cleaned = value.endsWith('/')
+      ? value.substring(0, value.length - 1)
+      : value;
   if (cleaned.isEmpty) return defaultApiBaseUrl();
 
   // Ignore stale local URLs when the app is opened on the live Railway site.
@@ -73,6 +75,19 @@ class AuthResult {
   final WalletPayload wallet;
 }
 
+/// A full patient export returned by the API, ready to save or copy.
+class PatientExportFile {
+  const PatientExportFile({
+    required this.body,
+    required this.filename,
+    required this.contentType,
+  });
+
+  final String body;
+  final String filename;
+  final String contentType;
+}
+
 /// Phone/email verification state for the signed-in account (WS-1).
 class VerificationStatus {
   const VerificationStatus({
@@ -89,16 +104,15 @@ class VerificationStatus {
   final bool canVerifyEmail;
   final bool required;
 
-  bool get needsAttention =>
-      !phoneVerified && !emailVerified;
+  bool get needsAttention => !phoneVerified && !emailVerified;
 
   /// Signed-out / not yet loaded state.
   const VerificationStatus.unverified()
-      : phoneVerified = false,
-        emailVerified = false,
-        canVerifyPhone = false,
-        canVerifyEmail = false,
-        required = false;
+    : phoneVerified = false,
+      emailVerified = false,
+      canVerifyPhone = false,
+      canVerifyEmail = false,
+      required = false;
 
   factory VerificationStatus.fromJson(Map<String, dynamic> json) {
     final phone = json['phone'];
@@ -115,8 +129,8 @@ class VerificationStatus {
 
 class SambaApi {
   SambaApi({String? baseUrl, String? token})
-      : baseUrl = resolveApiBaseUrl(baseUrl),
-        token = token ?? '';
+    : baseUrl = resolveApiBaseUrl(baseUrl),
+      token = token ?? '';
 
   String baseUrl;
   String token;
@@ -130,9 +144,9 @@ class SambaApi {
   }
 
   Map<String, String> get _headers => {
-        'Content-Type': 'application/json',
-        if (token.isNotEmpty) 'Authorization': 'Bearer $token',
-      };
+    'Content-Type': 'application/json',
+    if (token.isNotEmpty) 'Authorization': 'Bearer $token',
+  };
 
   Future<Map<String, dynamic>> _get(String path) async {
     final response = await http
@@ -150,19 +164,16 @@ class SambaApi {
     final response = await http
         .post(
           Uri.parse('$baseUrl$path'),
-          headers: {
-            ..._headers,
-            if (key.isNotEmpty) 'Idempotency-Key': key,
-          },
+          headers: {..._headers, if (key.isNotEmpty) 'Idempotency-Key': key},
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 20));
     return _decode(response);
   }
 
-  Future<Map<String, dynamic>> _delete(String path) async {
+  Future<Map<String, dynamic>> _delete(String path, {Object? body}) async {
     final response = await http
-        .delete(Uri.parse('$baseUrl$path'), headers: _headers)
+        .delete(Uri.parse('$baseUrl$path'), headers: _headers, body: body)
         .timeout(const Duration(seconds: 20));
     return _decode(response);
   }
@@ -193,12 +204,8 @@ class SambaApi {
   }
 
   /// Request a verification code for the signed-in account (WS-1).
-  Future<OtpChallenge> requestVerification({
-    required String channel,
-  }) async {
-    final json = await _post('/v1/auth/verify/request', {
-      'channel': channel,
-    });
+  Future<OtpChallenge> requestVerification({required String channel}) async {
+    final json = await _post('/v1/auth/verify/request', {'channel': channel});
     return OtpChallenge.fromJson(json);
   }
 
@@ -219,7 +226,9 @@ class SambaApi {
   }
 
   Map<String, dynamic> _decode(http.Response response) {
-    final body = response.body.isEmpty ? <String, dynamic>{} : jsonDecode(response.body);
+    final body = response.body.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(response.body);
     if (response.statusCode >= 400) {
       final message = body is Map && body['error'] != null
           ? '${body['error']}'
@@ -347,6 +356,40 @@ class SambaApi {
     return WalletPayload.fromJson(json);
   }
 
+  /// Download every record the signed-in patient owns (P0-16).
+  Future<PatientExportFile> fetchPatientExport({String format = 'json'}) async {
+    final normalized = format == 'text' ? 'text' : 'json';
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl/v1/patient/export?format=$normalized'),
+          headers: _headers,
+        )
+        .timeout(const Duration(seconds: 45));
+    if (response.statusCode >= 400) {
+      // Errors are JSON; let the shared decoder surface the API message.
+      _decode(response);
+    }
+    final disposition = response.headers['content-disposition'] ?? '';
+    final filename =
+        RegExp(r'filename="([^"]+)"').firstMatch(disposition)?.group(1) ??
+        'samba-health-export.${normalized == 'text' ? 'txt' : 'json'}';
+    return PatientExportFile(
+      body: response.body,
+      filename: filename,
+      contentType: normalized == 'text'
+          ? 'text/plain; charset=utf-8'
+          : 'application/json; charset=utf-8',
+    );
+  }
+
+  /// Permanently delete the signed-in patient's account (P0-16).
+  Future<void> deleteAccount({required String pin}) async {
+    await _delete(
+      '/v1/patient/account',
+      body: jsonEncode({'confirm': 'DELETE', 'pin': pin}),
+    );
+  }
+
   Future<AccessGrant> createConsent({
     required String providerName,
     required String role,
@@ -399,7 +442,9 @@ class SambaApi {
       if (query.trim().isNotEmpty) 'q': query.trim(),
       if (role.isNotEmpty) 'role': role,
     };
-    final uri = Uri.parse('$baseUrl/v1/clinicians').replace(queryParameters: params);
+    final uri = Uri.parse(
+      '$baseUrl/v1/clinicians',
+    ).replace(queryParameters: params);
     final response = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 20));
@@ -421,8 +466,9 @@ class SambaApi {
       'reason': reason,
     });
     return BookAppointmentResult(
-      appointment:
-          appointmentFromJson(json['appointment'] as Map<String, dynamic>),
+      appointment: appointmentFromJson(
+        json['appointment'] as Map<String, dynamic>,
+      ),
       threadId: '${json['threadId'] ?? ''}',
       policy: '${json['policy'] ?? ''}',
     );
@@ -440,8 +486,9 @@ class SambaApi {
       if (note.isNotEmpty) 'note': note,
     });
     return NegotiateAppointmentResult(
-      appointment:
-          appointmentFromJson(json['appointment'] as Map<String, dynamic>),
+      appointment: appointmentFromJson(
+        json['appointment'] as Map<String, dynamic>,
+      ),
       threadId: '${json['threadId'] ?? ''}',
       message: json['message'] is Map<String, dynamic>
           ? threadMessageFromJson(json['message'] as Map<String, dynamic>)
@@ -465,9 +512,9 @@ class SambaApi {
       if (query.trim().isNotEmpty) 'q': query.trim(),
       if (kind.trim().isNotEmpty) 'kind': kind.trim(),
     };
-    final uri = Uri.parse('$baseUrl/v1/care/facilities').replace(
-      queryParameters: params.isEmpty ? null : params,
-    );
+    final uri = Uri.parse(
+      '$baseUrl/v1/care/facilities',
+    ).replace(queryParameters: params.isEmpty ? null : params);
     final response = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 20));
@@ -503,8 +550,6 @@ class SambaApi {
         refillRequestFromJson(item as Map<String, dynamic>),
     ];
   }
-
-
 
   Future<WalletPayload> updateProfile({
     required String fullName,
@@ -594,7 +639,9 @@ class SambaApi {
   }
 
   Future<MessageThreadDetail> fetchMessageThread(String threadId) async {
-    final json = await _get('/v1/messages/threads/${Uri.encodeComponent(threadId)}');
+    final json = await _get(
+      '/v1/messages/threads/${Uri.encodeComponent(threadId)}',
+    );
     final negotiation = json['negotiation'];
     return MessageThreadDetail(
       thread: messageThreadFromJson(json['thread'] as Map<String, dynamic>),
@@ -616,9 +663,11 @@ class SambaApi {
   }) async {
     final json = await _post('/v1/messages', {
       'body': body,
-      if (clinicianId != null && clinicianId.isNotEmpty) 'clinicianId': clinicianId,
+      if (clinicianId != null && clinicianId.isNotEmpty)
+        'clinicianId': clinicianId,
       if (threadId != null && threadId.isNotEmpty) 'threadId': threadId,
-      if (patientPhone != null && patientPhone.isNotEmpty) 'patientPhone': patientPhone,
+      if (patientPhone != null && patientPhone.isNotEmpty)
+        'patientPhone': patientPhone,
     });
     return threadMessageFromJson(json['message'] as Map<String, dynamic>);
   }
@@ -901,7 +950,9 @@ MessageThread messageThreadFromJson(Map<String, dynamic> json) {
     clinicianSpecialty: json['clinicianSpecialty'] as String? ?? '',
     clinicianFacility: json['clinicianFacility'] as String? ?? '',
     unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
-    lastMessage: last is Map<String, dynamic> ? threadMessageFromJson(last) : null,
+    lastMessage: last is Map<String, dynamic>
+        ? threadMessageFromJson(last)
+        : null,
     updatedAt: json['updatedAt'] != null ? _date(json['updatedAt']) : null,
   );
 }
@@ -931,7 +982,6 @@ class MessageThreadDetail {
   final List<ThreadMessage> messages;
   final AppointmentSlot? negotiation;
 }
-
 
 double _asMoney(dynamic value) {
   if (value is num) return value.toDouble();
@@ -1025,7 +1075,9 @@ BillingSummary billingSummaryFromJson(Map<String, dynamic> json) {
         billingPaymentFromJson(item as Map<String, dynamic>),
     ],
     preferences: json['preferences'] is Map<String, dynamic>
-        ? billingPreferencesFromJson(json['preferences'] as Map<String, dynamic>)
+        ? billingPreferencesFromJson(
+            json['preferences'] as Map<String, dynamic>,
+          )
         : const BillingPreferences(paperless: true, autopay: false),
     policy: json['policy'] as String? ?? '',
   );

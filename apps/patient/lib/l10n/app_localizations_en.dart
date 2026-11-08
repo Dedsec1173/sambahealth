@@ -229,19 +229,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get healthSummary => 'Health summary';
 
   @override
-  String get healthSummaryHint => 'Blood group, height and weight need a doctor badge.';
+  String get healthSummaryHint =>
+      'Blood group, height and weight need a doctor badge.';
 
   @override
-  String heightChip(String value) => 'Height $value';
+  String bloodGroupChip(String type) {
+    return 'Group $type';
+  }
 
   @override
-  String weightChip(String value) => 'Weight $value';
+  String heightChip(String value) {
+    return 'Height $value';
+  }
 
   @override
-  String certifiedByDoctor(String name) => 'Certified by $name';
+  String weightChip(String value) {
+    return 'Weight $value';
+  }
 
   @override
-  String certifiedByDoctorFacility(String name, String facility) => 'Certified by $name · $facility';
+  String certifiedByDoctor(String name) {
+    return 'Certified by $name';
+  }
+
+  @override
+  String certifiedByDoctorFacility(String name, String facility) {
+    return 'Certified by $name · $facility';
+  }
 
   @override
   String get awaitingDoctorCertification => 'Awaiting doctor certification';
@@ -251,11 +265,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get profileWeight => 'Weight';
-
-  @override
-  String bloodGroupChip(String type) {
-    return 'Group $type';
-  }
 
   @override
   String get latestVisit => 'Latest visit';
@@ -1061,7 +1070,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyRightsBody =>
-      'You can read and export your wallet, correct your details, withdraw any consent, ask for deletion, and ask for a copy of your access log. Write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.';
+      'You can read and export your wallet, delete your account, correct your details and withdraw any consent from Your data in your profile. For a copy of your access log or help with a request, write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.';
 
   @override
   String get privacySecurityTitle => 'Security';
@@ -1100,6 +1109,78 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get privacyClose => 'Back to profile';
+
+  @override
+  String get dataRightsTitle => 'Your data';
+
+  @override
+  String get dataRightsSubtitle => 'Download a copy or close your account';
+
+  @override
+  String get dataRightsIntro =>
+      'You can download everything Samba Health holds about you, or delete your account. Deletion removes your health record; audit lines without clinical detail may be kept where the law requires it.';
+
+  @override
+  String get dataExportTitle => 'Download your record';
+
+  @override
+  String get dataExportBody =>
+      'The JSON file is complete. The readable text copy is easier to open on a phone.';
+
+  @override
+  String get dataExportJson => 'Download JSON';
+
+  @override
+  String get dataExportText => 'Download readable text';
+
+  @override
+  String get dataExportCopyHint =>
+      'On the web this downloads a file. On mobile the export is copied to your clipboard so you can paste it into Notes or an email.';
+
+  @override
+  String get dataExportSaved => 'Your export was downloaded.';
+
+  @override
+  String get dataExportCopied =>
+      'Your export was copied to the clipboard. Paste it into a file or email to keep it.';
+
+  @override
+  String get dataDeleteTitle => 'Delete your account';
+
+  @override
+  String get dataDeleteBody =>
+      'This permanently removes your health record, messages, appointments, prescriptions, lab results, referrals, care links, billing records and access tokens. You will be signed out. This cannot be undone.';
+
+  @override
+  String get dataDeleteHold =>
+      'If your account is under a legal hold, deletion is blocked until the hold is released.';
+
+  @override
+  String get dataDeleteAction => 'Delete my account';
+
+  @override
+  String get dataDeleteConfirmLabel => 'Type DELETE to confirm';
+
+  @override
+  String get dataDeletePinLabel => '6-digit PIN';
+
+  @override
+  String get dataDeleteConfirmError => 'Type DELETE exactly to continue.';
+
+  @override
+  String get dataDeletePinError => 'Enter your 6-digit PIN.';
+
+  @override
+  String get dataDeleteCancel => 'Cancel';
+
+  @override
+  String get dataDeleteConfirmButton => 'Delete account';
+
+  @override
+  String get dataDeleteSuccess => 'Your account was deleted.';
+
+  @override
+  String get dataWorking => 'Working…';
 
   @override
   String get genericRequestFailed =>

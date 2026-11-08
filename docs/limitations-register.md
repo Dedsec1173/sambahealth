@@ -67,11 +67,12 @@ two-instance check and the remaining external rows below are closed.
 | ID | Limitation | Resolution | Evidence |
 | --- | --- | --- | --- |
 | P0-16 | No export, deletion, retention or tamper-evident audit | Patient JSON/plain-text export, PIN-confirmed deletion with legal hold, inactive-account retention sweep, per-wallet hash-chained audit and an archived chain that survives deletion | `patient-rights.test.mjs`, `patient-rights-http.test.mjs`; encryption/backup suite unaffected |
+| L-25 | Patient export and account deletion were API-only | Patient app screen at `Profile → Data & privacy`: JSON/plain-text export (browser download, clipboard on mobile), typed `DELETE` plus PIN before deletion, legal-hold error surfaced, local token and wallet cache cleared on success | `data_rights_screen.dart`, `export_saver_*`, ARB sync via `flutter gen-l10n`; `flutter analyze` and `flutter test` pass |
 
-**P0-16 is not fully closed.** The API path is implemented and tested, but the
-patient app has no export/delete entry point yet, the retention periods are
-engineering defaults awaiting legal sign-off, and avatar objects already stored
-in S3 are not removed by account deletion. Rows L-25 and L-26 track those gaps.
+**P0-16 is not fully closed.** The API and the patient-app entry point are
+implemented and tested, but the retention periods are engineering defaults
+awaiting legal sign-off, and avatar objects already stored in S3 are not removed
+by account deletion. Row L-26 tracks that gap.
 
 ## 4. Open limitations and findings
 
@@ -105,7 +106,6 @@ in S3 are not removed by account deletion. Rows L-25 and L-26 track those gaps.
 | L-19 | OTPs issued before this deploy used the old SHA-256 `codeHash` | In-flight codes (10-minute TTL) fail once after deployment; users must request a new code | Operations | Accept the one-time invalidation during a low-traffic window; no stored data migration is needed |
 | L-23 | Idempotency is opt-in and not applied to auth or the streaming companion | Consent/revoke/renew now reuse a stable key in the Flutter queue; other queued writes and auth responses are not covered | Client rollout / Phase 4 | Add keys to the remaining queued writes as they are created; auth stays deliberately uncached |
 | L-24 | Scheduled backups have no off-host retention proof | Encrypted files are uploaded to S3 when configured, but no lifecycle/retention rule or quarterly restore has been exercised | Phase 3 / P0-11 | Set bucket lifecycle retention and run a timed restore into staging from the uploaded object |
-| L-25 | Patient export and account deletion are API-only | The privacy page promises access/deletion, but the Flutter app has no download or delete flow, so a patient cannot exercise the right without a manual request | Phase 4 remaining | Add Profile actions calling `GET /v1/patient/export` and `DELETE /v1/patient/account`; require typed confirmation + PIN and show legal-hold errors |
 | L-26 | Retention periods and media erasure are not legally settled | The sweep defaults to 3,650 inactive days; counsel has not approved per-data-class periods, and deleting a wallet does not remove an avatar object already uploaded to S3 | Phase 4 remaining | Legal sign-off on the schedule; add S3 object deletion (or documented lifecycle expiry) to the deletion path and test it with a fake bucket |
 
 ### 3.3 Still-open production findings (from the audit plan)
@@ -116,7 +116,7 @@ in S3 are not removed by account deletion. Rows L-25 and L-26 track those gaps.
 | P0-09 | Media on ephemeral disk | Phase 2 | 🟡 S3-compatible adapter and private-bucket proxy are tested with a fake transport; a real bucket/CDN upload is still external. |
 | P0-11 | No dependable backups | Phase 2 remaining | 🟡 Encryption, scheduler and restore CLI are verified locally; Atlas M10+ PITR and a timed off-host restore drill remain external. |
 | P0-12 | No CI/CD gate | Phase 3 | 🟡 `.github/workflows/ci.yml` now runs backend tests with Mongo, all-module syntax checks, Flutter analyze/test, provider `tsc`, Docker build, and a container boot/sign-in/logout probe. Staging smoke tooling exists. The workflow has not run on GitHub yet; staging deployment, branch protection and remote promotion are still missing. |
-| P0-16 | No export, deletion or retention | Phase 4 | 🟡 Export, deletion with legal hold, retention sweep and hash-chained audit are implemented and tested over HTTP. Remaining: patient-app UI, legal retention periods and S3 media erasure (L-25/L-26). |
+| P0-16 | No export, deletion or retention | Phase 4 | 🟡 Export, deletion with legal hold, retention sweep and hash-chained audit are implemented and tested over HTTP, and the patient app now exposes export and deletion at `Profile → Data & privacy`. Remaining: legal retention periods and S3 media erasure (L-26). |
 | P0-17 | AI not clinically governed | Phase 4 | FR/EN eval set, prompt-injection suite, tool allowlist, cost caps, DPA, clinical sign-off |
 | P1-01 | Auth and consent scan all memory | Phase 2 remaining | 🟡 Username and clinician-roster indexes are now maintained in memory and invalidated on writes/change streams; benchmark at 10k/100k/1M still not run. |
 | P1-02 | Full-wallet responses | Phase 2 | ✅ `GET /v1/wallet/summary` plus opt-in cursor pages (50 default, 200 max) on refills and thread messages. |

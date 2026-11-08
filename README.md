@@ -190,10 +190,16 @@ whether the chain verifies. The retention timer uses `lastActivityAt` (sign-in
 or account activity), never a clinical date; wallets without a trustworthy
 timestamp are skipped rather than guessed at.
 
-Not yet wired into the patient app: export and deletion are API-only for now,
-the default retention period awaits legal approval, and deleting a wallet does
-not remove an avatar object already uploaded to S3. These gaps are tracked as
-L-25/L-26 in [`docs/limitations-register.md`](docs/limitations-register.md).
+The patient app exposes this from **Profile → Data & privacy**: the export card
+downloads a JSON or plain-text file in the browser and copies the export to the
+clipboard on mobile, where a file cannot be written without another dependency.
+The deletion card requires the word `DELETE` plus the account PIN, shows the
+legal-hold error when the server refuses, and clears the local token and cached
+wallet on success.
+
+Still open: the default retention period awaits legal approval, and deleting a
+wallet does not remove an avatar object already uploaded to S3. That gap is
+tracked as L-26 in [`docs/limitations-register.md`](docs/limitations-register.md).
 
 ### Observability and proof
 

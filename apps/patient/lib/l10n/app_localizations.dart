@@ -524,6 +524,12 @@ abstract class AppLocalizations {
   /// **'Blood group, height and weight need a doctor badge.'**
   String get healthSummaryHint;
 
+  /// No description provided for @bloodGroupChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Group {type}'**
+  String bloodGroupChip(String type);
+
   /// No description provided for @heightChip.
   ///
   /// In en, this message translates to:
@@ -565,12 +571,6 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Weight'**
   String get profileWeight;
-
-  /// No description provided for @bloodGroupChip.
-  ///
-  /// In en, this message translates to:
-  /// **'Group {type}'**
-  String bloodGroupChip(String type);
 
   /// No description provided for @latestVisit.
   ///
@@ -2057,7 +2057,7 @@ abstract class AppLocalizations {
   /// No description provided for @privacyRightsBody.
   ///
   /// In en, this message translates to:
-  /// **'You can read and export your wallet, correct your details, withdraw any consent, ask for deletion, and ask for a copy of your access log. Write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.'**
+  /// **'You can read and export your wallet, delete your account, correct your details and withdraw any consent from Your data in your profile. For a copy of your access log or help with a request, write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.'**
   String get privacyRightsBody;
 
   /// No description provided for @privacySecurityTitle.
@@ -2125,6 +2125,138 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Back to profile'**
   String get privacyClose;
+
+  /// No description provided for @dataRightsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your data'**
+  String get dataRightsTitle;
+
+  /// No description provided for @dataRightsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download a copy or close your account'**
+  String get dataRightsSubtitle;
+
+  /// No description provided for @dataRightsIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'You can download everything Samba Health holds about you, or delete your account. Deletion removes your health record; audit lines without clinical detail may be kept where the law requires it.'**
+  String get dataRightsIntro;
+
+  /// No description provided for @dataExportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Download your record'**
+  String get dataExportTitle;
+
+  /// No description provided for @dataExportBody.
+  ///
+  /// In en, this message translates to:
+  /// **'The JSON file is complete. The readable text copy is easier to open on a phone.'**
+  String get dataExportBody;
+
+  /// No description provided for @dataExportJson.
+  ///
+  /// In en, this message translates to:
+  /// **'Download JSON'**
+  String get dataExportJson;
+
+  /// No description provided for @dataExportText.
+  ///
+  /// In en, this message translates to:
+  /// **'Download readable text'**
+  String get dataExportText;
+
+  /// No description provided for @dataExportCopyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'On the web this downloads a file. On mobile the export is copied to your clipboard so you can paste it into Notes or an email.'**
+  String get dataExportCopyHint;
+
+  /// No description provided for @dataExportSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Your export was downloaded.'**
+  String get dataExportSaved;
+
+  /// No description provided for @dataExportCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Your export was copied to the clipboard. Paste it into a file or email to keep it.'**
+  String get dataExportCopied;
+
+  /// No description provided for @dataDeleteTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete your account'**
+  String get dataDeleteTitle;
+
+  /// No description provided for @dataDeleteBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This permanently removes your health record, messages, appointments, prescriptions, lab results, referrals, care links, billing records and access tokens. You will be signed out. This cannot be undone.'**
+  String get dataDeleteBody;
+
+  /// No description provided for @dataDeleteHold.
+  ///
+  /// In en, this message translates to:
+  /// **'If your account is under a legal hold, deletion is blocked until the hold is released.'**
+  String get dataDeleteHold;
+
+  /// No description provided for @dataDeleteAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete my account'**
+  String get dataDeleteAction;
+
+  /// No description provided for @dataDeleteConfirmLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Type DELETE to confirm'**
+  String get dataDeleteConfirmLabel;
+
+  /// No description provided for @dataDeletePinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit PIN'**
+  String get dataDeletePinLabel;
+
+  /// No description provided for @dataDeleteConfirmError.
+  ///
+  /// In en, this message translates to:
+  /// **'Type DELETE exactly to continue.'**
+  String get dataDeleteConfirmError;
+
+  /// No description provided for @dataDeletePinError.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your 6-digit PIN.'**
+  String get dataDeletePinError;
+
+  /// No description provided for @dataDeleteCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get dataDeleteCancel;
+
+  /// No description provided for @dataDeleteConfirmButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete account'**
+  String get dataDeleteConfirmButton;
+
+  /// No description provided for @dataDeleteSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your account was deleted.'**
+  String get dataDeleteSuccess;
+
+  /// No description provided for @dataWorking.
+  ///
+  /// In en, this message translates to:
+  /// **'Working…'**
+  String get dataWorking;
 
   /// No description provided for @genericRequestFailed.
   ///
