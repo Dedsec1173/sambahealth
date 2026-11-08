@@ -613,6 +613,22 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signOut => 'Sign out';
 
   @override
+  String get signOutTitle => 'Sign out?';
+
+  @override
+  String get signOutBody =>
+      'End this session only, or sign out on every device that is using your account?';
+
+  @override
+  String get signOutThisDevice => 'This device only';
+
+  @override
+  String get signOutEverywhere => 'Every device';
+
+  @override
+  String get signOutCancel => 'Cancel';
+
+  @override
   String get connectMobileWeb => 'Connect mobile and web';
 
   @override

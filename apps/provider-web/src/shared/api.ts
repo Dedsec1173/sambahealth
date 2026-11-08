@@ -114,6 +114,11 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ username, pin }),
     }),
+  logout: () =>
+    request("/v1/auth/logout", {
+      method: "POST",
+      body: "{}",
+    }),
   me: () => request("/v1/provider/me"),
   requestVerification: (channel: "phone" | "email") =>
     request("/v1/provider/verify/request", {
