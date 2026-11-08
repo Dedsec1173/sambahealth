@@ -4,7 +4,9 @@
   "type": "module",
   "scripts": {
     "start": "node server.mjs",
-    "test": "node --test \"*.test.mjs\""
+    "test": "node --test \"*.test.mjs\"",
+    "backup": "node export-store.mjs",
+    "restore": "node restore-store.mjs"
   },
   "dependencies": {
     "mongodb": "^7.7.0"

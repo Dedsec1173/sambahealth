@@ -13,11 +13,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
+import { createMutationTracker } from "./mutation-tracker.mjs";
 import {
+  applyRemoteDocument,
+  collectChangedDocuments,
   createStoreSync,
   diffCollections,
   documentId,
   fingerprintCollections,
+  hydrateCollectionDefaults,
   mergeCollections,
   OTP_SEND_STATE_KEY,
   splitStore,
@@ -143,20 +147,104 @@ test("diffCollections reports only new, changed and removed documents", () => {
   assert.equal(second.deletions.get("messages").length, 0);
 });
 
-test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-sends and companion-threads", () => {
+test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-sends, companion-threads and the WS-4 collections", () => {
   const snapshot = storeSnapshot(sampleStore());
   assert.deepEqual(Object.keys(snapshot), [
     "wallets",
     "clinicians",
+    "sessions",
+    "idempotency",
     "careLinks",
     "messages",
     "appointments",
     "refillRequests",
+    "outbox",
+    "labOrders",
+    "referrals",
     "otps",
     "billing",
     OTP_SEND_STATE_KEY,
     "companionThreads",
   ]);
+});
+
+test("collectChangedDocuments writes only the mutated document", () => {
+  const raw = sampleStore();
+  const tracker = createMutationTracker(raw, STORE_COLLECTIONS);
+  tracker.proxy.wallets["677124408"].patient.fullName = "Only Me";
+  tracker.proxy.messages.push({ id: "msg-2", threadId: "t1", body: "new" });
+  const collected = collectChangedDocuments(tracker.proxy, tracker.take());
+  assert.equal(collected.upserts.get("wallets").length, 1);
+  assert.equal(collected.upserts.get("wallets")[0]._id, "677124408");
+  assert.equal(collected.upserts.get("messages").length, 1);
+  assert.equal(collected.upserts.get("messages")[0]._id, "msg-2");
+  assert.equal(collected.upserts.has("careLinks"), false);
+  assert.equal(collected.full.size, 0);
+});
+
+test("applyRemoteDocument updates maps, arrays and deletions without a full reload", () => {
+  const store = sampleStore();
+  const walletDescriptor = STORE_COLLECTIONS.find((item) => item.key === "wallets");
+  const messageDescriptor = STORE_COLLECTIONS.find((item) => item.key === "messages");
+  applyRemoteDocument(store, walletDescriptor, "677124408", "update", {
+    _id: "677124408",
+    patient: { fullName: "Remote Name" },
+    auth: { phone: "677124408" },
+    consents: [],
+    logs: [],
+  });
+  assert.equal(store.wallets["677124408"].patient.fullName, "Remote Name");
+
+  applyRemoteDocument(store, messageDescriptor, "msg-2", "insert", {
+    _id: "msg-2",
+    threadId: "t1",
+    body: "from another instance",
+  });
+  assert.equal(store.messages.length, 2);
+  applyRemoteDocument(store, messageDescriptor, "msg-2", "delete", null);
+  assert.equal(store.messages.length, 1);
+
+  applyRemoteDocument(store, walletDescriptor, "677124408", "delete", null);
+  assert.equal(store.wallets["677124408"], undefined);
+});
+
+test("hydrateCollectionDefaults preserves every registered collection", () => {
+  const raw = {
+    labOrders: [{ id: "lab-1", testName: "Creatinine" }],
+    referrals: [{ id: "ref-1", status: "pending" }],
+    companionThreads: { "677124408": { messages: [] } },
+    idempotency: { abc: { fingerprint: "fp", status: 201 } },
+    unknownLegacyKey: { keep: false },
+  };
+  const hydrated = hydrateCollectionDefaults(raw, { wallets: {} });
+  assert.deepEqual(hydrated.labOrders, raw.labOrders);
+  assert.deepEqual(hydrated.referrals, raw.referrals);
+  assert.deepEqual(hydrated.companionThreads, raw.companionThreads);
+  assert.deepEqual(hydrated.idempotency, raw.idempotency);
+  for (const descriptor of STORE_COLLECTIONS) {
+    assert.ok(descriptor.key in hydrated, `${descriptor.key} must survive hydration`);
+  }
+  assert.equal("unknownLegacyKey" in hydrated, false, "only registered collections are kept");
+});
+
+test("idempotency records encode dates and round-trip through Mongo shape", () => {
+  const store = sampleStore();
+  store.idempotency = {
+    abc: {
+      fingerprint: "fp",
+      status: 201,
+      body: { ok: true },
+      createdAt: "2026-11-08T10:00:00.000Z",
+      expiresAt: "2026-11-09T10:00:00.000Z",
+      completedAt: "2026-11-08T10:00:01.000Z",
+    },
+  };
+  const split = splitStore(store);
+  const doc = split.get("idempotency").get("abc");
+  assert.ok(doc.createdAt instanceof Date);
+  assert.ok(doc.expiresAt instanceof Date);
+  const merged = mergeCollections(split);
+  assert.deepEqual(merged.idempotency, store.idempotency);
 });
 
 test("companion threads round-trip through the map collection", () => {
@@ -241,6 +329,10 @@ test("index plan includes the OTP TTL index and is unique per collection+name", 
   assert.ok(ttl, "otps needs a TTL index");
   assert.deepEqual(ttl.keys, { expiresAt: 1 });
   assert.equal(ttl.options.expireAfterSeconds, 0);
+  const idempotencyTtl = STORE_INDEXES.find((index) => index.options.name === "idempotency_ttl");
+  assert.ok(idempotencyTtl, "idempotency needs a TTL index");
+  assert.equal(idempotencyTtl.collection, "idempotency");
+  assert.equal(idempotencyTtl.options.expireAfterSeconds, 0);
   const names = STORE_INDEXES.map((index) => `${index.collection}.${index.options.name}`);
   assert.equal(new Set(names).size, names.length);
 });

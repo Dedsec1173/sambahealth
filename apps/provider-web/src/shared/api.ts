@@ -259,6 +259,69 @@ export const api = {
       { method: "PUT", body: JSON.stringify(availability) },
     ),
   ops: () => requestTyped<OpsSnapshot>("/v1/admin/ops"),
+
+  // --- doctor workspace: consent + access ---------------------------------
+  providerAccess: () =>
+    requestTyped<{ generatedAt: string; access: AccessEntry[] }>("/v1/provider/access"),
+  remindAccess: (linkId: string) =>
+    requestTyped<{
+      remindedAt: string;
+      delivered: ReminderDelivery[];
+      message: { id: string; body: string; createdAt: string };
+    }>(`/v1/provider/access/${encodeURIComponent(linkId)}/remind`, {
+      method: "POST",
+      body: "{}",
+    }),
+
+  // --- doctor workspace: laboratories -------------------------------------
+  providerLabs: (phone = "") =>
+    requestTyped<{ generatedAt: string; labs: ProviderLab[] }>(
+      `/v1/provider/labs${phone ? `?phone=${encodeURIComponent(phone)}` : ""}`,
+    ),
+  providerLabOrders: (status = "") =>
+    requestTyped<{ orders: LabOrder[] }>(
+      `/v1/provider/lab-orders${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  orderLab: (payload: {
+    patientPhone: string;
+    test: string;
+    reason?: string;
+    priority?: "routine" | "urgent";
+  }) =>
+    requestTyped<{ order: LabOrder }>("/v1/provider/lab-orders", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  closeLabOrder: (id: string, status: "completed" | "cancelled") =>
+    requestTyped<{ order: LabOrder }>(
+      `/v1/provider/lab-orders/${encodeURIComponent(id)}/close`,
+      { method: "POST", body: JSON.stringify({ status }) },
+    ),
+
+  // --- doctor workspace: referrals ----------------------------------------
+  colleagues: () => requestTyped<{ colleagues: Colleague[] }>("/v1/provider/colleagues"),
+  providerReferrals: () =>
+    requestTyped<{ generatedAt: string; incoming: Referral[]; outgoing: Referral[] }>(
+      "/v1/provider/referrals",
+    ),
+  createReferral: (payload: {
+    patientPhone: string;
+    toClinicianId?: string;
+    toUsername?: string;
+    reason: string;
+    urgency?: ReferralUrgency;
+    specialty?: string;
+    note?: string;
+  }) =>
+    requestTyped<{ referral: Referral }>("/v1/provider/referrals", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  respondReferral: (id: string, action: "accept" | "decline", note = "") =>
+    requestTyped<{ referral: Referral }>(
+      `/v1/provider/referrals/${encodeURIComponent(id)}/respond`,
+      { method: "POST", body: JSON.stringify({ action, note }) },
+    ),
 };
 
 export type SurveyOption = {
@@ -471,6 +534,104 @@ export type OpsLedgerEntry = {
   date: string;
   actor: string;
   hash: string;
+};
+
+/** One care link with the patient's own consent state behind it. */
+export type AccessEntry = {
+  linkId: string;
+  patientPhone: string;
+  patientName: string;
+  patientSambaId: string;
+  relationship: string;
+  linkedAt: string;
+  shareCode: string;
+  live: boolean;
+  expiringSoon: boolean;
+  daysLeft: number | null;
+  lastReminderAt: string;
+  consent: {
+    id: string;
+    scope: string;
+    status: string;
+    grantedAt: string;
+    expiresAt: string;
+  } | null;
+  recentLogs: { action: string; at: string }[];
+};
+
+/**
+ * One channel's attempt in a renewal reminder receipt. The destination is
+ * masked server-side; the doctor never sees the full phone or email.
+ */
+export type ReminderDelivery = {
+  channel: "sms" | "email" | string;
+  provider: string;
+  maskedDest: string;
+  ok: boolean;
+  error: string;
+};
+
+/** A lab result that already sits in a consented patient's wallet. */
+export type ProviderLab = ClinicalRecord & {
+  patientPhone: string;
+  patientName: string;
+  patientSambaId: string;
+};
+
+export type LabPriority = "routine" | "urgent";
+export type LabOrderStatus = "pending" | "completed" | "cancelled";
+
+/** A test the doctor ordered — the other half of the laboratory loop. */
+export type LabOrder = {
+  id: string;
+  clinicianId: string;
+  clinicianName: string;
+  facility: string;
+  patientPhone: string;
+  patientName: string;
+  patientSambaId: string;
+  test: string;
+  reason: string;
+  priority: LabPriority;
+  status: LabOrderStatus;
+  createdAt: string;
+  closedAt: string | null;
+  closedBy: string | null;
+};
+
+export type ReferralUrgency = "routine" | "soon" | "urgent";
+export type ReferralStatus = "pending" | "accepted" | "declined" | "completed";
+
+/** A patient handed from one doctor to another, with the patient's audit log. */
+export type Referral = {
+  id: string;
+  fromClinicianId: string;
+  fromClinicianName: string;
+  fromFacility: string;
+  toClinicianId: string;
+  toClinicianName: string;
+  toUsername: string;
+  specialty: string;
+  patientPhone: string;
+  patientName: string;
+  patientSambaId: string;
+  reason: string;
+  urgency: ReferralUrgency;
+  note: string;
+  status: ReferralStatus;
+  createdAt: string;
+  decidedAt: string | null;
+  responseNote: string;
+};
+
+/** Only the fields the referral picker needs — no tokens or contact details. */
+export type Colleague = {
+  id: string;
+  fullName: string;
+  username: string;
+  specialty: string;
+  facility: string;
+  city: string;
 };
 
 export type OpsSnapshot = {

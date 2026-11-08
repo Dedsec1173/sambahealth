@@ -290,6 +290,9 @@ class SessionNotifier extends StateNotifier<SessionState> {
     await _persist();
   }
 
+  /// Best-effort report of the patient's language choice to the API.
+  Future<void> saveLanguage(String code) => _wallet.syncLanguage(code);
+
   void signOut() {
     _wallet.clearAuthToken();
     state = state.copyWith(signedIn: false, token: '');
@@ -442,6 +445,19 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   void clearAuthToken() {
     _api.updateToken('');
     _store.remove(LocalStore.tokenKey);
+  }
+
+  /// Mirror the UI language to the API so server-sent messages (renewal
+  /// reminders) match it. Best effort: offline or an older API must never
+  /// break the local language switch.
+  Future<void> syncLanguage(String code) async {
+    final token = _store.get(LocalStore.tokenKey) ?? '';
+    if (token.isEmpty) return;
+    try {
+      await _api.updateLanguage(code);
+    } catch (_) {
+      // The choice stays local; it is reported again on the next change.
+    }
   }
 
   Future<void> setApiBaseUrl(String value) async {
@@ -694,6 +710,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       queuedAt: DateTime.now(),
       kind: kind,
       payload: payload,
+      idempotencyKey: _uuid.v4(),
     );
     _commit(state.copyWith(queue: [...state.queue, item]));
   }
@@ -831,11 +848,18 @@ class WalletController extends StateNotifier<WalletSnapshot> {
             role: '${item.payload['role'] ?? 'Doctor'}',
             scope: '${item.payload['scope'] ?? 'Record'}',
             days: int.tryParse('${item.payload['days']}') ?? 7,
+            idempotencyKey: item.idempotencyKey,
           );
         } else if (item.kind == 'revoke') {
-          await _api.revokeConsent('${item.payload['id']}');
+          await _api.revokeConsent(
+            '${item.payload['id']}',
+            idempotencyKey: item.idempotencyKey,
+          );
         } else if (item.kind == 'renew') {
-          await _api.renewConsent('${item.payload['id']}');
+          await _api.renewConsent(
+            '${item.payload['id']}',
+            idempotencyKey: item.idempotencyKey,
+          );
         }
       } catch (_) {
         _commit(state.copyWith(apiReachable: false));

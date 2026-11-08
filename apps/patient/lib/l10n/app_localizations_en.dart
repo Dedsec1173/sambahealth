@@ -998,6 +998,110 @@ class AppLocalizationsEn extends AppLocalizations {
   String get verifyCancel => 'Cancel';
 
   @override
+  String get privacyPolicyTitle => 'Privacy policy';
+
+  @override
+  String get privacyPolicyIntro =>
+      'Samba Health is a patient-owned health wallet. This page explains what data we hold, who can see it, and the control you keep over it.';
+
+  @override
+  String get privacyUpdated => 'Last updated: 7 November 2026';
+
+  @override
+  String get privacyWhoTitle => 'Who we are';
+
+  @override
+  String get privacyWhoBody =>
+      'Samba Health operates the patient wallet and the clinician portal used by participating clinics, pharmacies and laboratories in Cameroon. You own your health record. The clinic that wrote a record remains responsible for its clinical accuracy.';
+
+  @override
+  String get privacyCollectTitle => 'What we collect';
+
+  @override
+  String get privacyCollectBody =>
+      'We store the details you give us (name, phone, email, date of birth, city, blood group, allergies, conditions and emergency contact), the records your care team writes (visits, prescriptions, lab results and appointments), your consent grants and access log, and your messages with clinicians and the companion. Server logs keep limited technical data, such as request time and error details, for security.';
+
+  @override
+  String get privacyWhyTitle => 'Why we use it';
+
+  @override
+  String get privacyWhyBody =>
+      'We use this data only to run your wallet, to share your record with a provider you have authorised, to send login codes and care reminders, to keep an audit trail, and to meet legal and safety obligations. We do not sell health data and we do not use it for advertising.';
+
+  @override
+  String get privacyWhoSeesTitle => 'Who can see your record';
+
+  @override
+  String get privacyWhoSeesBody =>
+      'A clinician can open your record only while your consent is active, scoped to their role and not expired. A pharmacy sees prescriptions, and a laboratory sees the results it is allowed to post. Revoking a grant closes access immediately; the provider keeps only the audit line that access once existed. Our operators can see consents, the audit log and the integrity ledger, but not clinical content unless it is necessary to fix a fault.';
+
+  @override
+  String get privacyAiTitle => 'The AI companion';
+
+  @override
+  String get privacyAiBody =>
+      'When you ask the companion a question, the relevant parts of your own record are sent to the AI provider configured for Samba Health so the model can write an answer. The model is instructed to explain, not diagnose, and to reply in your language. We do not allow the provider to train on your data. If no provider is configured, the companion says it is unavailable instead of inventing an answer. You can use the rest of the wallet without the companion.';
+
+  @override
+  String get privacyStoreTitle => 'Where it is stored';
+
+  @override
+  String get privacyStoreBody =>
+      'Health records are stored in MongoDB Atlas with encryption at rest and encryption in transit. Your device keeps an offline copy of your wallet so you can read it without a network; that copy stays on your device and is cleared when you sign out. Each written event also carries an integrity hash so tampering can be detected.';
+
+  @override
+  String get privacyRetentionTitle => 'How long we keep it';
+
+  @override
+  String get privacyRetentionBody =>
+      'We keep your wallet for as long as your account exists. Consent and access records are kept for the period required to prove who saw what. When you ask us to delete your account, we remove your health record; audit lines that the law requires us to keep are retained without clinical detail.';
+
+  @override
+  String get privacyRightsTitle => 'Your rights';
+
+  @override
+  String get privacyRightsBody =>
+      'You can read and export your wallet, correct your details, withdraw any consent, ask for deletion, and ask for a copy of your access log. Write to the contact below; we answer within 30 days. You may also complain to the data-protection authority in your country.';
+
+  @override
+  String get privacySecurityTitle => 'Security';
+
+  @override
+  String get privacySecurityBody =>
+      'Sign-in uses a 6-digit PIN stored as a one-way hash, sessions use bearer tokens, and traffic is protected by TLS. Every provider read and write is written to your audit trail. No system is perfect: if you suspect unauthorised access, revoke active consents in the app and contact us immediately.';
+
+  @override
+  String get privacyMessagesTitle => 'SMS and email';
+
+  @override
+  String get privacyMessagesBody =>
+      'We use your phone number and email to send login and verification codes and, when a consent is about to expire, a renewal reminder. Delivery is handled by SMS and email providers acting on our instructions; they receive only the destination and the message needed for that delivery.';
+
+  @override
+  String get privacyChildrenTitle => 'Children';
+
+  @override
+  String get privacyChildrenBody =>
+      'A person under 18 should use Samba Health with a parent or guardian, who grants consent on their behalf. Contact us if a child\'s record was created without that consent.';
+
+  @override
+  String get privacyChangesTitle => 'Changes to this policy';
+
+  @override
+  String get privacyChangesBody =>
+      'If this policy changes in a way that affects your rights, we will show a notice in the app before the change takes effect. The date at the top always shows the current version.';
+
+  @override
+  String get privacyContactTitle => 'Contact us';
+
+  @override
+  String get privacyContactBody =>
+      'Questions, requests or a suspected breach: privacy@samba.health. You can also speak to the clinic that holds your care relationship.';
+
+  @override
+  String get privacyClose => 'Back to profile';
+
+  @override
   String get genericRequestFailed =>
       'Something went wrong while handling that request. Please try again.';
 }

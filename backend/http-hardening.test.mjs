@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  badJsonError,
+  bodyLimitError,
+  clientIp,
+  corsHeaders,
+  isOriginAllowed,
+  parseAllowedOrigins,
+  securityHeaders,
+} from "./http-hardening.mjs";
+
+function req(headers = {}, socket = { remoteAddress: "127.0.0.1" }) {
+  return { headers, socket };
+}
+
+test("production CORS is same-origin only unless an allowlist is set", () => {
+  assert.equal(parseAllowedOrigins("", { production: true }).size, 0);
+  const allowed = parseAllowedOrigins("https://app.samba.health, https://providers.samba.health", {
+    production: true,
+  });
+  assert.equal(allowed.size, 2);
+  assert.equal(isOriginAllowed(req({ origin: "https://app.samba.health" }), allowed), true);
+  assert.equal(isOriginAllowed(req({ origin: "https://evil.example" }), allowed), false);
+  assert.equal(isOriginAllowed(req({}), allowed), true); // native app / server-to-server
+});
+
+test("CORS reflects an exact origin and never emits a wildcard", () => {
+  const allowed = parseAllowedOrigins("https://app.samba.health", { production: true });
+  const headers = corsHeaders(req({ origin: "https://app.samba.health" }), allowed);
+  assert.equal(headers["Access-Control-Allow-Origin"], "https://app.samba.health");
+  assert.equal(headers.Vary, "Origin");
+  assert.equal(headers["Access-Control-Allow-Origin"].includes("*"), false);
+});
+
+test("a disallowed origin gets no allow-origin header", () => {
+  const allowed = parseAllowedOrigins("https://app.samba.health", { production: true });
+  const headers = corsHeaders(req({ origin: "https://evil.example" }), allowed);
+  assert.equal(headers["Access-Control-Allow-Origin"], undefined);
+  assert.equal(headers.Vary, "Origin");
+});
+
+test("security headers include HSTS in production and CSP only for HTML", () => {
+  const plain = securityHeaders({ production: true });
+  assert.equal(plain["X-Content-Type-Options"], "nosniff");
+  assert.equal(plain["X-Frame-Options"], "DENY");
+  assert.match(plain["Strict-Transport-Security"], /max-age=31536000/);
+  assert.equal(plain["Content-Security-Policy"], undefined);
+
+  const html = securityHeaders({ production: false, html: true });
+  assert.match(html["Content-Security-Policy"], /frame-ancestors 'none'/);
+  assert.equal(html["Strict-Transport-Security"], undefined);
+});
+
+test("client IP ignores a spoofed X-Forwarded-For unless the proxy is trusted", () => {
+  const request = req({ "x-forwarded-for": "203.0.113.9, 10.0.0.1" }, { remoteAddress: "::ffff:10.0.0.2" });
+  assert.equal(clientIp(request, false), "10.0.0.2");
+  assert.equal(clientIp(request, true), "203.0.113.9");
+});
+
+test("body errors carry the right HTTP status", () => {
+  assert.equal(bodyLimitError(1024).statusCode, 413);
+  assert.match(bodyLimitError(1024).publicMessage, /1 KB/);
+  assert.equal(badJsonError().statusCode, 400);
+});

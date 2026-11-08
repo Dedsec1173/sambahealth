@@ -70,7 +70,7 @@ All values are clamped to safe ranges, so a typo cannot disable a guardrail.
    If it prints `AI companion: not configured …`, the variables did not reach the
    process (check for a typo or a different environment).
 
-4. Confirm with `GET /health` → look for:
+4. Confirm with `GET /health/details` (requires `HEALTH_TOKEN`, sent as a Bearer token) → look for:
 
    ```json
    "ai": { "configured": true, "model": "…", "baseUrl": "…", "maxTokens": 700, "dailyMessageLimit": 40 }

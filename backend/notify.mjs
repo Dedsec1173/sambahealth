@@ -1,4 +1,5 @@
-// Samba Health notifier: SMS + email delivery for OTP codes.
+// Samba Health notifier: SMS + email delivery for OTP codes and care reminders
+// (the renewal reminder in `access-reminders.mjs` uses the same providers).
 //
 // Provider selection is env-driven and provider-agnostic:
 //   SMS   → Africa's Talking or Twilio

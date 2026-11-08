@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { accounts, pinByLogin, type Role, type SessionUser } from "../data/demo";
+import { type Role, type SessionUser } from "../data/demo";
 import { api, setApiToken, type ClinicianProfile } from "./api";
 
 interface AuthContextValue {
@@ -84,16 +84,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           persist(next, nextProfile, nextToken);
           return null;
         } catch (err) {
-          const found = accounts[key];
-          if (!found || pinByLogin[key] !== pin) {
-            return err instanceof Error ? err.message : "Incorrect username or PIN.";
-          }
-          // Offline demo fallback without API token.
-          setUser(found);
-          setProfile(null);
-          setToken("");
-          persist(found, null, "");
-          return null;
+          // No client-side demo fallback: a published demo PIN must never grant
+          // a provider session when the API has demo accounts disabled.
+          return err instanceof Error ? err.message : "Incorrect username or PIN.";
         }
       },
       register: async (payload) => {

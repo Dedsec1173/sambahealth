@@ -29,7 +29,15 @@ Real registration + PIN sign-in. No demo login button.
 | `STORE_SYNC_DEBOUNCE_MS` | debounce window for the dirty-sync writes (default `250`) |
 | `STORE_MAX_FLUSH_INTERVAL_MS` | hard cap on unsynced staleness (default `5000`) |
 | `SEED_DEMO` | `false` |
-| `PIN_PEPPER` | a long random secret |
+| `PIN_PEPPER` | a long random secret (production requires ≥32 characters) |
+| `PATIENT_SESSION_DAYS` | patient session lifetime in days (default `30`) |
+| `PROVIDER_SESSION_HOURS` | clinician session lifetime in hours (default `12`) |
+| `MAX_SESSIONS_PER_ACCOUNT` | oldest session is revoked beyond this limit (default `10`) |
+| `ALLOWED_ORIGINS` | comma-separated exact CORS origins. Unset = same-origin only in production; local dev defaults to localhost |
+| `TRUST_PROXY` | `true` when Render/Railway terminates TLS, so throttling uses `X-Forwarded-For` (default `false`) |
+| `FORCE_HTTPS` | redirect HTTP to HTTPS (default `true` in production; `/health*` is exempt) |
+| `MAX_JSON_BYTES` | JSON request cap (default `1048576`; media/profile routes allow `MAX_MEDIA_JSON_BYTES`) |
+| `MAX_MEDIA_JSON_BYTES` | cap for profile/avatar JSON bodies (default `8388608`; decoded image still ≤900 KB) |
 | `PORT` | `8080` (Railway usually injects this) |
 | `NOTIFY_MODE` | `live` to deliver codes, `log` (default) to print them |
 | `BREVO_API_KEY` | Brevo API key (email delivery) |
@@ -42,10 +50,30 @@ Real registration + PIN sign-in. No demo login button.
 | `AI_BASE_URL` | OpenAI-compatible base URL, e.g. `https://api.groq.com/openai/v1` (default `https://api.openai.com/v1`) |
 | `AI_MODEL` | Model id, e.g. `llama-3.3-70b-versatile` (default `gpt-4o-mini`) |
 | `AI_DAILY_MESSAGE_LIMIT` | Per-patient daily companion message cap (default `40`) |
-| `DEMO_CLINICIANS` | `false` on a real deployment — disables the four demo logins below (default `true`, which seeds them on every boot) |
+| `DEMO_CLINICIANS` | `true` only for local demo builds — seeds four clinic logins whose PIN is published below. Default `false`; production startup rejects `true`. |
+| `REMINDER_SWEEP_MINUTES` | how often the unattended consent-reminder sweep runs (default `60`; `0` disables the timer, the admin route still works) |
+| `OUTBOX_INTERVAL_MS` | reminder outbox worker interval (default `3000`; `0` leaves rows pending) |
+| `BACKUP_INTERVAL_HOURS` | recurring logical backup interval (default `24`; `0` disables) |
+| `BACKUP_ENCRYPTION_KEY` | 64-hex AES key or passphrase; enables AES-256-GCM backup output |
+| `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | enable S3-compatible avatar storage |
+| `S3_ENDPOINT` | custom S3 endpoint (R2/MinIO); omitted uses AWS S3 |
+| `S3_PUBLIC_BASE_URL` | optional CDN/public base URL for uploaded media |
+| `S3_FORCE_PATH_STYLE` | path-style bucket URLs for custom endpoints (default true when `S3_ENDPOINT` is set) |
+| `S3_BACKUP_PREFIX` | object key prefix for encrypted backups (default `backups`) |
+| `REQUEST_LOG` | `false` disables JSON request log lines (metrics keep working; default `true`) |
+| `SLOW_REQUEST_MS` | request duration that emits a `warn` log line (default `1000`) |
+| `HEALTH_TOKEN` | bearer token required by `/health/details`; unset makes diagnostics return 404 |
+
+### Sessions and sign-in protection
+
+- PINs are salted **scrypt** hashes (`scrypt$1$…`). Old SHA-256 hashes are accepted once and rehashed on the next successful sign-in.
+- Bearer tokens are 256-bit random values; only their SHA-256 hash is stored. They expire (`PATIENT_SESSION_DAYS` / `PROVIDER_SESSION_HOURS`) and can be revoked with `POST /v1/auth/logout` or `POST /v1/auth/sessions/revoke-all`.
+- Five wrong PINs lock that account for 30 seconds; repeated failures double the lock up to 15 minutes. A per-IP counter also catches spraying. Set `TRUST_PROXY=true` behind Render/Railway or every request appears to come from the proxy IP.
+- CORS is an exact-origin allowlist with `Vary: Origin`; there is no wildcard. API responses are `no-store`, and JSON/HTML responses are gzip-compressed.
+- JSON bodies are capped (default 1 MB; profile/avatar routes 8 MB) and oversized bodies return `413`. Malformed JSON returns `400`.
 
 6. After deploy, open the Railway public URL (patient wallet).
-7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (or seed login `nkomo` / PIN `123456`).
+7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (local demo only, with `DEMO_CLINICIANS=true`: `nkomo` / PIN `123456`).
 8. Patient registers a wallet, grants Access to a Doctor, then the clinician links that phone + share code to open a care relationship.
 
 ### Point the mobile app at Railway
@@ -62,14 +90,114 @@ Or after install, open **Profile → Shared API** and paste the Railway URL.
 The API keeps the whole dataset in memory and only swaps its two I/O operations
 (`backend/store.mjs`), so none of the business logic knows where data lives:
 
-- **`MONGODB_URI` set** → one hydration at boot, then debounced dirty-collection
-  sync (upsert by `_id`, delete removed docs). Writes are debounced, and capped so
-  a change is never unsynced for longer than `STORE_MAX_FLUSH_INTERVAL_MS`. Indexes
-  are created on connect, including a **TTL index on `otps.expiresAt`** so expired
-  codes purge themselves. `SIGTERM`/`SIGINT` flush in-flight writes on shutdown
-  (note: Windows cannot deliver `SIGTERM`, so the cap is the real guarantee there).
+- **`MONGODB_URI` set** → one hydration at boot, then document-level writes:
+  the mutation tracker records only the wallet/message/consent that changed, and
+  the store upserts or deletes just those `_id`s. Every registered collection is
+  restored on boot, so lab orders, referrals and companion threads no longer
+  disappear after a restart. Writes are debounced, and capped so a change is never
+  unsynced for longer than `STORE_MAX_FLUSH_INTERVAL_MS`; sessions, consent changes
+  and idempotency records flush immediately. A mutation that lands during an
+  in-flight flush keeps the store dirty and is written on the next pass. Indexes
+  are created on connect, including **TTL indexes on `otps.expiresAt` and
+  `idempotency.expiresAt`**. `SIGTERM`/`SIGINT` flush on shutdown (Windows cannot
+  deliver `SIGTERM`, so the cap is the real guarantee there).
+- A second instance can follow writes through a MongoDB change stream. The
+  stream applies remote documents without re-marking them dirty and refreshes the
+  in-memory session/consent/username/roster indexes. This path requires a replica
+  set (Atlas qualifies) and **still needs a live two-instance run**; see the
+  command below. Do not autoscale on the strength of unit tests alone.
 - **`MONGODB_URI` unset** → the previous synchronous `store.json` file. Local dev
   keeps working with no cloud dependency and without the driver installed.
+
+### Safe retries and backups
+
+Authenticated write endpoints under `/v1/` (except `/v1/auth/*` and the streaming
+companion) accept an optional `Idempotency-Key` header, 8–128 URL-safe characters.
+The first successful response is replayed for 24 hours, and reusing the key with a
+different body returns `409`. Clients can adopt the header incrementally; requests
+without it behave exactly as before.
+
+Before a migration or an incident, export a logical snapshot. Set
+`BACKUP_ENCRYPTION_KEY` to write AES-256-GCM output (`.json.enc`):
+
+```bash
+cd backend
+BACKUP_ENCRYPTION_KEY=... npm run backup -- ../backups/samba-$(date +%s).json.enc
+BACKUP_ENCRYPTION_KEY=... npm run restore -- ../backups/samba-....json.enc ./store.json --overwrite
+```
+
+The server also schedules a backup every `BACKUP_INTERVAL_HOURS` (default 24).
+The file contains PHI and password hashes: encrypt it at rest, never commit it,
+and do not treat it as a replacement for Atlas M10+ point-in-time recovery.
+Restore is verified on a temporary file; it refuses an existing destination
+without `--overwrite`.
+
+Reminder delivery now goes through a durable outbox with exponential backoff,
+jitter and a dead-letter state after five attempts. The worker flushes a
+`sending` claim with a two-minute lease before calling a provider, so a crash
+cannot immediately resend from a second worker; a stale lease is retried.
+Delivery is still at-least-once: a crash after the provider accepted a message
+but before the `sent` status was persisted can duplicate it after the lease
+expires. Live mode queues SMS/email and returns without waiting for the gateway;
+OTP delivery intentionally stays synchronous because sign-in needs the code.
+
+Avatar uploads use S3-compatible storage when the `S3_*` variables are set and
+fall back to `SAMBA_MEDIA_ROOT` locally. User-supplied images are validated as
+PNG/JPEG/WebP and capped at 900 KB; they are not re-encoded server-side yet.
+
+When S3 is configured, each scheduled encrypted backup is also uploaded under
+`S3_BACKUP_PREFIX` (default `backups`). A failed upload keeps the local file and
+logs the error rather than deleting the only copy. `npm run restore` restores a
+local/downloaded backup; Atlas PITR remains the database-level guarantee.
+
+Phase 3 CI is in `.github/workflows/ci.yml`: backend tests with a MongoDB
+service, every backend module syntax-checked, Flutter analyze/tests, provider
+`tsc`, and a Docker image build followed by a container boot, clinician sign-in
+and logout probe. The workflow has not run on GitHub yet.
+
+### Observability and proof
+
+Every finished request emits one JSON line to stdout with `requestId`, method,
+redacted route, status and duration. Query strings, bodies, headers, tokens,
+phone numbers and dynamic path identifiers are not logged. `REQUEST_LOG=false`
+turns the lines off; `SLOW_REQUEST_MS` sets the warn threshold. The same request
+ID is returned in `X-Request-Id`.
+
+`/health/details` (behind `HEALTH_TOKEN`) now includes `responses4xx`,
+`responses5xx`, `slowRequests`, `byStatus`, `byRoute` and recent p50/p95/p99
+latency. See [`docs/observability.md`](docs/observability.md) for the schema and
+the minimum alert set.
+
+After a staging deploy, run:
+
+```bash
+SMOKE_BASE_URL=https://staging.example.com \
+SMOKE_PATIENT_PHONE=... SMOKE_PATIENT_PIN=... \
+SMOKE_PROVIDER_USERNAME=... SMOKE_PROVIDER_PIN=... \
+node scripts/verify-live/staging-smoke.mjs
+```
+
+For the 500-user and 2× peak load evidence, seed synthetic staging accounts and
+run the k6 scenario:
+
+```bash
+LOAD_BASE_URL=https://staging.example.com LOAD_COUNT=500 \
+  node scripts/load/seed-patients.mjs
+BASE_URL=https://staging.example.com k6 run scripts/load/k6-500.js
+```
+
+See [`scripts/load/README.md`](scripts/load/README.md) for thresholds, the 2× run
+and the exact evidence to record. Neither the smoke test nor the load test has
+been run against a deployed staging environment yet.
+
+Remaining external checks (live Atlas/two-instance, a real bucket, PITR and a
+restore drill) are tracked in [`docs/limitations-register.md`](docs/limitations-register.md).
+
+Two-instance live check (needs a scratch replica set or Atlas database):
+
+```bash
+MONGODB_TEST_URI="mongodb+srv://..." node scripts/verify-live/two-instance.mjs
+```
 
 Import an existing `store.json` (idempotent — safe to re-run):
 
@@ -81,7 +209,7 @@ MONGODB_URI="..." node scripts/migrate-store-to-mongo.mjs --dry-run   # preview 
 Step-by-step Atlas setup (cluster, database user, network access, migration, Railway
 variables, production hardening): [`docs/mongodb-atlas-setup.md`](mongodb-atlas-setup.md).
 
-Health check reports the active store: `GET /health` → `store: { mode, db, … }`.
+Health endpoints: `GET /health` returns only `{ ok, service }` (liveness). `GET /health/ready` returns `{ ready }` and is the probe to use behind a load balancer. Diagnostics (`store`, wallet count, AI status) are at `GET /health/details`, enabled only when `HEALTH_TOKEN` is set and called with `Authorization: Bearer $HEALTH_TOKEN`.
 
 Before trusting a deployment with real credentials, run the live self-check — it boots the API with
 fake provider keys and an emulated provider, then asserts every outbound request (URL, auth header,
@@ -187,19 +315,53 @@ npm install
 npm run dev
 ```
 
-Clinic demo logins: `nkomo` / `deido` / `bonanjo` / `admin`, PIN `123456`.
+Local demo logins (only when the API runs with `DEMO_CLINICIANS=true`): `nkomo` / `deido` /
+`bonanjo` / `admin`, PIN `123456`.
 
-These four accounts are created on every boot. Set **`DEMO_CLINICIANS=false`** on a deployment that
-must not carry logins whose PIN is published here; the doctor panel then starts empty and clinicians
-register through the normal provider flow.
+These accounts are **off by default**, and production startup rejects `DEMO_CLINICIANS=true` because
+the PIN is published here. The provider portal authenticates against the API — there is no
+client-side demo bypass. Clinicians register through the normal provider flow.
 
 ### Doctor panel (WS-4)
 
-The doctor role lands on a tabbed clinical workspace — **Overview, Patients, Visit notes,
-Prescriptions & refills, Appointments, Availability, Messages** — so a full visit (find patient →
-open the consented record → write a hashed note → prescribe → confirm the visit) happens in one
-place. A phone-sized viewport is a first-class target: tabs scroll horizontally, every control is
-≥ 44 px, and the layouts stack to a single column.
+The doctor role lands on a tabbed clinical workspace — **Overview, Patients, Access & consent, Visit
+notes, Prescriptions & refills, Labs & results, Referrals, Appointments, Availability, Messages** —
+so a full visit (find patient → check the consent window → open the record → write a hashed note →
+prescribe → order a test → refer → confirm the visit) happens in one place. A phone-sized viewport
+is a first-class target: tabs scroll horizontally, every control is ≥ 44 px, and the layouts stack to
+a single column.
+
+**Access is enforced, not decorative.** A care link is only the doctor's side of the relationship;
+the patient's grant is the source of truth. If the patient revokes it, or its expiry date passes,
+`/v1/care/patients`, `/v1/provider/patient`, `/v1/provider/labs`, the refill queue, lab orders and
+referrals all stop returning that patient — without anyone re-linking. Renewing in the wallet
+restores access with the same link. The rule lives in `backend/consent-liveness.mjs` and is unit
+tested; an integration test revokes and renews a real consent over HTTP.
+- **Access & consent** — per patient: scope, expiry date, days left, live/expiring/revoked state, the
+doctor's own audit trail for that wallet, and a one-tap *Ask the patient to renew* that reaches the
+patient **outside the app**: `POST /v1/provider/access/:linkId/remind` writes the message to the
+thread and sends the same copy by SMS, plus email when the wallet has one, through the notifier's
+existing providers. A 10-minute per-link cooldown stops repeat texts (`backend/access-reminders.mjs`),
+and with no provider credentials the receipt says the reminder stayed in the app instead of
+pretending it was sent. An expired or revoked relationship can also be closed from here, which ends
+the stale care link instead of leaving it dangling.
+
+The reminder is written in **the patient's own language**, not the clinician's: the patient app
+reports its locale through `PUT /v1/patient/language` (and on launch when signed in), so the SMS and
+email arrive in French or English as that wallet prefers.
+
+**Unattended chase.** A timer (`REMINDER_SWEEP_MINUTES`, default 60) sweeps every active care link and
+sends the same reminder once a live grant enters its last three days, at most once per expiry window
+and never within 24 hours of any earlier reminder. `POST /v1/admin/reminders/sweep` runs the same
+rule on demand, which is also how the integration test drives it; `REMINDER_SWEEP_MINUTES=0` disables
+the timer without losing the endpoint.
+
+- **Labs & results** — reads every `lab` record already in a consented patient's wallet and lets the
+doctor *order* a test (`labOrders`), then close it as completed or cancelled. Results still arrive
+through the existing laboratory path (`POST /v1/labs` with the patient's Laboratory share code).
+- **Referrals** — hand a consented patient to another doctor (picked from `GET /v1/provider/colleagues`),
+with urgency, reason and an optional note; the addressee accepts or declines. Both halves are written
+to the patient's audit log, so the wallet shows who received the record and why.
 
 Source layout (`apps/provider-web/src`):
 
@@ -210,10 +372,14 @@ features/   auth/ doctor/ pharmacy/ lab/ admin/ messages/ profile/ scan/   (one 
 
 Patient-facing and clinician-facing surfaces are separate folders and separate route trees; the only
 shared code is `shared/`. Backend work for this phase: `backend/availability.mjs` holds the clinic
-scheduling rules (unit-tested in isolation), `server.mjs` exposes
+scheduling rules, `backend/lab-orders.mjs` and `backend/referrals.mjs` hold the validation and
+ownership rules (all three unit-tested in isolation), and `server.mjs` exposes
 `GET/PUT /v1/provider/availability`, `GET /v1/provider/overview` (one aggregate request for the first
-screen) and `GET /v1/admin/ops`. All of them sit behind the existing clinician auth + care-link
-consent gate.
+screen), `GET /v1/provider/labs`, `GET/POST /v1/provider/lab-orders`,
+`POST /v1/provider/lab-orders/:id/close`, `GET /v1/provider/colleagues`, `GET/POST /v1/provider/referrals`,
+`POST /v1/provider/referrals/:id/respond` and `GET /v1/admin/ops`. All of them sit behind the existing
+clinician auth + care-link consent gate — a doctor only ever sees the patients on their own roster,
+and `/v1/provider/refills` is scoped the same way while the pharmacy counter keeps its shared queue.
 
 Build the portal the way the Dockerfile does (the base path matters when it is served from `/provider`):
 

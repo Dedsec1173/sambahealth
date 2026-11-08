@@ -21,6 +21,26 @@ const TMP = mkdtempSync(join(tmpdir(), "samba-ws4-"));
 let child = null;
 let doctorToken = "";
 let adminToken = "";
+let patientToken = "";
+let shareCode = "";
+let otherDoctorToken = "";
+let otherDoctorId = "";
+let refillId = "";
+let consentId = "";
+
+const PATIENT_PHONE = "677900321";
+const OTHER_DOCTOR = {
+  username: "kaba",
+  pin: "246810",
+  fullName: "Dr. Amina Kaba",
+  title: "Dr.",
+  specialty: "Cardiology",
+  licenseNumber: "CM-KABA-1",
+  facility: "Bonanjo Heart Clinic",
+  city: "Douala",
+  phone: "677900322",
+  email: "kaba@example.com",
+};
 
 function startServer() {
   return spawn(process.execPath, ["server.mjs"], {
@@ -33,8 +53,12 @@ function startServer() {
       SAMBA_WEB_ROOT: join(TMP, "no-web"),
       SAMBA_PROVIDER_WEB_ROOT: join(TMP, "no-provider"),
       SEED_DEMO: "false",
+      // Explicit opt-in: demo clinicians are off by default in production now.
+      DEMO_CLINICIANS: "true",
       AUTH_OTP_ECHO: "true",
       NOTIFY_MODE: "log",
+      // The sweep is triggered explicitly through the admin route in these tests.
+      REMINDER_SWEEP_MINUTES: "0",
       MONGODB_URI: "",
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -56,17 +80,18 @@ async function waitForHealth(timeoutMs = 15000) {
   throw new Error("server did not become healthy in time");
 }
 
-async function call(method, path, { token, body } = {}) {
+async function call(method, path, { token, body, headers = {} } = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const json = await res.json().catch(() => ({}));
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
 }
 
 async function login(username, pin) {
@@ -83,6 +108,70 @@ before(async () => {
   await waitForHealth();
   doctorToken = await login("nkomo", "123456");
   adminToken = await login("admin", "123456");
+
+  // A consented patient is required for the care-gated routes below.
+  const registered = await call("POST", "/v1/auth/register", {
+    body: {
+      fullName: "Ngwa Test Patient",
+      username: "ngwa.test",
+      phone: PATIENT_PHONE,
+      email: "ngwa.test@example.com",
+      pin: "135790",
+      city: "Douala",
+      birthDate: "1990-04-12",
+      bloodType: "O+",
+      emergencyContactName: "Ada Ngwa",
+      emergencyContactPhone: "677900323",
+    },
+  });
+  assert.equal(registered.status, 201, `patient register failed: ${JSON.stringify(registered.json)}`);
+  patientToken = registered.json.token;
+
+  const grant = await call("POST", "/v1/consents", {
+    token: patientToken,
+    body: { providerName: "Dr. Samuel Nkomo", role: "Doctor", days: 7 },
+  });
+  assert.equal(grant.status, 201, `consent failed: ${JSON.stringify(grant.json)}`);
+  shareCode = grant.json.shareCode;
+  consentId = grant.json.id;
+
+  const linked = await call("POST", "/v1/care/link", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, shareCode, relationship: "attending" },
+  });
+  assert.ok([200, 201].includes(linked.status), `care link failed: ${JSON.stringify(linked.json)}`);
+
+  // A prescription + refill request, so the refill queue can be scoped.
+  const prescription = await call("POST", "/v1/prescriptions", {
+    token: doctorToken,
+    body: {
+      phone: PATIENT_PHONE,
+      medication: "Amlodipine 5 mg",
+      dose: "1 tablet in the morning",
+      duration: "30 days",
+      facility: "Deido Health Centre",
+      actor: "Dr. Samuel Nkomo",
+    },
+  });
+  assert.ok([200, 201].includes(prescription.status), JSON.stringify(prescription.json));
+  const recordId = prescription.json?.prescription?.id;
+  assert.ok(recordId, "prescription should return its record id");
+  const refill = await call("POST", "/v1/refills", {
+    token: patientToken,
+    body: { recordId, note: "Running out" },
+  });
+  assert.equal(refill.status, 201, JSON.stringify(refill.json));
+  refillId = refill.json.refillRequest.id;
+
+  // A second doctor, so referrals have a real target that is not the requester.
+  const otherDoctor = await call("POST", "/v1/auth/provider/register", { body: OTHER_DOCTOR });
+  assert.equal(
+    otherDoctor.status,
+    201,
+    `second doctor register failed: ${JSON.stringify(otherDoctor.json)}`,
+  );
+  otherDoctorToken = otherDoctor.json.token;
+  otherDoctorId = otherDoctor.json.profile.id;
 });
 
 after(async () => {
@@ -175,6 +264,547 @@ test("GET /v1/admin/ops is admin-only and returns the ops snapshot", async () =>
   assert.ok(Array.isArray(res.json.consents));
   assert.ok(Array.isArray(res.json.logs));
   assert.ok(Array.isArray(res.json.ledger.entries));
+});
+
+test("GET /v1/provider/labs is consent-scoped and rejects an unlinked patient", async () => {
+  const denied = await call("GET", "/v1/provider/labs?phone=677000999", { token: doctorToken });
+  assert.equal(denied.status, 403);
+
+  const res = await call("GET", "/v1/provider/labs", { token: doctorToken });
+  assert.equal(res.status, 200);
+  assert.ok(Array.isArray(res.json.labs));
+  for (const lab of res.json.labs) {
+    assert.equal(lab.kind, "lab");
+    assert.equal(lab.patientPhone, PATIENT_PHONE, "only the consented roster is visible");
+  }
+});
+
+test("lab orders validate input, require a care link, and close exactly once", async () => {
+  const anonymous = await call("GET", "/v1/provider/lab-orders");
+  assert.equal(anonymous.status, 401);
+
+  const noTest = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE },
+  });
+  assert.equal(noTest.status, 400);
+
+  const badPriority = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, test: "HbA1c", priority: "asap" },
+  });
+  assert.equal(badPriority.status, 400);
+
+  const unknownPatient = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: { patientPhone: "677000999", test: "HbA1c" },
+  });
+  assert.equal(unknownPatient.status, 404);
+
+  const created = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, test: "HbA1c", reason: "Diabetes review", priority: "urgent" },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const order = created.json.order;
+  assert.equal(order.status, "pending");
+  assert.equal(order.priority, "urgent");
+  assert.equal(order.patientPhone, PATIENT_PHONE);
+
+  const listed = await call("GET", "/v1/provider/lab-orders?status=pending", { token: doctorToken });
+  assert.equal(listed.status, 200);
+  assert.ok(listed.json.orders.some((item) => item.id === order.id));
+
+  const otherDoctorSees = await call("GET", "/v1/provider/lab-orders", { token: otherDoctorToken });
+  assert.equal(otherDoctorSees.status, 200);
+  assert.ok(!otherDoctorSees.json.orders.some((item) => item.id === order.id), "orders are per-clinician");
+
+  const notMine = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+    token: otherDoctorToken,
+    body: { status: "completed" },
+  });
+  assert.equal(notMine.status, 403);
+
+  const badStatus = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+    token: doctorToken,
+    body: { status: "maybe" },
+  });
+  assert.equal(badStatus.status, 400);
+
+  const closed = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+    token: doctorToken,
+    body: { status: "completed" },
+  });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+  assert.equal(closed.json.order.status, "completed");
+  assert.ok(closed.json.order.closedAt);
+
+  const again = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+    token: doctorToken,
+    body: { status: "cancelled" },
+  });
+  assert.equal(again.status, 409);
+
+  const missing = await call("POST", "/v1/provider/lab-orders/does-not-exist/close", {
+    token: doctorToken,
+    body: { status: "completed" },
+  });
+  assert.equal(missing.status, 404);
+});
+
+test("a lab order is written to the patient's audit trail", async () => {
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  assert.equal(chart.status, 200);
+  const actions = (chart.json.logs || []).map((entry) => entry.action);
+  assert.ok(
+    actions.some((action) => action.startsWith("Ordered lab test")),
+    `expected an "Ordered lab test" log, got ${JSON.stringify(actions)}`,
+  );
+});
+
+test("the colleague picker lists other doctors only, never the caller", async () => {
+  const res = await call("GET", "/v1/provider/colleagues", { token: doctorToken });
+  assert.equal(res.status, 200);
+  const ids = res.json.colleagues.map((item) => item.id);
+  assert.ok(ids.includes(otherDoctorId), "the second doctor is listed");
+  assert.ok(!ids.includes("clin-nkomo"), "the caller is not listed");
+  for (const colleague of res.json.colleagues) {
+    assert.equal(typeof colleague.specialty, "string");
+    assert.ok(!("token" in colleague) && !("pinHash" in colleague), "no secrets leak");
+  }
+  const pharmacist = await call("GET", "/v1/provider/colleagues", {
+    token: await login("deido", "123456"),
+  });
+  assert.equal(pharmacist.status, 403);
+});
+
+test("referrals validate the target and cannot be sent to yourself or a pharmacist", async () => {
+  const anonymous = await call("GET", "/v1/provider/referrals");
+  assert.equal(anonymous.status, 401);
+
+  const noTarget = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, reason: "Needs a cardiology opinion" },
+  });
+  assert.equal(noTarget.status, 400);
+
+  const self = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toUsername: "nkomo",
+      reason: "Needs a cardiology opinion",
+    },
+  });
+  assert.equal(self.status, 400);
+
+  const pharmacist = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toUsername: "deido",
+      reason: "Needs a cardiology opinion",
+    },
+  });
+  assert.equal(pharmacist.status, 400);
+
+  const shortReason = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, toClinicianId: otherDoctorId, reason: "x" },
+  });
+  assert.equal(shortReason.status, 400);
+});
+
+test("a referral round-trips: create, duplicate guard, incoming inbox, accept once", async () => {
+  const created = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toClinicianId: otherDoctorId,
+      reason: "Uncontrolled hypertension, needs cardiology review",
+      urgency: "soon",
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const referral = created.json.referral;
+  assert.equal(referral.status, "pending");
+  assert.equal(referral.toClinicianId, otherDoctorId);
+  assert.equal(referral.urgency, "soon");
+  assert.equal(referral.specialty, "Cardiology", "specialty falls back to the target's");
+
+  const duplicate = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toUsername: OTHER_DOCTOR.username,
+      reason: "Second opinion again",
+    },
+  });
+  assert.equal(duplicate.status, 409);
+
+  const senderView = await call("GET", "/v1/provider/referrals", { token: doctorToken });
+  assert.equal(senderView.status, 200);
+  assert.ok(senderView.json.outgoing.some((item) => item.id === referral.id));
+  assert.ok(!senderView.json.incoming.some((item) => item.id === referral.id));
+
+  const inbox = await call("GET", "/v1/provider/referrals", { token: otherDoctorToken });
+  assert.equal(inbox.status, 200);
+  const incoming = inbox.json.incoming.find((item) => item.id === referral.id);
+  assert.ok(incoming, "the addressee sees the referral");
+  assert.equal(incoming.patientName, "Ngwa Test Patient");
+
+  const notAddressee = await call("POST", `/v1/provider/referrals/${referral.id}/respond`, {
+    token: doctorToken,
+    body: { action: "accept" },
+  });
+  assert.equal(notAddressee.status, 403);
+
+  const badAction = await call("POST", `/v1/provider/referrals/${referral.id}/respond`, {
+    token: otherDoctorToken,
+    body: { action: "maybe" },
+  });
+  assert.equal(badAction.status, 400);
+
+  const accepted = await call("POST", `/v1/provider/referrals/${referral.id}/respond`, {
+    token: otherDoctorToken,
+    body: { action: "accept", note: "Booked for Friday" },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.equal(accepted.json.referral.status, "accepted");
+  assert.equal(accepted.json.referral.responseNote, "Booked for Friday");
+
+  const twice = await call("POST", `/v1/provider/referrals/${referral.id}/respond`, {
+    token: otherDoctorToken,
+    body: { action: "decline" },
+  });
+  assert.equal(twice.status, 409);
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  const actions = (chart.json.logs || []).map((entry) => entry.action);
+  assert.ok(actions.some((action) => action.startsWith("Referred to")));
+  assert.ok(actions.some((action) => action === "Referral accepted"));
+});
+
+test("a doctor only works refills for patients on their own roster", async () => {
+  const mine = await call("GET", "/v1/provider/refills", { token: doctorToken });
+  assert.equal(mine.status, 200);
+  assert.ok(
+    mine.json.refillRequests.some((item) => item.id === refillId),
+    "the linked patient's refill is visible",
+  );
+
+  const other = await call("GET", "/v1/provider/refills", { token: otherDoctorToken });
+  assert.equal(other.status, 200);
+  assert.ok(
+    !other.json.refillRequests.some((item) => item.id === refillId),
+    "an unrelated doctor must not see this patient's refill",
+  );
+
+  const denied = await call("POST", `/v1/provider/refills/${refillId}/decline`, {
+    token: otherDoctorToken,
+    body: {},
+  });
+  assert.equal(denied.status, 403);
+
+  const pharmacist = await call("GET", "/v1/provider/refills", {
+    token: await login("deido", "123456"),
+  });
+  assert.ok(
+    pharmacist.json.refillRequests.some((item) => item.id === refillId),
+    "the pharmacy counter keeps its shared queue",
+  );
+
+  const fulfilled = await call("POST", `/v1/provider/refills/${refillId}/fulfill`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(fulfilled.status, 200, JSON.stringify(fulfilled.json));
+  assert.equal(fulfilled.json.refillRequest.status, "fulfilled");
+});
+
+test("GET /v1/provider/access reports the scope, the expiry and the audit trail", async () => {
+  const res = await call("GET", "/v1/provider/access", { token: doctorToken });
+  assert.equal(res.status, 200);
+  const entry = res.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(entry, "the linked patient is listed");
+  assert.equal(entry.live, true);
+  assert.equal(entry.consent.scope, "Record");
+  assert.ok(entry.consent.expiresAt, "an expiry is exposed");
+  assert.ok(entry.daysLeft >= 6 && entry.daysLeft <= 7, `unexpected daysLeft ${entry.daysLeft}`);
+  assert.ok(Array.isArray(entry.recentLogs) && entry.recentLogs.length > 0, "audit trail present");
+  for (const log of entry.recentLogs) {
+    assert.equal(typeof log.action, "string");
+    assert.equal(typeof log.at, "string");
+  }
+
+  const anonymous = await call("GET", "/v1/provider/access");
+  assert.equal(anonymous.status, 401);
+});
+
+test("revoking the patient's consent closes every provider read until it is renewed", async () => {
+  const revoked = await call("POST", `/v1/consents/${consentId}/revoke`, { token: patientToken });
+  assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+
+  const roster = await call("GET", "/v1/care/patients", { token: doctorToken });
+  assert.ok(
+    !roster.json.patients.some((item) => item.patientPhone === PATIENT_PHONE),
+    "a revoked consent must drop the patient from the roster",
+  );
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  assert.equal(chart.status, 403, "the consented record must not be readable after a revoke");
+
+  const labs = await call("GET", `/v1/provider/labs?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  assert.equal(labs.status, 403);
+
+  const order = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, test: "Creatinine" },
+  });
+  assert.equal(order.status, 403, "no new order without a live consent");
+
+  const access = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = access.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.equal(entry.live, false);
+  assert.equal(entry.consent.status, "revoked");
+
+  // The reminder that asks for the renewal is the one message that must still
+  // reach the patient after the record itself is closed.
+  const reminder = await call("POST", "/v1/messages", {
+    token: doctorToken,
+    body: { patientPhone: PATIENT_PHONE, body: "Please renew your Samba Health access." },
+  });
+  assert.equal(reminder.status, 201, JSON.stringify(reminder.json));
+
+  const stranger = await call("POST", "/v1/messages", {
+    token: otherDoctorToken,
+    body: { patientPhone: PATIENT_PHONE, body: "Unrelated doctor" },
+  });
+  assert.equal(stranger.status, 403, "a clinician with no relationship still cannot message");
+
+  const renewed = await call("POST", `/v1/consents/${consentId}/renew`, { token: patientToken });
+  assert.equal(renewed.status, 200, JSON.stringify(renewed.json));
+
+  const restored = await call("GET", "/v1/care/patients", { token: doctorToken });
+  assert.ok(
+    restored.json.patients.some((item) => item.patientPhone === PATIENT_PHONE),
+    "renewing the consent restores access without re-linking",
+  );
+  const chartAgain = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, {
+    token: doctorToken,
+  });
+  assert.equal(chartAgain.status, 200);
+});
+
+test("the patient's language is saved and rejects anything but en/fr", async () => {
+  const anonymous = await call("PUT", "/v1/patient/language", { body: { language: "fr" } });
+  assert.equal(anonymous.status, 401);
+
+  const bad = await call("PUT", "/v1/patient/language", {
+    token: patientToken,
+    body: { language: "de" },
+  });
+  assert.equal(bad.status, 400);
+
+  const saved = await call("PUT", "/v1/patient/language", {
+    token: patientToken,
+    body: { language: "fr" },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.equal(saved.json.language, "fr");
+
+  const wallet = await call("GET", "/v1/wallet", { token: patientToken });
+  assert.equal(wallet.status, 200);
+  assert.equal(wallet.json.patient.language, "fr", "the choice is stored on the wallet");
+});
+
+test("a repeated Idempotency-Key returns the original message and writes once", async () => {
+  const key = `message-retry-${Date.now()}`;
+  const payload = { clinicianId: "clin-nkomo", body: "Retry-safe hello" };
+  const first = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: payload,
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(first.status, 201, JSON.stringify(first.json));
+  const messageId = first.json.message.id;
+
+  const replay = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: payload,
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(replay.status, 201, JSON.stringify(replay.json));
+  assert.equal(replay.headers.get("idempotency-replayed"), "true");
+  assert.equal(replay.json.message.id, messageId, "the original response is replayed");
+
+  const conflict = await call("POST", "/v1/messages", {
+    token: patientToken,
+    body: { ...payload, body: "A different payload" },
+    headers: { "Idempotency-Key": key },
+  });
+  assert.equal(conflict.status, 409, JSON.stringify(conflict.json));
+
+  const thread = await call("GET", `/v1/messages/threads/th-${PATIENT_PHONE}-clin-nkomo`, {
+    token: patientToken,
+  });
+  const copies = (thread.json.messages || []).filter((item) => item.body === payload.body);
+  assert.equal(copies.length, 1, "the retry did not append a second message");
+});
+
+test("the renewal reminder leaves the app over SMS and email, once per cooldown", async () => {
+  const before = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = before.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(entry, "the care link is listed");
+  assert.equal(entry.lastReminderAt, "", "no reminder has been sent yet");
+
+  const sent = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+  assert.ok(sent.json.remindedAt, "the send time is returned");
+  assert.match(sent.json.message.body, /Dr\. Samuel Nkomo/);
+  assert.match(
+    sent.json.message.body,
+    /renouveler|renew/i,
+    "the reminder follows the patient's saved language",
+  );
+  assert.match(sent.json.message.body, /Samba Health :/, "French copy, not the English one");
+
+  const channels = sent.json.delivered.map((item) => item.channel).sort();
+  assert.deepEqual(channels, ["email", "sms"], "both channels are attempted");
+  for (const item of sent.json.delivered) {
+    assert.equal(item.ok, true, JSON.stringify(item));
+    assert.ok(item.maskedDest, "a masked destination is reported");
+    assert.ok(!item.maskedDest.includes(PATIENT_PHONE), "the phone is masked");
+    assert.ok(!item.maskedDest.includes("ngwa.test@"), "the email is masked");
+  }
+
+  const thread = await call("GET", `/v1/messages/threads/th-${PATIENT_PHONE}-clin-nkomo`, {
+    token: doctorToken,
+  });
+  assert.equal(thread.status, 200);
+  const messages = thread.json.messages || [];
+  assert.equal(
+    messages[messages.length - 1]?.body,
+    sent.json.message.body,
+    "the in-app copy matches what was texted",
+  );
+
+  const again = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(again.status, 429, "a second send inside the cooldown is refused");
+  assert.ok(again.json.retryAfterMinutes >= 1, "the wait is reported in minutes");
+
+  const after = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const refreshed = after.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(refreshed.lastReminderAt, "the send time is stored on the care link");
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, { token: doctorToken });
+  const reminderLogs = (chart.json.logs || []).filter((item) =>
+    item.action.startsWith("Renewal reminder sent"),
+  );
+  assert.equal(reminderLogs.length, 1, "the reminder is written to the patient's audit trail");
+  assert.equal(
+    reminderLogs[0].action,
+    "Renewal reminder sent (app only)",
+    "log mode must not claim an SMS or email delivery",
+  );
+
+  const stranger = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: otherDoctorToken,
+  });
+  assert.equal(stranger.status, 404, "another doctor cannot remind through this link");
+});
+
+test("the unattended sweep chases an expiring grant once, in the patient's language", async () => {
+  const phone = "677900421";
+  const registered = await call("POST", "/v1/auth/register", {
+    body: {
+      fullName: "Bello Ateba",
+      username: "bello.sweep",
+      phone,
+      email: "bello.sweep@example.com",
+      pin: "135791",
+      city: "Douala",
+      birthDate: "1988-02-03",
+      bloodType: "A+",
+      emergencyContactName: "Ada Ateba",
+      emergencyContactPhone: "677900422",
+      language: "fr",
+    },
+  });
+  assert.equal(registered.status, 201, JSON.stringify(registered.json));
+
+  const grant = await call("POST", "/v1/consents", {
+    token: registered.json.token,
+    body: { providerName: "Dr. Samuel Nkomo", role: "Doctor", days: 1 },
+  });
+  assert.equal(grant.status, 201, JSON.stringify(grant.json));
+  const linked = await call("POST", "/v1/care/link", {
+    token: doctorToken,
+    body: { patientPhone: phone, shareCode: grant.json.shareCode, relationship: "followup" },
+  });
+  assert.ok([200, 201].includes(linked.status), JSON.stringify(linked.json));
+
+  const denied = await call("POST", "/v1/admin/reminders/sweep", { token: doctorToken });
+  assert.equal(denied.status, 403, "only an operator can run the sweep on demand");
+
+  const first = await call("POST", "/v1/admin/reminders/sweep", { token: adminToken });
+  assert.equal(first.status, 200, JSON.stringify(first.json));
+  const chased = first.json.sent.filter((item) => item.patientPhone === phone);
+  assert.equal(chased.length, 1, "the expiring grant is chased");
+  assert.equal(chased[0].language, "fr", "the language given at registration is honoured");
+  assert.ok(first.json.checked >= 2, "the sweep looks at every care link");
+
+  const second = await call("POST", "/v1/admin/reminders/sweep", { token: adminToken });
+  assert.equal(second.status, 200);
+  assert.ok(
+    !second.json.sent.some((item) => item.patientPhone === phone),
+    "the same expiry window is never chased twice",
+  );
+
+  const access = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = access.json.access.find((item) => item.patientPhone === phone);
+  assert.ok(entry?.lastReminderAt, "the automatic reminder is timestamped on the link");
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${phone}`, { token: doctorToken });
+  const autoLogs = (chart.json.logs || []).filter((item) =>
+    item.action.startsWith("Automatic renewal reminder sent"),
+  );
+  assert.equal(autoLogs.length, 1);
+  assert.equal(autoLogs[0].action, "Automatic renewal reminder sent (app only)");
+
+  const thread = await call("GET", `/v1/messages/threads/th-${phone}-clin-nkomo`, {
+    token: doctorToken,
+  });
+  const last = thread.json.messages[thread.json.messages.length - 1];
+  assert.match(last.body, /renouveler/i, "the threaded copy matches the SMS language");
+});
+
+test("the doctor can close a care relationship and it leaves every roster", async () => {
+  const access = await call("GET", "/v1/provider/access", { token: doctorToken });
+  const entry = access.json.access.find((item) => item.patientPhone === PATIENT_PHONE);
+  assert.ok(entry, "the care link is listed before it is ended");
+
+  const ended = await call("POST", `/v1/care/link/${entry.linkId}/end`, { token: doctorToken });
+  assert.equal(ended.status, 200, JSON.stringify(ended.json));
+  assert.equal(ended.json.link.status, "ended");
+
+  const after = await call("GET", "/v1/provider/access", { token: doctorToken });
+  assert.ok(
+    !after.json.access.some((item) => item.patientPhone === PATIENT_PHONE),
+    "an ended link leaves the access list",
+  );
+
+  const roster = await call("GET", "/v1/care/patients", { token: doctorToken });
+  assert.ok(!roster.json.patients.some((item) => item.patientPhone === PATIENT_PHONE));
+
+  const remind = await call("POST", `/v1/provider/access/${entry.linkId}/remind`, {
+    token: doctorToken,
+  });
+  assert.equal(remind.status, 409, "an ended relationship cannot be reminded");
 });
 
 test("a pharmacist cannot publish doctor availability", async () => {

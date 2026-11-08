@@ -74,11 +74,21 @@ async function api(method, path, { token, body } = {}) {
   return { status: response.status, json, text };
 }
 
+const HEALTH_TOKEN = "probe-health-token";
+
+async function healthDetails() {
+  const response = await fetch(`${BASE}/health/details`, {
+    headers: { Authorization: `Bearer ${HEALTH_TOKEN}` },
+  });
+  if (!response.ok) return { status: response.status, json: null };
+  return { status: response.status, json: await response.json().catch(() => null) };
+}
+
 async function waitForHealth(tries = 40) {
   for (let i = 0; i < tries; i += 1) {
     try {
-      const response = await fetch(`${BASE}/health`);
-      if (response.ok) return await response.json();
+      const probe = await healthDetails();
+      if (probe.status === 200) return probe.json;
     } catch {
       /* not up yet */
     }
@@ -138,6 +148,9 @@ const baseEnv = {
   MONGODB_URI: MONGO,
   MONGODB_DB: DB,
   SEED_DEMO: "false",
+  // Demo clinician fixtures are opt-in now (default off since Phase 0).
+  DEMO_CLINICIANS: "true",
+  HEALTH_TOKEN,
   STORE_PATH: join(WORK, "store.json"),
   NOTIFY_MODE: "live",
   BREVO_API_KEY: "probe-brevo-key",
@@ -304,16 +317,15 @@ try {
       $or: [{ _id: phone }, { patientPhone: phone }],
     });
     check("the AI thread is in MongoDB", Boolean(threadDoc), threadDoc ? `turns=${threadDoc.messages?.length}` : "missing");
-    // Demo clinicians are created on boot by default (the documented pilot
-    // logins); the first boot used the default, so all four must be present.
+    // Demo clinicians are test fixtures now: baseEnv opts in explicitly.
     const clinicianCount = await db.collection("clinicians").countDocuments();
-    check("demo clinicians are seeded by default (documented pilot logins)", clinicianCount === 4, `clinicians=${clinicianCount}`);
+    check("demo clinicians are seeded when explicitly enabled", clinicianCount === 4, `clinicians=${clinicianCount}`);
 
   } finally {
     await client.close();
   }
 
-  const steady = await api("GET", "/health");
+  const steady = await healthDetails();
   check("writes flush to MongoDB (pendingWrites false)", steady.json?.store?.pendingWrites === false, JSON.stringify(steady.json?.store));
 
   // ---------------------------------------- failure path: provider rejects
@@ -335,7 +347,7 @@ try {
   // its own before the process is replaced (the documented max-flush mitigation).
   let flushed = false;
   for (let i = 0; i < 40 && !flushed; i += 1) {
-    const probe = await api("GET", "/health");
+    const probe = await healthDetails();
     flushed = probe.json?.store?.pendingWrites === false;
     if (!flushed) await new Promise((resolve) => setTimeout(resolve, 250));
   }

@@ -228,6 +228,7 @@ class SyncItem {
     required this.queuedAt,
     this.kind = '',
     this.payload = const <String, dynamic>{},
+    this.idempotencyKey = '',
   });
 
   final String id;
@@ -235,6 +236,10 @@ class SyncItem {
   final DateTime queuedAt;
   final String kind;
   final Map<String, dynamic> payload;
+  /// Stable key reused for every replay of this item. The server keeps the
+  /// first response for 24h, so a retry after a dropped response is a replay
+  /// rather than a duplicate consent.
+  final String idempotencyKey;
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -242,6 +247,7 @@ class SyncItem {
         'queuedAt': queuedAt.toIso8601String(),
         'kind': kind,
         'payload': payload,
+        'idempotencyKey': idempotencyKey,
       };
 
   factory SyncItem.fromJson(Map<String, dynamic> json) {
@@ -252,6 +258,8 @@ class SyncItem {
       queuedAt: DateTime.parse(json['queuedAt'] as String),
       kind: json['kind'] as String? ?? '',
       payload: raw is Map<String, dynamic> ? raw : const <String, dynamic>{},
+      idempotencyKey:
+          json['idempotencyKey'] as String? ?? json['id'] as String? ?? '',
     );
   }
 }

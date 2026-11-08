@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Samba Health — Who Does What</title>
+<style>
+  @page { size: A4; margin: 16mm 15mm 16mm 15mm; }
+  :root {
+    --ink: #14202b;
+    --muted: #5b6b7a;
+    --line: #d5dee6;
+    --blue: #14506e;
+    --blue-soft: #eaf2f7;
+    --red: #a32121;
+    --amber: #8a5a00;
+    --green: #1d6b45;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 9.4pt;
+    line-height: 1.45;
+    color: var(--ink);
+    background: #fff;
+  }
+  h1, h2, h3, h4 { font-family: Georgia, "Times New Roman", serif; color: var(--blue); margin: 0 0 3mm; }
+  h1 { font-size: 30pt; line-height: 1.08; letter-spacing: -0.4pt; }
+  h2 { font-size: 16pt; margin-top: 9mm; padding-bottom: 1.5mm; border-bottom: 1.5pt solid var(--blue); }
+  h3 { font-size: 11.5pt; margin-top: 6mm; color: var(--ink); }
+  p { margin: 0 0 2.6mm; }
+  ul, ol { margin: 0 0 3mm 5mm; padding: 0; }
+  li { margin-bottom: 1.2mm; }
+  .cover { min-height: 250mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+  .kicker { font-size: 8pt; letter-spacing: 2pt; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .subtitle { font-size: 12.5pt; color: var(--muted); max-width: 145mm; margin-top: 5mm; }
+  .meta { border-top: 1pt solid var(--line); padding-top: 4mm; font-size: 8.4pt; color: var(--muted); }
+  .meta b { color: var(--ink); }
+  .section { page-break-before: always; }
+  .section.first { page-break-before: auto; }
+  table { width: 100%; border-collapse: collapse; margin: 3mm 0 5mm; font-size: 8.1pt; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  th { text-align: left; background: var(--blue-soft); color: var(--blue); padding: 2mm; border-bottom: 1pt solid var(--blue); font-size: 7.5pt; text-transform: uppercase; letter-spacing: 0.4pt; }
+  td { padding: 2mm; border-bottom: 0.5pt solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: #fbfcfd; }
+  .tag { display: inline-block; padding: 0.3mm 1.4mm; border-radius: 2pt; font-size: 7pt; font-weight: 700; white-space: nowrap; }
+  .you { background: #fbe9e9; color: var(--red); }
+  .me { background: #eef7f1; color: var(--green); }
+  .both { background: #fdf2df; color: var(--amber); }
+  .callout { border-left: 3pt solid var(--blue); background: var(--blue-soft); padding: 3mm 4mm; margin: 4mm 0; page-break-inside: avoid; }
+  .callout.red { border-color: var(--red); background: #fdf1f1; }
+  .callout.amber { border-color: var(--amber); background: #fdf8ec; }
+  .callout.green { border-color: var(--green); background: #eef7f1; }
+  .callout .label { display: block; font-size: 7.4pt; font-weight: 800; letter-spacing: 1pt; text-transform: uppercase; color: var(--muted); margin-bottom: 1.2mm; }
+  .callout p:last-child { margin-bottom: 0; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4mm; }
+  .card { border: 0.8pt solid var(--line); border-radius: 3pt; padding: 3.5mm; page-break-inside: avoid; }
+  .card h4 { margin-top: 0; color: var(--ink); }
+  .card .label2 { font-size: 7.4pt; color: var(--muted); text-transform: uppercase; letter-spacing: 0.6pt; font-weight: 700; }
+  .small { font-size: 8pt; color: var(--muted); }
+  .tiny { font-size: 7.4pt; color: var(--muted); }
+  .num { display: inline-block; width: 6.5mm; height: 6.5mm; line-height: 6.5mm; text-align: center; border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; font-size: 8.5pt; margin-right: 2mm; }
+  .check { list-style: none; margin-left: 0; }
+  .check li { padding-left: 5.5mm; position: relative; }
+  .check li::before { content: "☐"; position: absolute; left: 0; color: var(--blue); font-size: 10pt; }
+  .day { border-left: 2.5pt solid var(--blue); padding-left: 4mm; margin-bottom: 4mm; page-break-inside: avoid; }
+  .day h4 { margin: 0 0 1mm; }
+  .footer { margin-top: 8mm; padding-top: 2mm; border-top: 0.5pt solid var(--line); font-size: 7.4pt; color: var(--muted); }
+  .big { font-size: 20pt; font-family: Georgia, serif; color: var(--blue); line-height: 1; }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<div class="cover">
+  <div>
+    <div class="kicker">Samba Health · Engineering</div>
+    <h1>Who Does What</h1>
+    <p class="subtitle">What only you can do externally, what I will do in the code, and how we get the app to “100%” — meaning no known launch blocker and measured reliability.</p>
+  </div>
+  <div>
+    <div class="callout">
+      <span class="label">The short version</span>
+      <p>I can close every code finding and run every test that runs in this machine or against a staging server. I cannot create your accounts, sign your legal agreements, or approve clinical safety. Those are the only true blockers.</p>
+    </div>
+    <div class="meta">
+      <b>Prepared:</b> November 2026 &nbsp;·&nbsp; <b>Companion to:</b> Simple Fix Plan and Production Plan<br>
+      <b>Rule:</b> never paste API keys or database passwords into chat. Set them in Render or a gitignored local <code>.env</code>.
+    </div>
+  </div>
+</div>
+
+<!-- 01 -->
+<div class="section first">
+  <h2><span class="num">1</span>The honest split</h2>
+  <p>“100%” has four parts. Only one is purely code, which is why no amount of prompting can finish the app alone.</p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="label2">Part 1 · I do it</div>
+      <h4>Code, tests, verification</h4>
+      <p>Fixes, migrations, indexes, CI, load-test scripts, E2E tests, deploy config, documentation. About <b>70%</b> of the work by days.</p>
+    </div>
+    <div class="card">
+      <div class="label2">Part 2 · You do it</div>
+      <h4>Accounts, money, DNS</h4>
+      <p>Render, Atlas, domain, SMS sender ID, email DNS, AI key, storage bucket, app stores, pentest contract. About <b>15%</b> of days, but it gates me.</p>
+    </div>
+    <div class="card">
+      <div class="label2">Part 3 · Your advisors do it</div>
+      <h4>Legal and clinical</h4>
+      <p>DPIA, processor agreements, policy approval, clinical sign-off on the AI, jurisdiction rules. About <b>10%</b>, and it cannot be delegated to code.</p>
+    </div>
+    <div class="card">
+      <div class="label2">Part 4 · Nobody finishes it</div>
+      <h4>Operations forever</h4>
+      <p>Monitoring, on-call, updates, incidents, re-validation. Software is never “done”; it is kept healthy. About <b>5%</b> now, ongoing later.</p>
+    </div>
+  </div>
+
+  <div class="callout red">
+    <span class="label">What I cannot do</span>
+    <p>Create accounts under your identity, accept terms of service, pay for services, sign a DPA, certify clinical safety, or give legal advice. If a task needs one of those, it stays with you no matter how much code I write.</p>
+  </div>
+
+  <div class="callout green">
+    <span class="label">What I can do</span>
+    <p>Everything in the repository: fix all 38 findings, add the tests, build and boot the container, write the migration and load-test scripts, verify Atlas behaviour against a staging URI you provide locally, run browser E2E, harden the privacy content, and produce the evidence pack.</p>
+  </div>
+</div>
+
+<!-- 02 -->
+<div class="section">
+  <h2><span class="num">2</span>What only you can do externally</h2>
+  <p>Do these in parallel with my code work. The starred items have lead times of days to weeks — start them first.</p>
+
+  <table>
+    <thead><tr><th style="width:32mm">Item</th><th>Why only you</th><th style="width:34mm">What you hand me (no secrets in chat)</th><th style="width:16mm">When</th><th style="width:16mm">Cost</th></tr></thead>
+    <tbody>
+      <tr><td><b>Render account + payment</b></td><td>Billing and ownership must be yours; I cannot create it.</td><td>Nothing: I give you <code>render.yaml</code>; you click deploy and set secrets.</td><td>Week 1</td><td>~$25+/mo</td></tr>
+      <tr><td><b>MongoDB Atlas M10</b> (Frankfurt) + PITR</td><td>Billing, identity verification, backup retention choice.</td><td>A <b>staging</b> URI placed in a gitignored <code>.env.staging</code> on this machine; a production URI set only in Render.</td><td>Week 1</td><td>~$60/mo</td></tr>
+      <tr><td><b>Domain + DNS</b></td><td>Registrar and DNS control are ownership decisions.</td><td>The final hostnames: <code>api.</code>, <code>app.</code>, <code>providers.</code></td><td>Week 1</td><td>~$10–15/yr</td></tr>
+      <tr><td><b>SMS sender ID / number</b> ★</td><td>Regulatory registration is tied to your legal entity; approval can take weeks.</td><td>Provider name, sender ID, test number, and keys set in Render.</td><td>Start day 1</td><td>Per message</td></tr>
+      <tr><td><b>Email domain verification</b></td><td>Requires DNS access and a real sending domain.</td><td>SPF/DKIM/DMARC records added; keys set in Render.</td><td>Week 1</td><td>Free–low</td></tr>
+      <tr><td><b>AI provider account + key</b></td><td>Terms, billing and DPA acceptance are yours.</td><td>Provider chosen; key set in Render; confirmation that training on your data is off.</td><td>Week 1</td><td>Usage</td></tr>
+      <tr><td><b>Object storage bucket</b></td><td>Billing and data-residency choice.</td><td>Bucket, endpoint, region; keys set in Render.</td><td>Week 2</td><td>~$5–30/mo</td></tr>
+      <tr><td><b>Legal: DPIA, DPAs, policy</b> ★</td><td>Requires a lawyer and your legal entity; I cannot sign or advise.</td><td>Jurisdictions, retention periods, privacy contact, approved policy text.</td><td>Weeks 1–6</td><td>Legal fees</td></tr>
+      <tr><td><b>Clinical safety lead</b> ★</td><td>Accountable clinician for AI content and medical claims.</td><td>Name and written sign-off on the AI eval set and guardrails.</td><td>Weeks 2–6</td><td>Internal</td></tr>
+      <tr><td><b>Pilot clinics and consent forms</b></td><td>Relationships and signatures.</td><td>Pilot size, sites, consent wording, support hours.</td><td>Weeks 4–8</td><td>Internal</td></tr>
+      <tr><td><b>Penetration test vendor</b></td><td>Contract, scope and authorization.</td><td>The report; I fix and re-test.</td><td>Before public launch</td><td>Vendor fee</td></tr>
+      <tr><td><b>App store accounts</b></td><td>Apple/Google identity and agreements.</td><td>Accounts ready; I prepare builds and privacy labels.</td><td>Before mobile release</td><td>$99/yr + $25</td></tr>
+      <tr><td><b>Push project (FCM/APNs)</b></td><td>Requires your developer accounts.</td><td>Project IDs and server key set in Render.</td><td>If push is in scope</td><td>Free</td></tr>
+      <tr><td><b>Payment provider</b></td><td>Merchant account, KYC, settlement.</td><td>Decision: real rail or “coming soon”. If real: account + webhook secret.</td><td>Before billing launch</td><td>Per transaction</td></tr>
+      <tr><td><b>Error tracking / uptime</b></td><td>Optional accounts; Render native metrics cover the pilot.</td><td>DSN or API key set in Render, if used.</td><td>Week 2</td><td>Free–$30/mo</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout amber">
+    <span class="label">The one security rule</span>
+    <p>Do not send keys, passwords or connection strings in this chat. Put them in Render's environment variables or a gitignored local file. Tell me only “the staging URI is in <code>.env.staging</code>” or “the key is set in Render”. I can verify behaviour through the API without ever seeing the secret.</p>
+  </div>
+</div>
+
+<!-- 03 -->
+<div class="section">
+  <h2><span class="num">3</span>What I will do — mapped to the limitations</h2>
+  <p>Every “not tested” item from the audit has an owner and a deliverable. This is the answer to “what do you do so the app is 100%”.</p>
+
+  <table>
+    <thead><tr><th style="width:44mm">Limitation / finding</th><th>What I deliver</th><th style="width:32mm">What I need from you</th><th style="width:14mm">Days</th></tr></thead>
+    <tbody>
+      <tr><td><b>Container crashes</b> (P0-07)</td><td>Complete Dockerfile, <code>.dockerignore</code>, CI job that builds, boots and probes <code>/health</code>.</td><td>Nothing.</td><td>1</td></tr>
+      <tr><td><b>Unsafe PINs, no throttling, sessions</b> (P0-01/02/03)</td><td>scrypt hashing with migration, rate limits, hashed expiring sessions, logout and revoke-all, indexed lookup.</td><td>Nothing (Redis optional at first).</td><td>6</td></tr>
+      <tr><td><b>CORS, headers, body limits, health leak, config</b></td><td>Middleware, CSP, HSTS, caps, split liveness/readiness, fail-closed startup validation.</td><td>Final hostnames for exact origins.</td><td>3</td></tr>
+      <tr><td><b>Single writer, O(N) scans, no pagination</b></td><td>Per-entity schema and writes, indexes, projections, cursor pages, idempotency, transactions + outbox, migration script.</td><td>Staging Atlas URI locally; production URI in Render.</td><td>20–25</td></tr>
+      <tr><td><b>Media on disk, no backups</b></td><td>Object-storage adapter, CDN URLs, backup/PITR configuration guide, restore drill script.</td><td>Bucket and Atlas access.</td><td>3</td></tr>
+      <tr><td><b>No live Atlas test</b></td><td>Run the Mongo-gated suite, index benchmarks, failover retry test against staging.</td><td>Staging URI.</td><td>2</td></tr>
+      <tr><td><b>No live SMS/email</b></td><td>Provider adapters, retry/DLQ, delivery webhooks, one controlled end-to-end send.</td><td>Test credentials and a test number, set in env.</td><td>2</td></tr>
+      <tr><td><b>AI not governed</b> (P0-17)</td><td>Eval set (FR/EN), prompt-injection suite, tool allowlist, output checks, per-user and global caps, live verification.</td><td>AI key in Render; clinical lead sign-off.</td><td>6–10</td></tr>
+      <tr><td><b>No browser/device evidence</b></td><td>Playwright E2E for web, Flutter integration tests, throttled-network and offline matrix, accessibility audit on Chrome.</td><td>Physical-device pass if required; I can do emulator/Chrome.</td><td>4–6</td></tr>
+      <tr><td><b>No load test</b> (P1-12)</td><td>k6 scenarios: 500 users and 2× modelled peak; report p50/p95/p99, error rate, saturation point.</td><td>Staging deployed and seeded.</td><td>4</td></tr>
+      <tr><td><b>No restore drill</b></td><td>Timed restore script, checksums, documented RPO/RTO, repeatable quarterly.</td><td>Atlas access and a scratch cluster.</td><td>2</td></tr>
+      <tr><td><b>No CI/CD</b></td><td>Pipeline with tests, analyze, tsc, container boot, staging deploy, smoke; branch protection.</td><td>Repo admin for one-time setup.</td><td>2</td></tr>
+      <tr><td><b>No export/delete/retention</b></td><td>Export, delete/anonymise with legal hold, retention jobs, hash-chained audit, admin procedure.</td><td>Retention decisions and legal-hold rules.</td><td>4</td></tr>
+      <tr><td><b>Policy promises not backed</b></td><td>Align the privacy screen and versioned acceptance with what the API actually does; fix the contact placeholder.</td><td>Approved text, contact inbox, version date.</td><td>2</td></tr>
+      <tr><td><b>PHI possibly in git history</b></td><td>Audit history; if confirmed, scrub with <code>git filter-repo</code> and rotate secrets. Destructive: only with your explicit go-ahead and a coordinated force-push.</td><td>Written approval and team coordination.</td><td>2</td></tr>
+      <tr><td><b>Monolith</b> (P1-14)</td><td>Split by domain behind interfaces, no behaviour change, tests stay green.</td><td>Nothing.</td><td>8–12</td></tr>
+      <tr><td><b>Offline queue, FHIR scope, ETags, P2s</b></td><td>Extend queue with idempotency, consent-scoped export, caching, bundled fonts, PWA, OpenAPI, dependency automation.</td><td>Decisions where product behaviour changes.</td><td>12–16</td></tr>
+      <tr><td><b>Payments, push, reminders</b></td><td>Implement against the chosen provider, or label clearly if deferred.</td><td>Merchant/FCM accounts or a “defer” decision.</td><td>5–10 each</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout">
+    <span class="label">Standing offer</span>
+    <p>I can also run the final evidence pass: re-run the backend suite, Flutter analyze/tests, provider typecheck, container boot, load test, restore drill, and produce one signed-off report with before/after numbers.</p>
+  </div>
+</div>
+
+<!-- 04 -->
+<div class="section">
+  <h2><span class="num">4</span>Handoff sequence</h2>
+  <p>Each row is a dependency: your item unlocks mine. This is the fastest path without waiting on everything at once.</p>
+
+  <table>
+    <thead><tr><th style="width:8mm">#</th><th>You provide</th><th>I deliver</th><th style="width:18mm">Turnaround</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Render account, Atlas staging cluster, domain</td><td>Deployed staging with Mongo mode verified, indexes created, exact CORS origins</td><td>1–2 days</td></tr>
+      <tr><td>2</td><td>“Secrets are set in Render” (no values)</td><td>Production deploy, health check, smoke test with a fake account</td><td>1 day</td></tr>
+      <tr><td>3</td><td>SMS test number + sender ID</td><td>Live OTP end to end, delivery alerts, retry behaviour verified</td><td>1–2 days</td></tr>
+      <tr><td>4</td><td>Email DNS verified</td><td>Deliverability test, bounce/complaint handling, SPF/DKIM check</td><td>1 day</td></tr>
+      <tr><td>5</td><td>AI key in Render + provider terms confirmed</td><td>Live companion, eval set results, injection tests, cost caps</td><td>3–5 days</td></tr>
+      <tr><td>6</td><td>Legal answers: jurisdictions, retention, contact, DPO</td><td>Final policy, versioned acceptance, export/delete matching the text</td><td>3 days</td></tr>
+      <tr><td>7</td><td>Bucket + CDN decision</td><td>Media migrated, signed URLs, image derivatives, lifecycle rules</td><td>2–3 days</td></tr>
+      <tr><td>8</td><td>Pilot list and realistic data shape</td><td>Load test at 500 users and 2× peak, tuning, written report</td><td>3–5 days</td></tr>
+      <tr><td>9</td><td>Clinical lead sign-off</td><td>AI guardrails validated, eval report attached to the release</td><td>2 days</td></tr>
+      <tr><td>10</td><td>Pentest report</td><td>Fixes, re-test, closure evidence</td><td>Varies</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout green">
+    <span class="label">Fastest start</span>
+    <p>Rows 1 and 2 alone unblock roughly half the plan: the Docker fix, all security middleware, the Mongo migration, indexes, media, CI and the load-test harness. Start those today; the rest can follow.</p>
+  </div>
+</div>
+
+<!-- 05 -->
+<div class="section">
+  <h2><span class="num">5</span>What “100%” actually means</h2>
+
+  <div class="grid">
+    <div class="card">
+      <h4>Technical 100%</h4>
+      <p class="small">Achievable and verifiable</p>
+      <p>Zero open P0, zero known P1, every gate in the fix plan ticked with evidence. Load test, restore drill, E2E, security checks and live integrations all run. This is “launch-ready”.</p>
+    </div>
+    <div class="card">
+      <h4>Legal 100%</h4>
+      <p class="small">Yours, with counsel</p>
+      <p>DPIA, DPAs, policy approval, breach procedure, retention schedule, lawful basis. No engineer can sign this, and a missing piece blocks real patient data even if the code is perfect.</p>
+    </div>
+    <div class="card">
+      <h4>Clinical 100%</h4>
+      <p class="small">Yours, with a clinician</p>
+      <p>AI eval acceptance, medical content review, adverse-event path. The code can enforce guardrails; only a clinician can accept the clinical risk.</p>
+    </div>
+    <div class="card">
+      <h4>Zero bugs</h4>
+      <p class="small">Not a real target</p>
+      <p>No production system has zero bugs. The defensible target is 99.9% availability, measured p95, an on-call rotation and a fast rollback — then continuous improvement.</p>
+    </div>
+  </div>
+
+  <div class="callout red">
+    <span class="label">Be careful with the word “100%”</span>
+    <p>If “100%” means “no known blocker and measured reliability”, we can get there. If it means “nothing can ever go wrong”, no plan can promise that — and anyone who does is selling you something unsafe for a medical app.</p>
+  </div>
+
+  <h3>What stays true after launch</h3>
+  <ul>
+    <li>Alerts and on-call: someone must answer at 2 a.m.; I can configure the alerts, not be the rota.</li>
+    <li>Dependency and OS updates: monthly, with a re-test; vulnerabilities do not wait.</li>
+    <li>Restore drills and failover tests: quarterly, or the backups become theoretical.</li>
+    <li>Policy and consent updates: whenever vendors, retention or features change.</li>
+    <li>Capacity reviews: before each 10× growth step, not after the slowdown.</li>
+  </ul>
+</div>
+
+<!-- 06 -->
+<div class="section">
+  <h2><span class="num">6</span>Your first seven days</h2>
+  <p>This is the smallest set of external actions that unlocks the most code work.</p>
+
+  <div class="day">
+    <h4>Day 1 — Accounts and names</h4>
+    <p>Create Render and Atlas (M10, Frankfurt, PITR). Buy or confirm the domain. Decide the hostnames. Start the SMS sender ID application — it has the longest lead time.</p>
+  </div>
+  <div class="day">
+    <h4>Day 2 — Messaging and AI</h4>
+    <p>Open the email provider and add DNS records. Create the AI key with training/retention disabled if offered. Create the storage bucket. Put every secret in Render or a local gitignored env file — not in chat.</p>
+  </div>
+  <div class="day">
+    <h4>Day 3 — Legal and clinical</h4>
+    <p>Engage counsel; decide jurisdictions, retention periods, privacy contact and DPO. Name the clinical safety lead. These answers unblock the policy, export/delete and AI sign-off.</p>
+  </div>
+  <div class="day">
+    <h4>Day 4 — Pilot and stores</h4>
+    <p>Confirm pilot clinics and approximate user count. Open app store accounts if mobile release is in scope. Choose an uptime monitor.</p>
+  </div>
+  <div class="day">
+    <h4>Day 5 — Decisions</h4>
+    <p>Payments: real rail or “coming soon”? Push: in scope now or later? Data residency? Budget ceiling? Launch target? Write the answers down; ambiguity costs more than a wrong-but-reversible choice.</p>
+  </div>
+  <div class="day">
+    <h4>Day 6 — Green light</h4>
+    <p>Tell me staging is ready and where the gitignored env file lives. I start Phase 0–1, and the container boot plus auth fixes land first.</p>
+  </div>
+  <div class="day">
+    <h4>Day 7 — Approve the plan</h4>
+    <p>Review the Simple Fix Plan and confirm the order. If you want a different priority (for example, pilot in four weeks), we cut scope explicitly rather than silently skipping security.</p>
+  </div>
+
+  <div class="callout">
+    <span class="label">One message I need from you</span>
+    <p>Jurisdictions · retention periods · privacy contact · payments (real/defer) · push (yes/no) · AI provider · pilot size · budget ceiling · target date · permission to scrub git history if PHI is found · clinical lead name. No secrets in that message.</p>
+  </div>
+
+  <div class="footer">
+    Samba Health — Who Does What · Companion to <i>Samba-Health-Fix-Plan.pdf</i> and <i>Samba-Health-Production-Plan.pdf</i> · November 2026<br>
+    Costs are order-of-magnitude and change; verify current provider pricing. This document is an engineering plan, not legal or clinical advice.
+  </div>
+</div>
+
+</body>
+</html>

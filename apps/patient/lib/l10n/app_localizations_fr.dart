@@ -1013,6 +1013,110 @@ class AppLocalizationsFr extends AppLocalizations {
   String get verifyCancel => 'Annuler';
 
   @override
+  String get privacyPolicyTitle => 'Politique de confidentialité';
+
+  @override
+  String get privacyPolicyIntro =>
+      'Samba Health est un portefeuille de santé dont vous êtes propriétaire. Cette page explique quelles données nous conservons, qui peut les voir et le contrôle que vous gardez sur elles.';
+
+  @override
+  String get privacyUpdated => 'Dernière mise à jour : 7 novembre 2026';
+
+  @override
+  String get privacyWhoTitle => 'Qui nous sommes';
+
+  @override
+  String get privacyWhoBody =>
+      'Samba Health exploite le portefeuille patient et le portail clinique utilisés par les cliniques, pharmacies et laboratoires partenaires au Cameroun. Vous êtes propriétaire de votre dossier de santé. La clinique qui a rédigé un compte rendu reste responsable de son exactitude clinique.';
+
+  @override
+  String get privacyCollectTitle => 'Ce que nous collectons';
+
+  @override
+  String get privacyCollectBody =>
+      'Nous conservons les informations que vous nous donnez (nom, téléphone, email, date de naissance, ville, groupe sanguin, allergies, pathologies et contact d\'urgence), les comptes rendus rédigés par votre équipe soignante (consultations, ordonnances, résultats de laboratoire et rendez-vous), vos consentements et votre journal d\'accès, ainsi que vos messages avec les soignants et l\'assistant. Les journaux du serveur conservent des données techniques limitées, comme l\'heure de la requête et les détails d\'erreur, à des fins de sécurité.';
+
+  @override
+  String get privacyWhyTitle => 'Pourquoi nous les utilisons';
+
+  @override
+  String get privacyWhyBody =>
+      'Nous utilisons ces données uniquement pour faire fonctionner votre portefeuille, partager votre dossier avec un soignant que vous avez autorisé, envoyer des codes de connexion et des rappels de soins, tenir une piste d\'audit et respecter nos obligations légales et de sécurité. Nous ne vendons pas les données de santé et ne les utilisons pas pour la publicité.';
+
+  @override
+  String get privacyWhoSeesTitle => 'Qui peut voir votre dossier';
+
+  @override
+  String get privacyWhoSeesBody =>
+      'Un soignant ne peut ouvrir votre dossier que tant que votre consentement est actif, limité à son rôle et non expiré. Une pharmacie voit les ordonnances, un laboratoire voit les résultats qu\'il est autorisé à publier. La révocation d\'un consentement ferme l\'accès immédiatement ; le soignant ne conserve que la ligne d\'audit attestant que l\'accès a existé. Nos opérateurs peuvent voir les consentements, le journal d\'accès et le registre d\'intégrité, mais pas le contenu clinique sauf si cela est nécessaire pour corriger une panne.';
+
+  @override
+  String get privacyAiTitle => 'L\'assistant IA';
+
+  @override
+  String get privacyAiBody =>
+      'Lorsque vous posez une question à l\'assistant, les parties pertinentes de votre propre dossier sont envoyées au fournisseur d\'IA configuré pour Samba Health afin que le modèle puisse rédiger une réponse. Le modèle doit expliquer, sans diagnostiquer, et répondre dans votre langue. Nous n\'autorisons pas le fournisseur à entraîner ses modèles sur vos données. Si aucun fournisseur n\'est configuré, l\'assistant indique qu\'il est indisponible plutôt que d\'inventer une réponse. Vous pouvez utiliser le reste du portefeuille sans l\'assistant.';
+
+  @override
+  String get privacyStoreTitle => 'Où les données sont stockées';
+
+  @override
+  String get privacyStoreBody =>
+      'Les dossiers de santé sont stockés dans MongoDB Atlas avec chiffrement au repos et en transit. Votre appareil conserve une copie hors ligne de votre portefeuille pour que vous puissiez le consulter sans réseau ; cette copie reste sur votre appareil et est effacée lorsque vous vous déconnectez. Chaque événement écrit porte également une empreinte d\'intégrité qui permet de détecter toute falsification.';
+
+  @override
+  String get privacyRetentionTitle => 'Durée de conservation';
+
+  @override
+  String get privacyRetentionBody =>
+      'Nous conservons votre portefeuille aussi longtemps que votre compte existe. Les consentements et les journaux d\'accès sont conservés pendant la durée nécessaire pour prouver qui a vu quoi. Lorsque vous demandez la suppression de votre compte, nous supprimons votre dossier de santé ; les lignes d\'audit que la loi nous oblige à conserver sont gardées sans contenu clinique.';
+
+  @override
+  String get privacyRightsTitle => 'Vos droits';
+
+  @override
+  String get privacyRightsBody =>
+      'Vous pouvez consulter et exporter votre portefeuille, corriger vos informations, retirer tout consentement, demander la suppression et demander une copie de votre journal d\'accès. Écrivez au contact ci-dessous ; nous répondons sous 30 jours. Vous pouvez également adresser une réclamation à l\'autorité de protection des données de votre pays.';
+
+  @override
+  String get privacySecurityTitle => 'Sécurité';
+
+  @override
+  String get privacySecurityBody =>
+      'La connexion utilise un code PIN à 6 chiffres stocké sous forme de hachage à sens unique, les sessions utilisent des jetons porteurs et le trafic est protégé par TLS. Chaque lecture et écriture d\'un soignant est inscrite dans votre piste d\'audit. Aucun système n\'est parfait : si vous soupçonnez un accès non autorisé, révoquez les consentements actifs dans l\'application et contactez-nous immédiatement.';
+
+  @override
+  String get privacyMessagesTitle => 'SMS et email';
+
+  @override
+  String get privacyMessagesBody =>
+      'Nous utilisons votre numéro de téléphone et votre email pour envoyer les codes de connexion et de vérification et, lorsqu\'un consentement arrive à expiration, un rappel de renouvellement. L\'envoi est assuré par des prestataires SMS et email agissant sur nos instructions ; ils ne reçoivent que le destinataire et le message nécessaire à cet envoi.';
+
+  @override
+  String get privacyChildrenTitle => 'Enfants';
+
+  @override
+  String get privacyChildrenBody =>
+      'Une personne de moins de 18 ans doit utiliser Samba Health avec un parent ou un tuteur, qui donne son consentement en son nom. Contactez-nous si le dossier d\'un enfant a été créé sans ce consentement.';
+
+  @override
+  String get privacyChangesTitle => 'Modifications de cette politique';
+
+  @override
+  String get privacyChangesBody =>
+      'Si cette politique change d\'une manière qui affecte vos droits, nous afficherons un avis dans l\'application avant l\'entrée en vigueur du changement. La date en haut indique toujours la version en vigueur.';
+
+  @override
+  String get privacyContactTitle => 'Nous contacter';
+
+  @override
+  String get privacyContactBody =>
+      'Questions, demandes ou suspicion de violation : privacy@samba.health. Vous pouvez aussi vous adresser à la clinique qui détient votre relation de soins.';
+
+  @override
+  String get privacyClose => 'Retour au profil';
+
+  @override
   String get genericRequestFailed =>
       'Une erreur est survenue lors de cette demande. Veuillez réessayer.';
 }

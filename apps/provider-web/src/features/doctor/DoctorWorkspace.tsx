@@ -5,12 +5,15 @@ import { useAuth } from "../../shared/auth";
 import { initials, mediaUrl } from "../../shared/format";
 import { ErrorBanner, Spinner, StatCard } from "../../shared/ui";
 import { MessagesPanel } from "../messages/MessagesPanel";
+import { AccessTab } from "./AccessTab";
 import { AppointmentsTab } from "./AppointmentsTab";
 import { AvailabilityTab } from "./AvailabilityTab";
+import { LabsTab } from "./LabsTab";
 import { OverviewTab } from "./OverviewTab";
 import { PatientContextStrip } from "./PatientContextStrip";
 import { PatientsTab } from "./PatientsTab";
 import { PrescriptionsTab } from "./PrescriptionsTab";
+import { ReferralsTab } from "./ReferralsTab";
 import { VisitNotesTab } from "./VisitNotesTab";
 import { useDoctorChart } from "./useDoctorChart";
 import type { DoctorTabId } from "./tabs";
@@ -18,8 +21,11 @@ import type { DoctorTabId } from "./tabs";
 const TABS: { id: DoctorTabId; labelKey: string; icon: string }[] = [
   { id: "overview", labelKey: "doctor.tabOverview", icon: "M4 13h6V4H4v9Zm0 7h6v-5H4v5Zm10 0h6V11h-6v9Zm0-16v5h6V4h-6Z" },
   { id: "patients", labelKey: "doctor.tabPatients", icon: "M9 11a4 4 0 1 0-4-4 4 4 0 0 0 4 4Zm0 2c-4 0-7 2-7 4.5V20h14v-2.5C16 15 13 13 9 13Zm8.5-2a3 3 0 1 0-3-3 3 3 0 0 0 3 3Zm.5 2c-1 0-1.9.2-2.7.6A6.6 6.6 0 0 1 17.5 19H23v-2c0-2-2.5-4-5-4Z" },
+  { id: "access", labelKey: "doctor.tabAccess", icon: "M12 2 4 5v6c0 5 3.4 9.6 8 11 4.6-1.4 8-6 8-11V5l-8-3Zm0 2.2 6 2.2V11c0 4-2.6 7.7-6 8.8C8.6 18.7 6 15 6 11V6.4l6-2.2Zm-1 4.3v2h-2v2h2v2h2v-2h2v-2h-2v-2h-2Z" },
   { id: "notes", labelKey: "doctor.tabNotes", icon: "M5 3h9l5 5v13H5V3Zm9 1.5V9h4.5L14 4.5ZM8 12h8v1.6H8V12Zm0 3.4h8V17H8v-1.6Z" },
   { id: "prescriptions", labelKey: "doctor.tabPrescriptions", icon: "M6 3h12v18H6V3Zm3 3v2h6V6H9Zm0 4v2h6v-2H9Zm0 4v2h4v-2H9Z" },
+  { id: "labs", labelKey: "doctor.tabLabs", icon: "M9 3h6v2h-1v5.2l4.6 7.8A2 2 0 0 1 16.9 21H7.1a2 2 0 0 1-1.7-3l4.6-7.8V5H9V3Z" },
+  { id: "referrals", labelKey: "doctor.tabReferrals", icon: "M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14V4ZM4 6h6v2H6v10h10v-4h2v6H4V6Z" },
   { id: "appointments", labelKey: "doctor.tabAppointments", icon: "M7 2v2H5v18h14V4h-2V2h-2v2H9V2H7Zm-1 7h12v10H6V9Z" },
   { id: "availability", labelKey: "doctor.tabAvailability", icon: "M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z" },
   { id: "messages", labelKey: "doctor.tabMessages", icon: "M4 4h16v12H7.2L4 19.2V4Zm2 2v9.1l1.5-1.1H18V6H6Z" },
@@ -211,6 +217,8 @@ export function DoctorWorkspace() {
           />
         ) : null}
 
+        {tab === "access" ? <AccessTab chart={chart} onGoto={setTab} /> : null}
+
         {tab === "notes" ? (
           <VisitNotesTab chart={chart} onGoto={setTab} onChanged={refreshAll} />
         ) : null}
@@ -222,6 +230,12 @@ export function DoctorWorkspace() {
             onChanged={refreshAll}
             onOpenChart={openPatient}
           />
+        ) : null}
+
+        {tab === "labs" ? <LabsTab chart={chart} onGoto={setTab} /> : null}
+
+        {tab === "referrals" ? (
+          <ReferralsTab chart={chart} onGoto={setTab} onChanged={refreshAll} />
         ) : null}
 
         {tab === "appointments" ? (

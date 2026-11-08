@@ -2,6 +2,10 @@
 
 How to get real credentials for OTP delivery, where to put them, and how to prove delivery works.
 
+The same credentials also carry the doctor's **care consent renewal reminder** (`POST /v1/provider/access/:linkId/remind`, copy in `backend/access-reminders.mjs`). Nothing extra to configure: once SMS or email works here, the reminder leaves the app too, and the provider portal reports which channel actually sent.
+
+Two behaviours worth knowing when you test it: the copy follows the **patient's saved language** (`PUT /v1/patient/language`, default English), and a timer chases grants that are about to expire without anyone clicking (`REMINDER_SWEEP_MINUTES`, default 60). Set it to a small value such as `0.05` if you want to watch the sweep fire while testing.
+
 ---
 
 ## 1. Answering the limitation first
@@ -187,6 +191,7 @@ Do **not** set secrets in Netlify — the API holds them, the patient web build 
 | `REQUIRE_VERIFIED` | `false` | `true` blocks PIN sign-in until phone **or** email is verified |
 | `NOTIFY_DEFAULT_COUNTRY` | `237` | country code added to local numbers (`677124408` → `+237677124408`) |
 | `NOTIFY_TIMEOUT_MS` | `10000` | outbound provider call timeout |
+| `REMINDER_SWEEP_MINUTES` | `60` | interval of the unattended consent-reminder sweep; `0` disables the timer |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | — | email (Brevo) |
 | `RESEND_API_KEY`, `RESEND_FROM` | — | email fallback (Resend) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | SMS (Twilio) |

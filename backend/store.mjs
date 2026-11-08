@@ -8,7 +8,8 @@
  *   hydrate()  -> load the snapshot once at boot
  *                 (MongoDB when MONGODB_URI is set, the JSON file otherwise)
  *   persist()  -> mark dirty + debounce; one background flush syncs changed
- *                 collections to MongoDB (upsert by `_id`, delete removed docs)
+ *                 collections to MongoDB (upsert by `_id`, delete removed docs).
+ *                 Critical callers can flush immediately through the backend.
  *
  * With MONGODB_URI unset the store behaves exactly like the old JSON file: a
  * synchronous `writeFileSync` with the same shape. Local dev therefore needs
@@ -49,10 +50,50 @@ export const MAX_FLUSH_INTERVAL_MS_DEFAULT = 5000;
 export const STORE_COLLECTIONS = [
   { key: "wallets", collection: "wallets", kind: "map", idOf: (value, mapKey) => mapKey },
   { key: "clinicians", collection: "clinicians", kind: "map", idOf: (value, mapKey) => mapKey },
+  {
+    key: "sessions",
+    collection: "sessions",
+    kind: "array",
+    idOf: (value) => value?.id,
+    // TTL indexes only work on real BSON dates; keep ISO strings in memory.
+    encode: (doc) => ({
+      ...doc,
+      createdAt: toDate(doc.createdAt),
+      expiresAt: toDate(doc.expiresAt),
+      lastUsedAt: toDate(doc.lastUsedAt),
+      revokedAt: doc.revokedAt ? toDate(doc.revokedAt) : null,
+    }),
+    decode: (doc) => ({
+      ...doc,
+      createdAt: toIsoString(doc.createdAt),
+      expiresAt: toIsoString(doc.expiresAt),
+      lastUsedAt: toIsoString(doc.lastUsedAt),
+      revokedAt: doc.revokedAt ? toIsoString(doc.revokedAt) : null,
+    }),
+  },
+  {
+    // Phase 2 / P1-04: one record per authenticated write key, removed by TTL.
+    key: "idempotency",
+    collection: "idempotency",
+    kind: "map",
+    idOf: (value, mapKey) => mapKey,
+    encode: (doc) => ({ ...doc, createdAt: toDate(doc.createdAt), expiresAt: toDate(doc.expiresAt) }),
+    decode: (doc) => ({
+      ...doc,
+      createdAt: toIsoString(doc.createdAt),
+      expiresAt: toIsoString(doc.expiresAt),
+      completedAt: doc.completedAt ? toIsoString(doc.completedAt) : null,
+    }),
+  },
   { key: "careLinks", collection: "careLinks", kind: "array", idOf: (value) => value?.id },
   { key: "messages", collection: "messages", kind: "array", idOf: (value) => value?.id },
   { key: "appointments", collection: "appointments", kind: "array", idOf: (value) => value?.id },
   { key: "refillRequests", collection: "refillRequests", kind: "array", idOf: (value) => value?.id },
+  // Phase 2 / P1-05: durable reminder deliveries with retry/dead-letter state.
+  { key: "outbox", collection: "outbox", kind: "array", idOf: (value) => value?.id },
+  // WS-4 doctor workspace: tests a doctor ordered, and referrals between clinicians.
+  { key: "labOrders", collection: "labOrders", kind: "array", idOf: (value) => value?.id },
+  { key: "referrals", collection: "referrals", kind: "array", idOf: (value) => value?.id },
   {
     key: "otps",
     collection: "otps",
@@ -87,6 +128,36 @@ export const STORE_INDEXES = [
   },
   { collection: "wallets", keys: { "auth.token": 1 }, options: { sparse: true, name: "wallet_token" } },
   { collection: "clinicians", keys: { token: 1 }, options: { sparse: true, name: "clinician_token" } },
+  // Phase 1: sessions are looked up by the SHA-256 hash of the bearer token.
+  {
+    collection: "sessions",
+    keys: { tokenHash: 1 },
+    options: { unique: true, name: "session_token_hash" },
+  },
+  { collection: "sessions", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0, name: "session_ttl" } },
+  {
+    collection: "sessions",
+    keys: { audience: 1, accountId: 1 },
+    options: { name: "session_account" },
+  },
+  // Phase 2 / P1-04: replay records are short-lived and looked up by `_id`.
+  {
+    collection: "idempotency",
+    keys: { expiresAt: 1 },
+    options: { expireAfterSeconds: 0, name: "idempotency_ttl" },
+  },
+  // Phase 2 / P1-01: consent share-code lookup and clinician roster joins.
+  {
+    collection: "wallets",
+    keys: { "consents.shareCode": 1 },
+    options: { name: "wallet_consent_share_code" },
+  },
+  {
+    collection: "wallets",
+    keys: { "consents.expiresAt": 1 },
+    options: { name: "wallet_consent_expiry" },
+  },
+  { collection: "wallets", keys: { "patient.username": 1 }, options: { sparse: true, name: "wallet_username" } },
   // Expired OTPs (and reset tickets) vanish on their own — no app logic needed.
   { collection: "otps", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0, name: "otp_ttl" } },
   {
@@ -96,7 +167,65 @@ export const STORE_INDEXES = [
   },
   { collection: "careLinks", keys: { patientPhone: 1 }, options: { name: "carelink_patient" } },
   { collection: "careLinks", keys: { clinicianId: 1 }, options: { name: "carelink_clinician" } },
+  {
+    collection: "careLinks",
+    keys: { clinicianId: 1, status: 1 },
+    options: { name: "carelink_clinician_status" },
+  },
+  {
+    collection: "careLinks",
+    keys: { patientPhone: 1, status: 1 },
+    options: { name: "carelink_patient_status" },
+  },
   { collection: "messages", keys: { threadId: 1, createdAt: -1 }, options: { name: "message_thread" } },
+  {
+    collection: "messages",
+    keys: { patientPhone: 1, clinicianId: 1, createdAt: -1 },
+    options: { name: "message_patient_clinician" },
+  },
+  {
+    collection: "messages",
+    keys: { clinicianId: 1, createdAt: -1 },
+    options: { name: "message_clinician" },
+  },
+  {
+    collection: "outbox",
+    keys: { status: 1, nextAttemptAt: 1 },
+    options: { name: "outbox_due" },
+  },
+  {
+    collection: "appointments",
+    keys: { clinicianId: 1, status: 1, when: 1 },
+    options: { name: "appointment_clinician_status_when" },
+  },
+  {
+    collection: "appointments",
+    keys: { patientPhone: 1, when: -1 },
+    options: { name: "appointment_patient_when" },
+  },
+  {
+    collection: "refillRequests",
+    keys: { patientPhone: 1, requestedAt: -1 },
+    options: { name: "refill_patient_requested" },
+  },
+  {
+    collection: "refillRequests",
+    keys: { clinicianId: 1, status: 1 },
+    options: { name: "refill_clinician_status" },
+  },
+  {
+    collection: "labOrders",
+    keys: { clinicianId: 1, status: 1 },
+    options: { name: "laborder_clinician_status" },
+  },
+  { collection: "labOrders", keys: { patientPhone: 1 }, options: { name: "laborder_patient" } },
+  {
+    collection: "referrals",
+    keys: { toClinicianId: 1, status: 1 },
+    options: { name: "referral_target_status" },
+  },
+  { collection: "referrals", keys: { fromClinicianId: 1 }, options: { name: "referral_source" } },
+  { collection: "referrals", keys: { patientPhone: 1 }, options: { name: "referral_patient" } },
   // Companion threads are read for the active patient and only ever grow, so
   // sorting by last activity is the one query that matters.
   { collection: "companionThreads", keys: { updatedAt: -1 }, options: { name: "companion_thread_updated" } },
@@ -126,36 +255,106 @@ export function documentId(descriptor, value, mapKey) {
   return String(explicit);
 }
 
+/** One collection of the in-memory store -> `Map<_id, mongoDoc>`. */
+export function splitCollection(store, descriptor) {
+  const docs = new Map();
+  const value = store?.[descriptor.key];
+  if (descriptor.kind === "array") {
+    for (const item of Array.isArray(value) ? value : []) {
+      const id = documentId(descriptor, item);
+      const doc = descriptor.encode ? descriptor.encode(item) : item;
+      docs.set(id, { _id: id, ...doc });
+    }
+  } else if (descriptor.kind === "map") {
+    for (const [mapKey, item] of Object.entries(value && typeof value === "object" ? value : {})) {
+      if (item == null) continue;
+      const id = documentId(descriptor, item, mapKey);
+      const doc = descriptor.encode ? descriptor.encode(item) : item;
+      docs.set(id, { _id: id, ...doc });
+    }
+  } else if (value != null && typeof value === "object") {
+    const id = documentId(descriptor, value);
+    const doc = descriptor.encode ? descriptor.encode(value) : value;
+    docs.set(id, { _id: id, ...doc });
+  }
+  return docs;
+}
+
 /**
  * In-memory store -> `Map<collectionName, Map<_id, mongoDoc>>`.
- * Pure and deterministic; used by both the live flush and the migration script.
+ * Pure and deterministic; used by the migration script and full boot sync.
  */
 export function splitStore(store) {
   const out = new Map();
   for (const descriptor of STORE_COLLECTIONS) {
-    const docs = new Map();
-    out.set(descriptor.collection, docs);
-    const value = store?.[descriptor.key];
-    if (descriptor.kind === "array") {
-      for (const item of Array.isArray(value) ? value : []) {
-        const id = documentId(descriptor, item);
-        const doc = descriptor.encode ? descriptor.encode(item) : item;
-        docs.set(id, { _id: id, ...doc });
-      }
-    } else if (descriptor.kind === "map") {
-      for (const [mapKey, item] of Object.entries(value && typeof value === "object" ? value : {})) {
-        if (item == null) continue;
-        const id = documentId(descriptor, item, mapKey);
-        const doc = descriptor.encode ? descriptor.encode(item) : item;
-        docs.set(id, { _id: id, ...doc });
-      }
-    } else if (value != null && typeof value === "object") {
-      const id = documentId(descriptor, value);
-      const doc = descriptor.encode ? descriptor.encode(value) : value;
-      docs.set(id, { _id: id, ...doc });
-    }
+    out.set(descriptor.collection, splitCollection(store, descriptor));
   }
   return out;
+}
+
+/**
+ * Turn a mutation batch into the exact documents to upsert/delete.
+ *
+ * A "*" marker means the collection structure changed (splice/sort/replace)
+ * and the caller must fall back to a collection diff. Otherwise only the
+ * named documents are encoded, which is the O(changes) path that replaces
+ * the old O(all documents) fingerprint pass.
+ */
+export function collectChangedDocuments(store, changes) {
+  const upserts = new Map();
+  const deletions = new Map();
+  const full = new Set();
+  const byKey = new Map(STORE_COLLECTIONS.map((descriptor) => [descriptor.key, descriptor]));
+
+  function findDoc(descriptor, id) {
+    const value = store?.[descriptor.key];
+    if (descriptor.kind === "map") {
+      const item = value?.[id];
+      return item == null
+        ? null
+        : { id: String(id), doc: descriptor.encode ? descriptor.encode(item) : item };
+    }
+    if (descriptor.kind === "array") {
+      for (const item of Array.isArray(value) ? value : []) {
+        if (documentId(descriptor, item) === String(id)) {
+          return { id: String(id), doc: descriptor.encode ? descriptor.encode(item) : item };
+        }
+      }
+      return null;
+    }
+    if (value == null || typeof value !== "object") return null;
+    const actualId = documentId(descriptor, value);
+    if (actualId !== String(id)) return null;
+    return { id: String(id), doc: descriptor.encode ? descriptor.encode(value) : value };
+  }
+
+  for (const [key, ids] of changes?.dirty || []) {
+    const descriptor = byKey.get(key);
+    if (!descriptor) continue;
+    if (ids === "*") {
+      full.add(descriptor.collection);
+      continue;
+    }
+    for (const id of ids) {
+      const found = findDoc(descriptor, id);
+      if (!upserts.has(descriptor.collection)) upserts.set(descriptor.collection, []);
+      if (found) upserts.get(descriptor.collection).push({ _id: found.id, ...found.doc });
+      else {
+        if (!deletions.has(descriptor.collection)) deletions.set(descriptor.collection, []);
+        deletions.get(descriptor.collection).push(id);
+      }
+    }
+  }
+  for (const [key, ids] of changes?.removed || []) {
+    const descriptor = byKey.get(key);
+    if (!descriptor || full.has(descriptor.collection)) continue;
+    for (const id of ids) {
+      if (upserts.get(descriptor.collection)?.some((doc) => doc._id === id)) continue;
+      if (!deletions.has(descriptor.collection)) deletions.set(descriptor.collection, []);
+      deletions.get(descriptor.collection).push(id);
+    }
+  }
+  return { upserts, deletions, full };
 }
 
 /** `Map<collectionName, doc[]>` -> raw snapshot shaped like the old JSON file. */
@@ -190,6 +389,63 @@ export function mergeCollections(collections, target = {}) {
     target[descriptor.key] = descriptor.decode ? descriptor.decode(rest) : rest;
   }
   return target;
+}
+
+/**
+ * Fill every registered collection on a hydrated or empty snapshot.
+ *
+ * `normalizeSnapshot` used to rebuild the object literal by hand, which silently
+ * dropped collections added later (lab orders, referrals, companion threads).
+ * Using the registry means a new collection cannot disappear on restart.
+ */
+export function hydrateCollectionDefaults(raw, base = {}) {
+  for (const descriptor of STORE_COLLECTIONS) {
+    if (Object.prototype.hasOwnProperty.call(base, descriptor.key)) continue;
+    const value = raw?.[descriptor.key];
+    base[descriptor.key] =
+      descriptor.kind === "array"
+        ? Array.isArray(value)
+          ? value
+          : []
+        : value && typeof value === "object" && !Array.isArray(value)
+          ? value
+          : {};
+  }
+  return base;
+}
+
+/**
+ * Apply a change-stream document to the in-memory cache.
+ *
+ * Pure so the two-instance merge path can be tested without a replica set.
+ * Returns the descriptor when the collection is known, otherwise null.
+ */
+export function applyRemoteDocument(store, descriptor, id, operationType, document) {
+  if (!descriptor || !store) return null;
+  const value = document && typeof document === "object" ? { ...document } : null;
+  if (value) delete value._id;
+  const decoded = value && descriptor.decode ? descriptor.decode(value) : value;
+
+  if (descriptor.kind === "map") {
+    if (operationType === "delete" || !decoded) delete store[descriptor.key]?.[id];
+    else store[descriptor.key][id] = decoded;
+    return descriptor;
+  }
+  if (descriptor.kind === "array") {
+    const list = Array.isArray(store[descriptor.key]) ? store[descriptor.key] : [];
+    const index = list.findIndex((item) => documentId(descriptor, item) === String(id));
+    if (operationType === "delete" || !decoded) {
+      if (index >= 0) list.splice(index, 1);
+      return descriptor;
+    }
+    if (decoded.id == null) decoded.id = String(id);
+    if (index >= 0) list[index] = decoded;
+    else list.push(decoded);
+    return descriptor;
+  }
+  if (operationType === "delete" || !decoded) store[descriptor.key] = {};
+  else store[descriptor.key] = decoded;
+  return descriptor;
 }
 
 /** Full JSON snapshot in the exact shape the old `persist()` wrote. */
@@ -303,6 +559,14 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
   let db = null;
   let store = null;
   let lastSynced = new Map();
+  // Per-document changes produced by the mutation tracker. `fullSync` is only
+  // used for a caller that did not provide hints (tests, migrations).
+  let pendingChanges = null;
+  let fullSync = false;
+  // Incremented on every persist(). A sync only clears `dirty` if no new
+  // mutation arrived while it was writing, otherwise a write that lands during
+  // an in-flight flush would be swallowed.
+  let version = 0;
   let timer = null;
   let flushing = false;
   let dirty = false;
@@ -310,6 +574,9 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
   let pendingFlush = Promise.resolve();
   let lastError = null;
   let connected = false;
+  let changeStream = null;
+  let changeHandler = null;
+  let watching = false;
 
   const collectionNames = [...new Set(STORE_COLLECTIONS.map((descriptor) => descriptor.collection))];
 
@@ -317,9 +584,74 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     return db.collection(name);
   }
 
+  const descriptorByCollection = new Map(
+    STORE_COLLECTIONS.map((descriptor) => [descriptor.collection, descriptor]),
+  );
+
+  function emptyBatch() {
+    return { dirty: new Map(), removed: new Map() };
+  }
+
+  function mergePending(next, current) {
+    if (!next) return current;
+    const target = current || emptyBatch();
+    for (const [key, value] of next.dirty || []) {
+      if (value === "*") target.dirty.set(key, "*");
+      else if (target.dirty.get(key) !== "*") {
+        if (!target.dirty.has(key)) target.dirty.set(key, new Set());
+        for (const id of value) target.dirty.get(key).add(id);
+      }
+    }
+    for (const [key, ids] of next.removed || []) {
+      if (target.dirty.get(key) === "*") continue;
+      if (!target.removed.has(key)) target.removed.set(key, new Set());
+      for (const id of ids) target.removed.get(key).add(id);
+    }
+    return target;
+  }
+
+  function takeBatch() {
+    const batch = { changes: pendingChanges, full: fullSync };
+    pendingChanges = null;
+    fullSync = false;
+    return batch;
+  }
+
+  function restoreBatch(batch) {
+    pendingChanges = mergePending(batch.changes, pendingChanges);
+    fullSync = fullSync || batch.full;
+  }
+
   async function syncNow() {
-    const current = splitStore(store);
-    const { upserts, deletions } = diffCollections(current, lastSynced);
+    const startVersion = version;
+    const batch = takeBatch();
+    if (!batch.changes && !batch.full) {
+      dirty = false;
+      dirtySince = 0;
+      return;
+    }
+
+    const fullCollections = new Set(batch.full ? collectionNames : []);
+    let upserts = new Map();
+    let deletions = new Map();
+    if (batch.changes) {
+      const collected = collectChangedDocuments(store, batch.changes);
+      upserts = collected.upserts;
+      deletions = collected.deletions;
+      for (const name of collected.full) fullCollections.add(name);
+    }
+
+    // Structural/replaced collections fall back to a diff for that collection
+    // only, never for the whole store.
+    for (const name of fullCollections) {
+      const descriptor = descriptorByCollection.get(name);
+      const current = new Map([[name, splitCollection(store, descriptor)]]);
+      const previous = new Map([[name, lastSynced.get(name) || new Map()]]);
+      const diff = diffCollections(current, previous);
+      upserts.set(name, diff.upserts.get(name) || []);
+      deletions.set(name, diff.deletions.get(name) || []);
+    }
+
     const writes = [];
     for (const [name, docs] of upserts) {
       if (docs.length) writes.push(writeCollection(name, docs));
@@ -327,11 +659,43 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     for (const [name, ids] of deletions) {
       if (ids.length) writes.push(collectionFor(name).deleteMany({ _id: { $in: ids } }));
     }
-    if (writes.length) await Promise.all(writes);
+    try {
+      if (writes.length) await Promise.all(writes);
+    } catch (error) {
+      restoreBatch(batch);
+      throw error;
+    }
+
     // Only advance the watermark after every write succeeded.
-    lastSynced = fingerprintCollections(current);
-    dirty = false;
-    dirtySince = 0;
+    for (const name of fullCollections) {
+      const descriptor = descriptorByCollection.get(name);
+      const marks = fingerprintCollections(
+        new Map([[name, splitCollection(store, descriptor)]]),
+      ).get(name);
+      lastSynced.set(name, marks);
+    }
+    for (const [name, docs] of upserts) {
+      if (fullCollections.has(name)) continue;
+      if (!lastSynced.has(name)) lastSynced.set(name, new Map());
+      const marks = lastSynced.get(name);
+      for (const doc of docs) marks.set(doc._id, fingerprint(doc));
+    }
+    for (const [name, ids] of deletions) {
+      if (fullCollections.has(name)) continue;
+      const marks = lastSynced.get(name);
+      if (!marks) continue;
+      for (const id of ids) marks.delete(id);
+    }
+
+    if (version === startVersion) {
+      dirty = false;
+      dirtySince = 0;
+    } else {
+      // A mutation arrived while the write was in flight: keep it dirty and
+      // schedule another flush instead of dropping it.
+      dirty = true;
+      schedule();
+    }
     lastError = null;
   }
 
@@ -413,13 +777,64 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
         result.set(name, docs);
       }
       if (!total) return null; // empty database -> caller seeds / starts empty
-      return mergeCollections(result);
+      const snapshot = mergeCollections(result);
+      // Seed the watermark before the server heals/seeds anything, so the first
+      // write only touches the documents that actually changed.
+      lastSynced = fingerprintCollections(splitStore(snapshot));
+      return snapshot;
     },
 
-    persist(liveStore) {
+    persist(liveStore, changes) {
       store = liveStore;
+      version += 1;
+      if (changes) {
+        pendingChanges = mergePending(changes, pendingChanges);
+      } else if (!pendingChanges) {
+        fullSync = true;
+      }
       dirty = true;
       schedule();
+    },
+
+    onRemoteChange(handler) {
+      changeHandler = typeof handler === "function" ? handler : null;
+    },
+
+    async startWatching() {
+      if (!connected || !changeHandler || changeStream) return watching;
+      try {
+        changeStream = db.watch([], { fullDocument: "updateLookup" });
+        changeStream.on("change", (change) => {
+          const collection = change?.ns?.coll;
+          const id = change?.documentKey?._id;
+          if (!collection || id == null) return;
+          try {
+            changeHandler({
+              collection,
+              id: String(id),
+              operationType: change.operationType,
+              document: change.fullDocument || null,
+            });
+          } catch (error) {
+            log(`[store] change-stream apply failed for ${collection}: ${error?.message || error}`);
+          }
+        });
+        changeStream.on("error", (error) => {
+          watching = false;
+          changeStream = null;
+          log(`[store] change stream stopped: ${error?.message || error}`);
+        });
+        watching = true;
+        log("[store] change stream watching for writes from other instances.");
+        return true;
+      } catch (error) {
+        watching = false;
+        changeStream = null;
+        log(
+          `[store] change stream unavailable (${error?.message || error}); continuing with a single-instance cache.`,
+        );
+        return false;
+      }
     },
 
     flush,
@@ -444,6 +859,15 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
         clearTimeout(timer);
         timer = null;
       }
+      if (changeStream) {
+        try {
+          await changeStream.close();
+        } catch {
+          // The client may already be closing; nothing else to do.
+        }
+        changeStream = null;
+        watching = false;
+      }
       await flush();
       if (client) await client.close();
       connected = false;
@@ -454,6 +878,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
         mode: "mongo",
         db: dbName,
         connected,
+        watching,
         pendingWrites: dirty,
         lastError,
       };
