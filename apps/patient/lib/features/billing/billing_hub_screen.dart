@@ -500,7 +500,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Pay in full or enter a partial amount. Demo payments settle instantly.',
+                            'Pay in full or enter a partial amount. Payments are simulated in this pilot: the ledger updates, but no card is charged and no money moves.',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               height: 1.45,

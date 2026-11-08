@@ -130,7 +130,7 @@ by account deletion. Row L-26 tracks that gap.
 | P1-08 | Live SMS/email never verified | Phase 3 | Controlled test send, callbacks, delivery alert |
 | P1-09 | FHIR-lite ignores consent scope | Phase 4 | ✅ Every FHIR export is scoped by grant role and declared scope, with per-resource HTTP tests; see section 3c. |
 | P1-10 | No push or appointment reminders | Phase 4 | Push tokens, scheduler, quiet hours, opt-out, FR/EN templates |
-| P1-11 | Payments are simulated | Phase 4 | Label "coming soon" or integrate a real provider with webhooks and ledger |
+| P1-11 | Payments are simulated | Phase 4 | ✅ The payment sheet says plainly that payments are simulated: the ledger updates, no card is charged and no money moves. A real provider (webhooks, ledger reconciliation) is still not integrated and is not claimed. |
 | P1-12 | No staging or load evidence | Phase 3 | 🟡 Synthetic seeder, k6 500/1,000-VU scenario and staging smoke script exist; neither has been run against staging. |
 | P1-13 | No DPIA, DPAs or breach runbook | Phase 4 (legal) | Named owner, processor agreements, 72 h notification procedure, staff training |
 | P1-14 | 5,281-line monolith | Phase 5 | Split by domain behind interfaces; no behaviour change |
