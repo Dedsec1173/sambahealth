@@ -500,6 +500,14 @@ class _SummaryCard extends StatelessWidget {
 
   final PatientProfile patient;
 
+  String _numLabel(double? value, String unit) {
+    if (value == null) return '';
+    final text = value == value.roundToDouble()
+        ? '${value.round()}'
+        : value.toString();
+    return '$text $unit';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -516,12 +524,27 @@ class _SummaryCard extends StatelessWidget {
                 size: 38,
               ),
               const SizedBox(width: 12),
-              Text(
-                l10n.healthSummary,
-                style: GoogleFonts.fraunces(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      l10n.healthSummary,
+                      style: GoogleFonts.fraunces(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    Text(
+                      l10n.healthSummaryHint,
+                      style: GoogleFonts.manrope(
+                        color: AppColors.muted,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -531,9 +554,32 @@ class _SummaryCard extends StatelessWidget {
             spacing: 8,
             runSpacing: 8,
             children: [
-              _Chip(
+              _SensitiveChip(
                 icon: Icons.water_drop_rounded,
                 label: l10n.bloodGroupChip(patient.bloodType),
+                certification: patient.isCertified('bloodType')
+                    ? patient.certificationFor('bloodType')
+                    : null,
+              ),
+              _SensitiveChip(
+                icon: Icons.height_rounded,
+                label: patient.heightCm == null
+                    ? l10n.heightChip(l10n.notSet)
+                    : l10n.heightChip(_numLabel(patient.heightCm, 'cm')),
+                certification: patient.isCertified('heightCm')
+                    ? patient.certificationFor('heightCm')
+                    : null,
+                empty: patient.heightCm == null,
+              ),
+              _SensitiveChip(
+                icon: Icons.monitor_weight_rounded,
+                label: patient.weightKg == null
+                    ? l10n.weightChip(l10n.notSet)
+                    : l10n.weightChip(_numLabel(patient.weightKg, 'kg')),
+                certification: patient.isCertified('weightKg')
+                    ? patient.certificationFor('weightKg')
+                    : null,
+                empty: patient.weightKg == null,
               ),
               ...patient.allergies.map(
                 (item) => _Chip(
@@ -548,6 +594,76 @@ class _SummaryCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SensitiveChip extends StatelessWidget {
+  const _SensitiveChip({
+    required this.icon,
+    required this.label,
+    this.certification,
+    this.empty = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final FieldCertification? certification;
+  final bool empty;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final certified = certification != null;
+    final color = certified
+        ? AppColors.forest
+        : empty
+            ? AppColors.muted
+            : AppColors.clay;
+    final bg = certified
+        ? AppColors.mintSoft
+        : empty
+            ? AppColors.sand
+            : AppColors.claySoft;
+    final tip = certified
+        ? (certification!.facility.isEmpty
+            ? l10n.certifiedByDoctor(certification!.clinicianName)
+            : l10n.certifiedByDoctorFacility(
+                certification!.clinicianName,
+                certification!.facility,
+              ))
+        : l10n.awaitingDoctorCertification;
+    return Tooltip(
+      message: tip,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: color.withValues(alpha: 0.18)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 15, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: GoogleFonts.manrope(
+                fontWeight: FontWeight.w700,
+                fontSize: 13,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Icon(
+              certified ? Icons.verified_rounded : Icons.hourglass_top_rounded,
+              size: 16,
+              color: color,
+            ),
+          ],
+        ),
       ),
     );
   }

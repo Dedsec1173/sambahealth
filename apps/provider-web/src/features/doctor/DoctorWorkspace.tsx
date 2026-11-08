@@ -10,6 +10,7 @@ import { AppointmentsTab } from "./AppointmentsTab";
 import { AvailabilityTab } from "./AvailabilityTab";
 import { LabsTab } from "./LabsTab";
 import { OverviewTab } from "./OverviewTab";
+import { PatientContextStrip } from "./PatientContextStrip";
 import { PatientsTab } from "./PatientsTab";
 import { PrescriptionsTab } from "./PrescriptionsTab";
 import { ReferralsTab } from "./ReferralsTab";
@@ -36,8 +37,10 @@ export function DoctorWorkspace() {
   const { t } = useTranslation();
   const chart = useDoctorChart();
 
-  const [tab, setTab] = useState<DoctorTabId>("overview");
+  // Land on Patients so an empty roster shows the consent desk, not a barren overview.
+  const [tab, setTab] = useState<DoctorTabId>("patients");
   const [threadToOpen, setThreadToOpen] = useState("");
+  const [messagePatientPhone, setMessagePatientPhone] = useState("");
   const [overview, setOverview] = useState<ProviderOverview | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
@@ -68,7 +71,14 @@ export function DoctorWorkspace() {
   );
 
   const openThread = useCallback((threadId: string) => {
+    setMessagePatientPhone("");
     setThreadToOpen(threadId);
+    setTab("messages");
+  }, []);
+
+  const openPatientMessages = useCallback((patientPhone: string) => {
+    setThreadToOpen("");
+    setMessagePatientPhone(patientPhone);
     setTab("messages");
   }, []);
 
@@ -169,6 +179,15 @@ export function DoctorWorkspace() {
         </button>
       </div>
 
+      {chart.selectedLink ? (
+        <PatientContextStrip
+          chart={chart}
+          activeTab={tab}
+          onGoto={setTab}
+          onMessage={openPatientMessages}
+        />
+      ) : null}
+
       <div
         className="tabPanel"
         role="tabpanel"
@@ -190,7 +209,12 @@ export function DoctorWorkspace() {
         ) : null}
 
         {tab === "patients" ? (
-          <PatientsTab chart={chart} onGoto={setTab} onChanged={refreshAll} />
+          <PatientsTab
+            chart={chart}
+            onGoto={setTab}
+            onChanged={refreshAll}
+            onMessage={openPatientMessages}
+          />
         ) : null}
 
         {tab === "access" ? <AccessTab chart={chart} onGoto={setTab} /> : null}
@@ -200,7 +224,12 @@ export function DoctorWorkspace() {
         ) : null}
 
         {tab === "prescriptions" ? (
-          <PrescriptionsTab chart={chart} onGoto={setTab} onChanged={refreshAll} />
+          <PrescriptionsTab
+            chart={chart}
+            onGoto={setTab}
+            onChanged={refreshAll}
+            onOpenChart={openPatient}
+          />
         ) : null}
 
         {tab === "labs" ? <LabsTab chart={chart} onGoto={setTab} /> : null}
@@ -210,12 +239,21 @@ export function DoctorWorkspace() {
         ) : null}
 
         {tab === "appointments" ? (
-          <AppointmentsTab onOpenThread={openThread} onChanged={refreshAll} />
+          <AppointmentsTab
+            onOpenThread={openThread}
+            onOpenPatient={openPatient}
+            onChanged={refreshAll}
+          />
         ) : null}
 
         {tab === "availability" ? <AvailabilityTab /> : null}
 
-        {tab === "messages" ? <MessagesPanel initialThreadId={threadToOpen} /> : null}
+        {tab === "messages" ? (
+          <MessagesPanel
+            initialThreadId={threadToOpen}
+            initialPatientPhone={messagePatientPhone}
+          />
+        ) : null}
       </div>
     </div>
   );

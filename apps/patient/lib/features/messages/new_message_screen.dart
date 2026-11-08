@@ -256,6 +256,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   var _busy = false;
   String? _error;
 
+  bool get _fr =>
+      Localizations.localeOf(context).languageCode.toLowerCase().startsWith('fr');
+
   @override
   void initState() {
     super.initState();
@@ -309,13 +312,13 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
           : now.add(const Duration(days: 1)),
       firstDate: DateTime(now.year, now.month, now.day),
       lastDate: now.add(const Duration(days: 180)),
-      helpText: 'Suggest another day',
+      helpText: _fr ? 'Proposer un autre jour' : 'Suggest another day',
     );
     if (day == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.fromDateTime(negotiation.when),
-      helpText: 'Suggest another time',
+      helpText: _fr ? 'Proposer un autre horaire' : 'Suggest another time',
     );
     if (time == null || !mounted) return;
     final when = DateTime(day.year, day.month, day.day, time.hour, time.minute);
@@ -367,9 +370,60 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     }
   }
 
+  Future<void> _openSurvey(ThreadMessage message) async {
+    if (!message.surveyPending) return;
+    final submitted = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.cream,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (context) {
+        return _SurveyFillSheet(
+          message: message,
+          french: _fr,
+          onSubmit: (answers) async {
+            await ref.read(walletProvider.notifier).submitSurvey(
+                  surveyMessageId: message.id,
+                  answers: answers,
+                );
+          },
+        );
+      },
+    );
+    if (submitted == true && mounted) {
+      await _load();
+    }
+  }
+
+  Color _bubbleColor(ThreadMessage message, bool mine) {
+    if (message.isSurvey || message.isSurveyResponse) {
+      return AppColors.mintSoft;
+    }
+    if (message.isAvailability) return AppColors.mintSoft;
+    return mine ? AppColors.forest : Colors.white;
+  }
+
+  Color _bubbleBorder(ThreadMessage message, bool mine) {
+    if (message.isSurvey || message.isSurveyResponse || message.isAvailability) {
+      return AppColors.forest.withValues(alpha: 0.25);
+    }
+    return mine ? AppColors.forest : AppColors.line;
+  }
+
+  String _surveyTitle(ThreadMessage message) {
+    if (_fr) {
+      final fr = message.meta['formTitleFr'] as String?;
+      if (fr != null && fr.isNotEmpty) return fr;
+    }
+    return message.meta['formTitle'] as String? ??
+        (_fr ? 'Questionnaire' : 'Survey');
+  }
+
   @override
   Widget build(BuildContext context) {
-    final title = _thread?.clinicianName ?? 'Conversation';
+    final title = _thread?.clinicianName ?? (_fr ? 'Conversation' : 'Conversation');
     final negotiation = _negotiation;
 
     return Scaffold(
@@ -431,7 +485,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Availability negotiation',
+                          _fr
+                              ? 'Négociation de disponibilité'
+                              : 'Availability negotiation',
                           style: GoogleFonts.manrope(
                             fontWeight: FontWeight.w800,
                             color: AppColors.forest,
@@ -439,7 +495,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Preferred time: ${DateFormat('d MMM yyyy · HH:mm').format(negotiation.when)}. Chat with your doctor to agree, or suggest another slot.',
+                          _fr
+                              ? 'Horaire préféré : ${DateFormat('d MMM yyyy · HH:mm').format(negotiation.when)}. Échangez avec votre médecin ou proposez un autre créneau.'
+                              : 'Preferred time: ${DateFormat('d MMM yyyy · HH:mm').format(negotiation.when)}. Chat with your doctor to agree, or suggest another slot.',
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.4,
@@ -450,7 +508,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         OutlinedButton.icon(
                           onPressed: _busy ? null : _proposeAlternate,
                           icon: const Icon(Icons.schedule_rounded, size: 18),
-                          label: const Text('Suggest another time'),
+                          label: Text(
+                            _fr ? 'Proposer un autre horaire' : 'Suggest another time',
+                          ),
                         ),
                       ],
                     ),
@@ -466,6 +526,11 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         itemBuilder: (context, index) {
                           final message = _messages[index];
                           final mine = message.fromPatient;
+                          final special = message.isAvailability ||
+                              message.isSurvey ||
+                              message.isSurveyResponse;
+                          final inkOnSpecialOrTheirs =
+                              !mine || special;
                           return Align(
                             alignment: mine
                                 ? Alignment.centerRight
@@ -477,19 +542,14 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                 vertical: 12,
                               ),
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+                                maxWidth: MediaQuery.sizeOf(context).width *
+                                    (message.isSurvey ? 0.9 : 0.78),
                               ),
                               decoration: BoxDecoration(
-                                color: message.isAvailability
-                                    ? AppColors.mintSoft
-                                    : (mine ? AppColors.forest : Colors.white),
+                                color: _bubbleColor(message, mine),
                                 borderRadius: BorderRadius.circular(18),
                                 border: Border.all(
-                                  color: message.isAvailability
-                                      ? AppColors.forest.withValues(alpha: 0.25)
-                                      : (mine
-                                          ? AppColors.forest
-                                          : AppColors.line),
+                                  color: _bubbleBorder(message, mine),
                                 ),
                               ),
                               child: Column(
@@ -499,7 +559,7 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 4),
                                       child: Text(
-                                        'Availability',
+                                        _fr ? 'Disponibilité' : 'Availability',
                                         style: GoogleFonts.manrope(
                                           color: AppColors.forest,
                                           fontWeight: FontWeight.w800,
@@ -507,24 +567,92 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                         ),
                                       ),
                                     ),
-                                  Text(
-                                    message.body,
-                                    style: GoogleFonts.manrope(
-                                      color: mine && !message.isAvailability
-                                          ? Colors.white
-                                          : AppColors.ink,
-                                      height: 1.4,
-                                      fontWeight: FontWeight.w600,
+                                  if (message.isSurvey)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Text(
+                                        _fr ? 'QUESTIONNAIRE' : 'SURVEY',
+                                        style: GoogleFonts.manrope(
+                                          color: AppColors.forest,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 11,
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                  if (message.isSurveyResponse)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Text(
+                                        _fr
+                                            ? 'RÉPONSES AU QUESTIONNAIRE'
+                                            : 'SURVEY ANSWERS',
+                                        style: GoogleFonts.manrope(
+                                          color: AppColors.forest,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  if (message.isSurvey) ...[
+                                    Text(
+                                      _surveyTitle(message),
+                                      style: GoogleFonts.manrope(
+                                        color: AppColors.ink,
+                                        height: 1.35,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 15,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      message.surveyPending
+                                          ? (_fr
+                                              ? 'Votre médecin demande ces informations pour mieux comprendre votre problème.'
+                                              : 'Your doctor asked for these details to better understand your problem.')
+                                          : (_fr
+                                              ? 'Questionnaire rempli. Merci.'
+                                              : 'Survey completed. Thank you.'),
+                                      style: GoogleFonts.manrope(
+                                        color: AppColors.muted,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    if (message.surveyPending) ...[
+                                      const SizedBox(height: 10),
+                                      FilledButton.icon(
+                                        onPressed:
+                                            _busy ? null : () => _openSurvey(message),
+                                        icon: const Icon(
+                                          Icons.assignment_outlined,
+                                          size: 18,
+                                        ),
+                                        label: Text(
+                                          _fr
+                                              ? 'Remplir le questionnaire'
+                                              : 'Fill survey',
+                                        ),
+                                      ),
+                                    ],
+                                  ] else
+                                    Text(
+                                      message.body,
+                                      style: GoogleFonts.manrope(
+                                        color: inkOnSpecialOrTheirs
+                                            ? AppColors.ink
+                                            : Colors.white,
+                                        height: 1.4,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   const SizedBox(height: 6),
                                   Text(
                                     DateFormat('d MMM HH:mm')
                                         .format(message.createdAt),
                                     style: GoogleFonts.manrope(
-                                      color: mine && !message.isAvailability
-                                          ? Colors.white.withValues(alpha: 0.75)
-                                          : AppColors.muted,
+                                      color: inkOnSpecialOrTheirs
+                                          ? AppColors.muted
+                                          : Colors.white.withValues(alpha: 0.75),
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -557,8 +685,10 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         minLines: 1,
                         maxLines: 4,
                         textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          hintText: 'Write a message…',
+                        decoration: InputDecoration(
+                          hintText: _fr
+                              ? 'Écrire un message…'
+                              : 'Write a message…',
                         ),
                       ),
                     ),
@@ -580,6 +710,318 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _SurveyFillSheet extends StatefulWidget {
+  const _SurveyFillSheet({
+    required this.message,
+    required this.french,
+    required this.onSubmit,
+  });
+
+  final ThreadMessage message;
+  final bool french;
+  final Future<void> Function(Map<String, dynamic> answers) onSubmit;
+
+  @override
+  State<_SurveyFillSheet> createState() => _SurveyFillSheetState();
+}
+
+class _SurveyFillSheetState extends State<_SurveyFillSheet> {
+  final Map<String, dynamic> _answers = {};
+  final Map<String, TextEditingController> _textControllers = {};
+  var _busy = false;
+  String? _error;
+
+  List<Map<String, dynamic>> get _questions {
+    final raw = widget.message.meta['questions'];
+    if (raw is! List) return const [];
+    return [
+      for (final item in raw)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    for (final question in _questions) {
+      final id = question['id'] as String? ?? '';
+      final type = question['type'] as String? ?? 'text';
+      if (id.isEmpty) continue;
+      if (type == 'multi') {
+        _answers[id] = <String>[];
+      } else if (type == 'scale') {
+        final min = (question['min'] as num?)?.toDouble() ?? 0;
+        _answers[id] = min.round();
+      } else if (type == 'text') {
+        _textControllers[id] = TextEditingController();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in _textControllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  String _label(Map<String, dynamic> item) {
+    if (widget.french) {
+      final fr = item['labelFr'] as String?;
+      if (fr != null && fr.isNotEmpty) return fr;
+    }
+    return item['label'] as String? ?? '';
+  }
+
+  String _title() {
+    if (widget.french) {
+      final fr = widget.message.meta['formTitleFr'] as String?;
+      if (fr != null && fr.isNotEmpty) return fr;
+    }
+    return widget.message.meta['formTitle'] as String? ??
+        (widget.french ? 'Questionnaire' : 'Survey');
+  }
+
+  Future<void> _submit() async {
+    final payload = <String, dynamic>{};
+    for (final question in _questions) {
+      final id = question['id'] as String? ?? '';
+      final type = question['type'] as String? ?? 'text';
+      final required = question['required'] == true;
+      if (id.isEmpty) continue;
+      if (type == 'text') {
+        final text = _textControllers[id]?.text.trim() ?? '';
+        if (required && text.isEmpty) {
+          setState(() {
+            _error = widget.french
+                ? 'Réponse requise : ${_label(question)}'
+                : 'Answer required: ${_label(question)}';
+          });
+          return;
+        }
+        payload[id] = text;
+      } else if (type == 'multi') {
+        final list = List<String>.from(_answers[id] as List? ?? const []);
+        if (required && list.isEmpty) {
+          setState(() {
+            _error = widget.french
+                ? 'Réponse requise : ${_label(question)}'
+                : 'Answer required: ${_label(question)}';
+          });
+          return;
+        }
+        payload[id] = list;
+      } else if (type == 'single') {
+        final value = _answers[id] as String?;
+        if (required && (value == null || value.isEmpty)) {
+          setState(() {
+            _error = widget.french
+                ? 'Réponse requise : ${_label(question)}'
+                : 'Answer required: ${_label(question)}';
+          });
+          return;
+        }
+        payload[id] = value;
+      } else {
+        payload[id] = _answers[id];
+      }
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await widget.onSubmit(payload);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+      child: SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.85,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: AppColors.line,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+            Text(
+              _title(),
+              style: GoogleFonts.fraunces(
+                fontSize: 24,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              widget.french
+                  ? 'Répondez aux questions pour aider votre médecin.'
+                  : 'Answer the questions to help your doctor.',
+              style: GoogleFonts.manrope(
+                color: AppColors.muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Expanded(
+              child: ListView(
+                children: [
+                  for (final question in _questions) ...[
+                    Text(
+                      _label(question),
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildQuestion(question),
+                    const SizedBox(height: 18),
+                  ],
+                ],
+              ),
+            ),
+            if (_error != null) ...[
+              Text(
+                _error!,
+                style: GoogleFonts.manrope(
+                  color: AppColors.danger,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              child: Text(
+                _busy
+                    ? (widget.french ? 'Envoi…' : 'Sending…')
+                    : (widget.french
+                        ? 'Envoyer les réponses'
+                        : 'Submit answers'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuestion(Map<String, dynamic> question) {
+    final id = question['id'] as String? ?? '';
+    final type = question['type'] as String? ?? 'text';
+    final options = [
+      for (final item in question['options'] as List? ?? const [])
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+
+    if (type == 'text') {
+      return TextField(
+        controller: _textControllers[id],
+        minLines: 2,
+        maxLines: 4,
+        textCapitalization: TextCapitalization.sentences,
+        decoration: InputDecoration(
+          hintText: widget.french ? 'Votre réponse' : 'Your answer',
+        ),
+      );
+    }
+
+    if (type == 'scale') {
+      final min = (question['min'] as num?)?.toDouble() ?? 0;
+      final max = (question['max'] as num?)?.toDouble() ?? 10;
+      final value = (_answers[id] as num?)?.toDouble() ?? min;
+      return Column(
+        children: [
+          Slider(
+            value: value.clamp(min, max),
+            min: min,
+            max: max,
+            divisions: (max - min).round().clamp(1, 20),
+            label: value.round().toString(),
+            onChanged: (next) => setState(() => _answers[id] = next.round()),
+          ),
+          Text(
+            '${value.round()}',
+            style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+          ),
+        ],
+      );
+    }
+
+    if (type == 'multi') {
+      final selected = List<String>.from(_answers[id] as List? ?? const []);
+      return Column(
+        children: [
+          for (final option in options)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              value: selected.contains(option['id']),
+              title: Text(
+                _label(option),
+                style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+              ),
+              onChanged: (checked) {
+                setState(() {
+                  final next = [...selected];
+                  final optionId = option['id'] as String? ?? '';
+                  if (checked == true) {
+                    if (!next.contains(optionId)) next.add(optionId);
+                  } else {
+                    next.remove(optionId);
+                  }
+                  _answers[id] = next;
+                });
+              },
+            ),
+        ],
+      );
+    }
+
+    final selected = _answers[id] as String?;
+    return Column(
+      children: [
+        for (final option in options)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              selected == (option['id'] as String? ?? '')
+                  ? Icons.radio_button_checked_rounded
+                  : Icons.radio_button_off_rounded,
+              color: AppColors.forest,
+            ),
+            title: Text(
+              _label(option),
+              style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
+            ),
+            onTap: () => setState(() => _answers[id] = option['id'] as String? ?? ''),
+          ),
+      ],
     );
   }
 }
