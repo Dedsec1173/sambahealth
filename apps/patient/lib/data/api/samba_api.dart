@@ -135,12 +135,20 @@ class SambaApi {
   String baseUrl;
   String token;
 
+  /// Last body and validator per revalidatable path (P1-03). Cleared whenever
+  /// the account or server changes so one patient never sees another's wallet.
+  final Map<String, _RevalidatedGet> _revalidatedGets = {};
+
   void updateBaseUrl(String? next) {
-    baseUrl = resolveApiBaseUrl(next);
+    final resolved = resolveApiBaseUrl(next);
+    if (resolved != baseUrl) _revalidatedGets.clear();
+    baseUrl = resolved;
   }
 
   void updateToken(String? next) {
-    token = next?.trim() ?? '';
+    final value = next?.trim() ?? '';
+    if (value != token) _revalidatedGets.clear();
+    token = value;
   }
 
   Map<String, String> get _headers => {
@@ -153,6 +161,34 @@ class SambaApi {
         .get(Uri.parse('$baseUrl$path'), headers: _headers)
         .timeout(const Duration(seconds: 20));
     return _decode(response);
+  }
+
+  /// GET a path the server can revalidate with an ETag. A `304` reuses the
+  /// body from the last `200` instead of downloading it again (P1-03).
+  Future<Map<String, dynamic>> _getRevalidated(String path) async {
+    final cached = _revalidatedGets[path];
+    final response = await http
+        .get(
+          Uri.parse('$baseUrl$path'),
+          headers: {
+            ..._headers,
+            if (cached != null) 'If-None-Match': cached.etag,
+          },
+        )
+        .timeout(const Duration(seconds: 20));
+    if (response.statusCode == 304) {
+      if (cached != null) return cached.body;
+      // No snapshot to reuse (fresh process): ask for the full body once.
+      return _get(path);
+    }
+    final json = _decode(response);
+    final etag = response.headers['etag'] ?? '';
+    if (etag.isEmpty) {
+      _revalidatedGets.remove(path);
+    } else {
+      _revalidatedGets[path] = _RevalidatedGet(etag: etag, body: json);
+    }
+    return json;
   }
 
   Future<Map<String, dynamic>> _post(
@@ -352,7 +388,7 @@ class SambaApi {
   }
 
   Future<WalletPayload> fetchWallet() async {
-    final json = await _get('/v1/wallet');
+    final json = await _getRevalidated('/v1/wallet');
     return WalletPayload.fromJson(json);
   }
 
@@ -766,6 +802,14 @@ class WalletPayload {
 }
 
 DateTime _date(dynamic value) => DateTime.parse(value as String);
+
+/// A GET body kept for `If-None-Match` revalidation.
+class _RevalidatedGet {
+  const _RevalidatedGet({required this.etag, required this.body});
+
+  final String etag;
+  final Map<String, dynamic> body;
+}
 
 PatientProfile patientFromJson(Map<String, dynamic> json) {
   final allergies = json['allergies'];

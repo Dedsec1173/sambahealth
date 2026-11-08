@@ -82,6 +82,10 @@ returns `304` and no body, so revalidating a wallet costs one round trip without
 re-downloading PHI. The unscheduled appointment timestamp is stable between
 reads, so the tag only changes when a write changes the wallet.
 
+The patient app keeps the last wallet body and its ETag, sends `If-None-Match`
+on later reads, and reuses the cached snapshot on `304`. That cache is dropped
+when the token or base URL changes, so it can never cross accounts.
+
 Static files send an `mtime+size` ETag and answer `If-None-Match` with `304`;
 `index.html` and the Flutter entrypoints stay `no-cache`, while other assets
 keep one hour of freshness. Build assets are not marked `immutable` because the
