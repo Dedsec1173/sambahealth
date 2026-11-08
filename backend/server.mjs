@@ -1,5 +1,6 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { touchSession } from "./session-touch.mjs";
+import { buildLegacySession } from "./legacy-session.mjs";
 import {
   createReadStream,
   existsSync,
@@ -868,16 +869,9 @@ function migrateLegacySessions() {
     const tokenHash = hashSessionToken(token);
     if (!seen.has(tokenHash)) {
       seen.add(tokenHash);
-      store.sessions.push({
-        id: randomUUID(),
-        audience,
-        accountId,
-        tokenHash,
-        createdAt: new Date(now).toISOString(),
-        expiresAt: new Date(now + sessionTtlMs(audience)).toISOString(),
-        lastUsedAt: new Date(now).toISOString(),
-        revokedAt: null,
-      });
+      store.sessions.push(
+        buildLegacySession({ tokenHash, audience, accountId, now, ttlMs: sessionTtlMs(audience) }),
+      );
     }
     return true;
   };

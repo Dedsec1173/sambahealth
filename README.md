@@ -71,6 +71,7 @@ Real registration + PIN sign-in. No demo login button.
 - PINs are salted **scrypt** hashes (`scrypt$1$…`). Old SHA-256 hashes are accepted once and rehashed on the next successful sign-in.
 - Bearer tokens are 256-bit random values; only their SHA-256 hash is stored. They expire (`PATIENT_SESSION_DAYS` / `PROVIDER_SESSION_HOURS`) and can be revoked with `POST /v1/auth/logout` or `POST /v1/auth/sessions/revoke-all`. Both apps call logout on sign-out; the patient flow also offers "Every device", and either one still signs out locally when the API is unreachable.
 - Session activity (`lastUsedAt`) moves in memory on every request and is flushed at most once per session per hour, so a restart loses at most an hour of precision without turning reads into writes.
+- Plaintext tokens left by an older build are adopted at boot under a deterministic session id, so two instances booting together upsert one document instead of colliding on the unique token hash.
 - Five wrong PINs lock that account for 30 seconds; repeated failures double the lock up to 15 minutes. A per-IP counter also catches spraying. Set `TRUST_PROXY=true` behind Render/Railway or every request appears to come from the proxy IP.
 - CORS is an exact-origin allowlist with `Vary: Origin`; there is no wildcard. API responses are `no-store` except the revalidatable wallet reads below, and JSON/HTML responses are gzip-compressed.
 - JSON bodies are capped (default 1 MB; profile/avatar routes 8 MB) and oversized bodies return `413`. Malformed JSON returns `400`.
