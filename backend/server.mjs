@@ -1,4 +1,5 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
+import { touchSession } from "./session-touch.mjs";
 import {
   createReadStream,
   existsSync,
@@ -151,7 +152,6 @@ const MAX_SESSIONS_PER_ACCOUNT = positiveNumber(
   process.env.MAX_SESSIONS_PER_ACCOUNT,
   10,
 );
-const SESSION_TOUCH_MS = 5 * 60 * 1000;
 const MAX_JSON_BYTES = positiveNumber(process.env.MAX_JSON_BYTES, 1024 * 1024);
 // Profile/avatar routes carry a base64 image; the decoded image is still capped
 // at AVATAR_MAX_BYTES by saveAvatarFile().
@@ -1002,11 +1002,7 @@ function sessionForToken(token, audience) {
     persist();
     return null;
   }
-  const lastUsed = new Date(session.lastUsedAt || session.createdAt || 0).getTime();
-  if (Date.now() - lastUsed > SESSION_TOUCH_MS) {
-    // In-memory only: writing this on every request would turn reads into writes.
-    session.lastUsedAt = new Date().toISOString();
-  }
+  touchSession(session, Date.now(), persistCritical);
   return session;
 }
 
