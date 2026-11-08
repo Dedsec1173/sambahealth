@@ -45,8 +45,9 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
       _error = null;
     });
     try {
-      final doctors =
-          await ref.read(walletProvider.notifier).searchDoctors(query: query);
+      final doctors = await ref
+          .read(walletProvider.notifier)
+          .searchDoctors(query: query);
       if (!mounted) return;
       setState(() {
         _doctors = doctors;
@@ -77,13 +78,29 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
       _error = null;
     });
     try {
-      await ref.read(walletProvider.notifier).sendMessage(
-            body: text,
-            clinicianId: doctor.id,
-          );
-      final threads = await ref.read(walletProvider.notifier).listMessageThreads();
-      final match =
-          threads.where((item) => item.clinicianId == doctor.id).firstOrNull;
+      final offline = !ref.read(walletProvider).apiReachable;
+      await ref
+          .read(walletProvider.notifier)
+          .sendMessage(body: text, clinicianId: doctor.id);
+      if (offline) {
+        if (!mounted) return;
+        _body.clear();
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Message queued. It will send when the API is reachable.',
+            ),
+          ),
+        );
+        return;
+      }
+      final threads = await ref
+          .read(walletProvider.notifier)
+          .listMessageThreads();
+      final match = threads
+          .where((item) => item.clinicianId == doctor.id)
+          .firstOrNull;
       if (!mounted) return;
       if (match != null) {
         context.go('/messages/${Uri.encodeComponent(match.id)}');
@@ -160,7 +177,9 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: SambaCard(
                       onTap: () => setState(() => _selected = doctor),
-                      accent: _selected?.id == doctor.id ? AppColors.forest : null,
+                      accent: _selected?.id == doctor.id
+                          ? AppColors.forest
+                          : null,
                       padding: const EdgeInsets.all(14),
                       child: Row(
                         children: [
@@ -256,8 +275,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   var _busy = false;
   String? _error;
 
-  bool get _fr =>
-      Localizations.localeOf(context).languageCode.toLowerCase().startsWith('fr');
+  bool get _fr => Localizations.localeOf(
+    context,
+  ).languageCode.toLowerCase().startsWith('fr');
 
   @override
   void initState() {
@@ -278,8 +298,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
       _error = null;
     });
     try {
-      final detail =
-          await ref.read(walletProvider.notifier).fetchMessageThread(widget.threadId);
+      final detail = await ref
+          .read(walletProvider.notifier)
+          .fetchMessageThread(widget.threadId);
       if (!mounted) return;
       setState(() {
         _thread = detail.thread;
@@ -327,7 +348,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
       _error = null;
     });
     try {
-      await ref.read(walletProvider.notifier).negotiateAppointment(
+      await ref
+          .read(walletProvider.notifier)
+          .negotiateAppointment(
             appointmentId: negotiation.id,
             action: 'propose',
             when: when,
@@ -352,12 +375,26 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
       _error = null;
     });
     try {
-      await ref.read(walletProvider.notifier).sendMessage(
+      final message = await ref
+          .read(walletProvider.notifier)
+          .sendMessage(
             body: text,
             threadId: widget.threadId,
             clinicianId: _thread!.clinicianId,
           );
       _body.clear();
+      if (message.meta['pending'] == true) {
+        if (!mounted) return;
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Message queued. It will send when the API is reachable.',
+            ),
+          ),
+        );
+        return;
+      }
       await _load();
       if (!mounted) return;
       setState(() => _busy = false);
@@ -384,10 +421,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
           message: message,
           french: _fr,
           onSubmit: (answers) async {
-            await ref.read(walletProvider.notifier).submitSurvey(
-                  surveyMessageId: message.id,
-                  answers: answers,
-                );
+            await ref
+                .read(walletProvider.notifier)
+                .submitSurvey(surveyMessageId: message.id, answers: answers);
           },
         );
       },
@@ -406,7 +442,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   }
 
   Color _bubbleBorder(ThreadMessage message, bool mine) {
-    if (message.isSurvey || message.isSurveyResponse || message.isAvailability) {
+    if (message.isSurvey ||
+        message.isSurveyResponse ||
+        message.isAvailability) {
       return AppColors.forest.withValues(alpha: 0.25);
     }
     return mine ? AppColors.forest : AppColors.line;
@@ -423,7 +461,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _thread?.clinicianName ?? (_fr ? 'Conversation' : 'Conversation');
+    final title =
+        _thread?.clinicianName ?? (_fr ? 'Conversation' : 'Conversation');
     final negotiation = _negotiation;
 
     return Scaffold(
@@ -509,7 +548,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                           onPressed: _busy ? null : _proposeAlternate,
                           icon: const Icon(Icons.schedule_rounded, size: 18),
                           label: Text(
-                            _fr ? 'Proposer un autre horaire' : 'Suggest another time',
+                            _fr
+                                ? 'Proposer un autre horaire'
+                                : 'Suggest another time',
                           ),
                         ),
                       ],
@@ -526,11 +567,11 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         itemBuilder: (context, index) {
                           final message = _messages[index];
                           final mine = message.fromPatient;
-                          final special = message.isAvailability ||
+                          final special =
+                              message.isAvailability ||
                               message.isSurvey ||
                               message.isSurveyResponse;
-                          final inkOnSpecialOrTheirs =
-                              !mine || special;
+                          final inkOnSpecialOrTheirs = !mine || special;
                           return Align(
                             alignment: mine
                                 ? Alignment.centerRight
@@ -542,7 +583,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                 vertical: 12,
                               ),
                               constraints: BoxConstraints(
-                                maxWidth: MediaQuery.sizeOf(context).width *
+                                maxWidth:
+                                    MediaQuery.sizeOf(context).width *
                                     (message.isSurvey ? 0.9 : 0.78),
                               ),
                               decoration: BoxDecoration(
@@ -607,11 +649,11 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                     Text(
                                       message.surveyPending
                                           ? (_fr
-                                              ? 'Votre médecin demande ces informations pour mieux comprendre votre problème.'
-                                              : 'Your doctor asked for these details to better understand your problem.')
+                                                ? 'Votre médecin demande ces informations pour mieux comprendre votre problème.'
+                                                : 'Your doctor asked for these details to better understand your problem.')
                                           : (_fr
-                                              ? 'Questionnaire rempli. Merci.'
-                                              : 'Survey completed. Thank you.'),
+                                                ? 'Questionnaire rempli. Merci.'
+                                                : 'Survey completed. Thank you.'),
                                       style: GoogleFonts.manrope(
                                         color: AppColors.muted,
                                         height: 1.4,
@@ -621,8 +663,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                     if (message.surveyPending) ...[
                                       const SizedBox(height: 10),
                                       FilledButton.icon(
-                                        onPressed:
-                                            _busy ? null : () => _openSurvey(message),
+                                        onPressed: _busy
+                                            ? null
+                                            : () => _openSurvey(message),
                                         icon: const Icon(
                                           Icons.assignment_outlined,
                                           size: 18,
@@ -647,12 +690,15 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                     ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    DateFormat('d MMM HH:mm')
-                                        .format(message.createdAt),
+                                    DateFormat(
+                                      'd MMM HH:mm',
+                                    ).format(message.createdAt),
                                     style: GoogleFonts.manrope(
                                       color: inkOnSpecialOrTheirs
                                           ? AppColors.muted
-                                          : Colors.white.withValues(alpha: 0.75),
+                                          : Colors.white.withValues(
+                                              alpha: 0.75,
+                                            ),
                                       fontSize: 11,
                                       fontWeight: FontWeight.w700,
                                     ),
@@ -922,8 +968,8 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
                 _busy
                     ? (widget.french ? 'Envoi…' : 'Sending…')
                     : (widget.french
-                        ? 'Envoyer les réponses'
-                        : 'Submit answers'),
+                          ? 'Envoyer les réponses'
+                          : 'Submit answers'),
               ),
             ),
           ],
@@ -1019,7 +1065,8 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
               _label(option),
               style: GoogleFonts.manrope(fontWeight: FontWeight.w600),
             ),
-            onTap: () => setState(() => _answers[id] = option['id'] as String? ?? ''),
+            onTap: () =>
+                setState(() => _answers[id] = option['id'] as String? ?? ''),
           ),
       ],
     );

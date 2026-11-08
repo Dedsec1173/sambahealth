@@ -69,8 +69,9 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       _error = null;
     });
     try {
-      final doctors =
-          await ref.read(walletProvider.notifier).searchDoctors(query: query);
+      final doctors = await ref
+          .read(walletProvider.notifier)
+          .searchDoctors(query: query);
       if (!mounted) return;
       setState(() {
         _doctors = doctors;
@@ -160,10 +161,9 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       _error = null;
     });
     try {
-      final slots = await ref.read(walletProvider.notifier).doctorSlots(
-            clinicianId: doctor.id,
-            day: _day,
-          );
+      final slots = await ref
+          .read(walletProvider.notifier)
+          .doctorSlots(clinicianId: doctor.id, day: _day);
       if (!mounted) return;
       setState(() {
         _slots = slots;
@@ -207,14 +207,28 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       _error = null;
     });
     try {
-      final result = await ref.read(walletProvider.notifier).bookAppointment(
+      final result = await ref
+          .read(walletProvider.notifier)
+          .bookAppointment(
             clinicianId: doctor.id,
             when: when,
             reason: _reason.text.trim().isEmpty
                 ? l10n.consultation
                 : _reason.text.trim(),
+            clinicianName: doctor.displayName,
           );
       if (!mounted) return;
+      if (!ref.read(walletProvider).apiReachable) {
+        setState(() => _busy = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Appointment request queued. It will send when the API is reachable.',
+            ),
+          ),
+        );
+        return;
+      }
       final threadId = result.threadId.isNotEmpty
           ? result.threadId
           : result.appointment.threadId;
@@ -406,8 +420,11 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                             children: [
                               for (final slot in _slots)
                                 ChoiceChip(
-                                  label: Text(DateFormat.Hm(locale).format(slot)),
-                                  selected: _slot != null &&
+                                  label: Text(
+                                    DateFormat.Hm(locale).format(slot),
+                                  ),
+                                  selected:
+                                      _slot != null &&
                                       _sameMinute(_slot!, slot),
                                   onSelected: (_) => setState(() {
                                     _slot = slot;

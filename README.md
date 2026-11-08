@@ -176,6 +176,17 @@ service, every backend module syntax-checked, Flutter analyze/tests, provider
 `tsc`, and a Docker image build followed by a container boot, clinician sign-in
 and logout probe. The workflow has not run on GitHub yet.
 
+### Offline writes in the patient app (P1-07)
+
+Consent grants, revocations and renewals already queued while the API was
+unreachable. Profile edits, doctor messages and appointment requests now queue
+the same way: the patient sees the change locally (edited profile, chat bubble
+marked pending, appointment with status `pending`), the offline banner counts
+it, and replay sends it with the stored `Idempotency-Key` once the API answers.
+A successful replay removes exactly the items it sent, and a plain refresh never
+drops a pending item. Writes the app cannot honour offline still surface the real
+API error instead of queueing blindly.
+
 ### Patient data rights (P0-16)
 
 A signed-in patient can download every record that belongs to them and ask for

@@ -284,7 +284,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       photoBase64: photoBase64,
       clearPhoto: clearPhoto,
     );
-    state = state.copyWith(fullName: patient.fullName, offline: false);
+    state = state.copyWith(fullName: patient.fullName);
     await _persist();
   }
 
@@ -631,6 +631,41 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     String? photoBase64,
     bool clearPhoto = false,
   }) async {
+    if (!state.apiReachable) {
+      final local = _localProfile(
+        fullName: fullName,
+        birthDate: birthDate,
+        city: city,
+        bloodType: bloodType,
+        sex: sex,
+        allergies: allergies,
+        conditions: conditions,
+        emergencyContactName: emergencyContactName,
+        emergencyContactPhone: emergencyContactPhone,
+        clearPhoto: clearPhoto,
+      );
+      _commit(state.copyWith(patient: local));
+      _enqueue(
+        'Profile update',
+        offline: true,
+        kind: 'profile',
+        payload: {
+          'fullName': fullName,
+          'birthDate': birthDate.toIso8601String(),
+          'city': city,
+          'bloodType': bloodType,
+          'sex': sex,
+          'allergies': allergies,
+          'conditions': conditions,
+          'emergencyContactName': emergencyContactName,
+          'emergencyContactPhone': emergencyContactPhone,
+          if (photoBase64 != null && photoBase64.isNotEmpty)
+            'photoBase64': photoBase64,
+          if (clearPhoto) 'clearPhoto': true,
+        },
+      );
+      return local;
+    }
     final payload = await _api.updateProfile(
       fullName: fullName,
       birthDate: birthDate,
@@ -643,6 +678,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       emergencyContactPhone: emergencyContactPhone,
       photoBase64: photoBase64,
       clearPhoto: clearPhoto,
+      idempotencyKey: _uuid.v4(),
     );
     _commit(
       state.copyWith(
@@ -656,6 +692,45 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     );
     return payload.patient!;
   }
+
+  /// The profile the patient sees while the write waits in the queue.
+  PatientProfile _localProfile({
+    required String fullName,
+    required DateTime birthDate,
+    required String city,
+    required String bloodType,
+    required String sex,
+    required List<String> allergies,
+    required List<String> conditions,
+    required String emergencyContactName,
+    required String emergencyContactPhone,
+    required bool clearPhoto,
+  }) {
+    final current = state.patient;
+    return PatientProfile(
+      sambaId: current?.sambaId ?? 'SH-NEW',
+      fullName: fullName,
+      username: current?.username ?? '',
+      phone: current?.phone ?? '',
+      email: current?.email ?? '',
+      birthDate: birthDate,
+      city: city,
+      bloodType: bloodType,
+      heightCm: current?.heightCm,
+      weightKg: current?.weightKg,
+      allergies: allergies,
+      conditions: conditions,
+      sex: sex,
+      emergencyContactName: emergencyContactName,
+      emergencyContactPhone: emergencyContactPhone,
+      photoUrl: clearPhoto ? '' : (current?.photoUrl ?? ''),
+      certifications: current?.certifications ?? const {},
+    );
+  }
+
+  List<String> _stringList(Object? value) => [
+    for (final item in value as List<dynamic>? ?? const []) '$item',
+  ];
 
   void _applyAuthWallet(AuthResult result) {
     _commit(
@@ -901,7 +976,9 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   }
 
   Future<void> replayAndRefresh() async {
-    for (final item in List<SyncItem>.from(state.queue)) {
+    final pending = List<SyncItem>.from(state.queue);
+    final replayed = <String>{};
+    for (final item in pending) {
       try {
         if (item.kind == 'consent') {
           await _api.createConsent(
@@ -921,11 +998,65 @@ class WalletController extends StateNotifier<WalletSnapshot> {
             '${item.payload['id']}',
             idempotencyKey: item.idempotencyKey,
           );
+        } else if (item.kind == 'profile') {
+          await _api.updateProfile(
+            fullName: '${item.payload['fullName'] ?? ''}',
+            birthDate:
+                DateTime.tryParse('${item.payload['birthDate'] ?? ''}') ??
+                DateTime(1990, 1, 1),
+            city: '${item.payload['city'] ?? ''}',
+            bloodType: '${item.payload['bloodType'] ?? 'O+'}',
+            sex: '${item.payload['sex'] ?? 'unspecified'}',
+            allergies: _stringList(item.payload['allergies']),
+            conditions: _stringList(item.payload['conditions']),
+            emergencyContactName:
+                '${item.payload['emergencyContactName'] ?? ''}',
+            emergencyContactPhone:
+                '${item.payload['emergencyContactPhone'] ?? ''}',
+            photoBase64: item.payload['photoBase64'] as String?,
+            clearPhoto: item.payload['clearPhoto'] == true,
+            idempotencyKey: item.idempotencyKey,
+          );
+        } else if (item.kind == 'message') {
+          await _api.sendMessage(
+            body: '${item.payload['body'] ?? ''}',
+            clinicianId: item.payload['clinicianId'] as String?,
+            threadId: item.payload['threadId'] as String?,
+            idempotencyKey: item.idempotencyKey,
+          );
+        } else if (item.kind == 'appointment') {
+          await _api.bookAppointment(
+            clinicianId: '${item.payload['clinicianId'] ?? ''}',
+            when:
+                DateTime.tryParse('${item.payload['when'] ?? ''}') ??
+                DateTime.now(),
+            reason: '${item.payload['reason'] ?? ''}',
+            idempotencyKey: item.idempotencyKey,
+          );
+        } else if (item.kind == 'negotiate') {
+          await _api.negotiateAppointment(
+            appointmentId: '${item.payload['appointmentId'] ?? ''}',
+            action: '${item.payload['action'] ?? 'propose'}',
+            when: DateTime.tryParse('${item.payload['when'] ?? ''}'),
+            note: '${item.payload['note'] ?? ''}',
+            idempotencyKey: item.idempotencyKey,
+          );
         }
+        replayed.add(item.id);
       } catch (_) {
         _commit(state.copyWith(apiReachable: false));
-        return;
+        break;
       }
+    }
+    if (replayed.isNotEmpty) {
+      _commit(
+        state.copyWith(
+          queue: [
+            for (final item in state.queue)
+              if (!replayed.contains(item.id)) item,
+          ],
+        ),
+      );
     }
     await refreshFromApi();
   }
@@ -938,11 +1069,36 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     required String clinicianId,
     required DateTime when,
     required String reason,
+    String clinicianName = '',
   }) async {
+    if (!state.apiReachable) {
+      final slot = AppointmentSlot(
+        id: 'pending-${_uuid.v4()}',
+        facility: 'Requested offline',
+        clinician: clinicianName.isEmpty ? clinicianId : clinicianName,
+        when: when,
+        reason: reason,
+        clinicianId: clinicianId,
+        status: 'pending',
+      );
+      _commit(state.copyWith(appointment: slot));
+      _enqueue(
+        'Appointment request',
+        offline: true,
+        kind: 'appointment',
+        payload: {
+          'clinicianId': clinicianId,
+          'when': when.toIso8601String(),
+          'reason': reason,
+        },
+      );
+      return BookAppointmentResult(appointment: slot, threadId: '', policy: '');
+    }
     final result = await _api.bookAppointment(
       clinicianId: clinicianId,
       when: when,
       reason: reason,
+      idempotencyKey: _uuid.v4(),
     );
     _commit(
       state.copyWith(appointment: result.appointment, apiReachable: true),
@@ -957,11 +1113,29 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     DateTime? when,
     String note = '',
   }) async {
+    if (!state.apiReachable) {
+      _enqueue(
+        'Appointment change',
+        offline: true,
+        kind: 'negotiate',
+        payload: {
+          'appointmentId': appointmentId,
+          'action': action,
+          if (when != null) 'when': when.toIso8601String(),
+          if (note.isNotEmpty) 'note': note,
+        },
+      );
+      return NegotiateAppointmentResult(
+        appointment: state.appointment,
+        threadId: state.appointment.threadId,
+      );
+    }
     final result = await _api.negotiateAppointment(
       appointmentId: appointmentId,
       action: action,
       when: when,
       note: note,
+      idempotencyKey: _uuid.v4(),
     );
     await refreshFromApi();
     return result;
@@ -989,11 +1163,32 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     required String body,
     String? clinicianId,
     String? threadId,
-  }) {
+  }) async {
+    if (!state.apiReachable) {
+      _enqueue(
+        'Message',
+        offline: true,
+        kind: 'message',
+        payload: {
+          'body': body,
+          if (clinicianId != null && clinicianId.isNotEmpty)
+            'clinicianId': clinicianId,
+          if (threadId != null && threadId.isNotEmpty) 'threadId': threadId,
+        },
+      );
+      return ThreadMessage(
+        id: 'pending-${_uuid.v4()}',
+        sender: 'patient',
+        body: body,
+        createdAt: DateTime.now(),
+        meta: const {'pending': true},
+      );
+    }
     return _api.sendMessage(
       body: body,
       clinicianId: clinicianId,
       threadId: threadId,
+      idempotencyKey: _uuid.v4(),
     );
   }
 
@@ -1073,7 +1268,6 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           careTeam: payload.careTeam,
           refillRequests: payload.refillRequests,
           verification: payload.verification,
-          queue: const [],
           apiReachable: true,
         ),
       );
