@@ -3226,7 +3226,13 @@ function walletSummaryPayload(wallet) {
     patient: wallet.patient,
     verification,
     appointment: unscheduled
-      ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
+      ? {
+          ...emptyAppointment(),
+          // Stable between reads so the ETag only changes when the wallet does.
+          when: wallet.patient?.createdAt || new Date(0).toISOString(),
+          id: "none",
+          status: "none",
+        }
       : appointment,
     reminders: buildReminders(wallet),
     counts: {
@@ -3324,7 +3330,13 @@ function walletPayload(wallet) {
       required: REQUIRE_VERIFIED,
     },
     appointment: unscheduled
-      ? { ...emptyAppointment(), when: new Date().toISOString(), id: "none", status: "none" }
+      ? {
+          ...emptyAppointment(),
+          // Stable between reads so the ETag only changes when the wallet does.
+          when: wallet.patient?.createdAt || new Date(0).toISOString(),
+          id: "none",
+          status: "none",
+        }
       : appointment,
     appointments: unscheduled ? [] : [appointment],
     records: wallet.records || [],
@@ -3909,6 +3921,43 @@ function sendDownload(res, status, body, contentType, filename) {
   res.end(data);
 }
 
+function entityTag(body) {
+  const data = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+  const digest = createHash("sha256").update(data).digest("base64url");
+  return `"${digest.slice(0, 22)}"`;
+}
+
+function matchesEntityTag(req, etag) {
+  const header = String(req.headers["if-none-match"] || "").trim();
+  if (!header) return false;
+  if (header === "*") return true;
+  return header
+    .split(",")
+    .some((candidate) => candidate.trim().replace(/^W\//, "") === etag);
+}
+
+/**
+ * Send a revalidatable JSON response (P1-03). Only the patient's private cache
+ * may keep it, and every reuse must come back through If-None-Match, so a
+ * stale copy is never served without checking the live wallet.
+ */
+function sendPrivateJson(req, res, body) {
+  const etag = entityTag(body);
+  const cacheControl = "private, no-cache";
+  if (matchesEntityTag(req, etag)) {
+    res.writeHead(304, {
+      ...securityHeaders({ production: PRODUCTION }),
+      ...corsHeaders(req, ALLOWED_ORIGINS),
+      ETag: etag,
+      "Cache-Control": cacheControl,
+      Vary: "Accept-Encoding",
+    });
+    res.end();
+    return;
+  }
+  send(res, 200, body, { ETag: etag, "Cache-Control": cacheControl });
+}
+
 function safeStaticPath(root, urlPath) {
   const cleaned = decodeURIComponent(urlPath.split("?")[0] || "/");
   const relative = cleaned === "/" ? "index.html" : cleaned.replace(/^\/+/, "");
@@ -3948,6 +3997,8 @@ function serveStatic(req, res, root, urlPath) {
   }
   if (!existsSync(filePath) || !statSync(filePath).isFile()) return false;
 
+  const info = statSync(filePath);
+  const fileEtag = `"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`;
   const type = MIME[extname(filePath).toLowerCase()] || "application/octet-stream";
   const isHtml = filePath.endsWith("index.html");
   const isEntrypoint =
@@ -3959,9 +4010,18 @@ function serveStatic(req, res, root, urlPath) {
   const headers = {
     "Content-Type": type,
     "Cache-Control": isHtml || isEntrypoint ? "no-cache" : "public, max-age=3600",
+    ETag: fileEtag,
     ...securityHeaders({ production: PRODUCTION, html: isHtml }),
     ...corsHeaders(req, ALLOWED_ORIGINS),
   };
+  // Revalidate instead of re-sending the body when the browser already has it.
+  if (matchesEntityTag(req, fileEtag)) {
+    const revalidated = { ...headers };
+    delete revalidated["Content-Type"];
+    res.writeHead(304, revalidated);
+    res.end();
+    return true;
+  }
   if (acceptsGzip(req) && isTextContentType(type)) {
     headers["Content-Encoding"] = "gzip";
     headers.Vary = headers.Vary ? `${headers.Vary}, Accept-Encoding` : "Accept-Encoding";
@@ -4138,7 +4198,7 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "No patient wallet yet. Register first." });
         return;
       }
-      send(res, 200, walletSummaryPayload(wallet));
+      sendPrivateJson(req, res, walletSummaryPayload(wallet));
       return;
     }
 
@@ -4149,7 +4209,7 @@ const server = createServer(async (req, res) => {
         send(res, 404, { error: "No patient wallet yet. Register first." });
         return;
       }
-      send(res, 200, walletPayload(wallet));
+      sendPrivateJson(req, res, walletPayload(wallet));
       return;
     }
 
