@@ -52,6 +52,8 @@ Real registration + PIN sign-in. No demo login button.
 | `AI_DAILY_MESSAGE_LIMIT` | Per-patient daily companion message cap (default `40`) |
 | `DEMO_CLINICIANS` | `true` only for local demo builds — seeds four clinic logins whose PIN is published below. Default `false`; production startup rejects `true`. |
 | `REMINDER_SWEEP_MINUTES` | how often the unattended consent-reminder sweep runs (default `60`; `0` disables the timer, the admin route still works) |
+| `RETENTION_SWEEP_MINUTES` | how often inactive wallets are anonymised/deleted (default `1440`; `0` disables the timer, the admin route still works) |
+| `RETENTION_INACTIVE_DAYS` | inactive days before the retention sweep removes a wallet (default `3650`; legal sign-off still required) |
 | `OUTBOX_INTERVAL_MS` | reminder outbox worker interval (default `3000`; `0` leaves rows pending) |
 | `BACKUP_INTERVAL_HOURS` | recurring logical backup interval (default `24`; `0` disables) |
 | `BACKUP_ENCRYPTION_KEY` | 64-hex AES key or passphrase; enables AES-256-GCM backup output |
@@ -154,6 +156,50 @@ Phase 3 CI is in `.github/workflows/ci.yml`: backend tests with a MongoDB
 service, every backend module syntax-checked, Flutter analyze/tests, provider
 `tsc`, and a Docker image build followed by a container boot, clinician sign-in
 and logout probe. The workflow has not run on GitHub yet.
+
+### Patient data rights (P0-16)
+
+A signed-in patient can download every record that belongs to them and ask for
+their account to be deleted. The JSON export follows `samba.patient-export.v1`
+and includes the wallet, records, consents, care team, messages, appointments,
+refills, lab orders, referrals, billing, companion history and the audit chain.
+Credentials and session internals are never included. `format=text` returns the
+same data as a plain-text file for a phone with no spreadsheet app.
+
+| Endpoint | Auth | Purpose |
+| --- | --- | --- |
+| `GET /v1/patient/export?format=json\|text` | patient bearer | Download the patient's own data; the download sets `Content-Disposition` |
+| `GET /v1/patient/audit` | patient bearer | Return the audit chain and its verification result |
+| `DELETE /v1/patient/account` | patient bearer | Delete the account after `{ "confirm": "DELETE", "pin": "123456" }` |
+| `GET/POST /v1/admin/legal-holds` | admin bearer | List holds, or place/release one with `{ phone, active, reason }` |
+| `POST /v1/admin/retention/sweep` | admin bearer | Run the inactive-account sweep now (optional `{ days }`) |
+| `GET /v1/admin/audit/verify` | admin bearer | Verify every live wallet chain and every archived chain |
+
+Deletion removes the clinical record, messages, appointments, refills, lab
+orders, referrals, care links, outbox rows, companion thread, billing, sessions,
+OTPs, idempotency records and the wallet itself, then releases the phone number.
+A live legal hold returns `409 LEGAL_HOLD` and the account is untouched. The
+non-clinical audit chain is archived under a patient reference before the wallet
+is removed, so access history survives without clinical detail.
+
+Each wallet has its own SHA-256 hash chain (`seq`, `prevHash`, `hash`) whose
+entries record only an actor and a category such as `consent`, `labs` or
+`record-read`; free-text clinical actions are never copied into the chain.
+Older wallets are backfilled once, oldest first, and the patient response says
+whether the chain verifies. The retention timer uses `lastActivityAt` (sign-in
+or account activity), never a clinical date; wallets without a trustworthy
+timestamp are skipped rather than guessed at.
+
+The patient app exposes this from **Profile → Data & privacy**: the export card
+downloads a JSON or plain-text file in the browser and copies the export to the
+clipboard on mobile, where a file cannot be written without another dependency.
+The deletion card requires the word `DELETE` plus the account PIN, shows the
+legal-hold error when the server refuses, and clears the local token and cached
+wallet on success.
+
+Still open: the default retention period awaits legal approval, and deleting a
+wallet does not remove an avatar object already uploaded to S3. That gap is
+tracked as L-26 in [`docs/limitations-register.md`](docs/limitations-register.md).
 
 ### Observability and proof
 

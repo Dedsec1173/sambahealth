@@ -230,33 +230,43 @@ class AppLocalizationsFr extends AppLocalizations {
   String get healthSummary => 'Résumé santé';
 
   @override
-  String get healthSummaryHint => 'Le groupe sanguin, la taille et le poids doivent être badgés par un médecin.';
+  String get healthSummaryHint =>
+      'Le groupe sanguin, la taille et le poids doivent être badgés par un médecin.';
 
   @override
-  String heightChip(String value) => 'Taille $value';
+  String bloodGroupChip(String type) {
+    return 'Groupe $type';
+  }
 
   @override
-  String weightChip(String value) => 'Poids $value';
+  String heightChip(String value) {
+    return 'Taille $value';
+  }
 
   @override
-  String certifiedByDoctor(String name) => 'Certifié par $name';
+  String weightChip(String value) {
+    return 'Poids $value';
+  }
 
   @override
-  String certifiedByDoctorFacility(String name, String facility) => 'Certifié par $name · $facility';
+  String certifiedByDoctor(String name) {
+    return 'Certifié par $name';
+  }
 
   @override
-  String get awaitingDoctorCertification => 'En attente de certification médicale';
+  String certifiedByDoctorFacility(String name, String facility) {
+    return 'Certifié par $name · $facility';
+  }
+
+  @override
+  String get awaitingDoctorCertification =>
+      'En attente de certification médicale';
 
   @override
   String get profileHeight => 'Taille';
 
   @override
   String get profileWeight => 'Poids';
-
-  @override
-  String bloodGroupChip(String type) {
-    return 'Groupe $type';
-  }
 
   @override
   String get latestVisit => 'Dernière consultation';
@@ -1076,7 +1086,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get privacyRightsBody =>
-      'Vous pouvez consulter et exporter votre portefeuille, corriger vos informations, retirer tout consentement, demander la suppression et demander une copie de votre journal d\'accès. Écrivez au contact ci-dessous ; nous répondons sous 30 jours. Vous pouvez également adresser une réclamation à l\'autorité de protection des données de votre pays.';
+      'Vous pouvez consulter et exporter votre portefeuille, supprimer votre compte, corriger vos informations et retirer tout consentement depuis Vos données dans votre profil. Pour une copie de votre journal d\'accès ou de l\'aide, écrivez au contact ci-dessous ; nous répondons sous 30 jours. Vous pouvez également adresser une réclamation à l\'autorité de protection des données de votre pays.';
 
   @override
   String get privacySecurityTitle => 'Sécurité';
@@ -1115,6 +1125,80 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get privacyClose => 'Retour au profil';
+
+  @override
+  String get dataRightsTitle => 'Vos données';
+
+  @override
+  String get dataRightsSubtitle =>
+      'Téléchargez une copie ou fermez votre compte';
+
+  @override
+  String get dataRightsIntro =>
+      'Vous pouvez télécharger tout ce que Samba Health conserve à votre sujet ou supprimer votre compte. La suppression efface votre dossier de santé ; les lignes d\'audit sans contenu clinique peuvent être conservées lorsque la loi l\'exige.';
+
+  @override
+  String get dataExportTitle => 'Télécharger votre dossier';
+
+  @override
+  String get dataExportBody =>
+      'Le fichier JSON est complet. La version texte est plus facile à ouvrir sur un téléphone.';
+
+  @override
+  String get dataExportJson => 'Télécharger le JSON';
+
+  @override
+  String get dataExportText => 'Télécharger le texte lisible';
+
+  @override
+  String get dataExportCopyHint =>
+      'Sur le web, un fichier est téléchargé. Sur mobile, l\'export est copié dans le presse-papiers pour que vous puissiez le coller dans Notes ou un email.';
+
+  @override
+  String get dataExportSaved => 'Votre export a été téléchargé.';
+
+  @override
+  String get dataExportCopied =>
+      'Votre export a été copié dans le presse-papiers. Collez-le dans un fichier ou un email pour le conserver.';
+
+  @override
+  String get dataDeleteTitle => 'Supprimer votre compte';
+
+  @override
+  String get dataDeleteBody =>
+      'Cette action supprime définitivement votre dossier de santé, vos messages, rendez-vous, ordonnances, résultats d\'analyses, orientations, liens de soins, données de facturation et jetons d\'accès. Vous serez déconnecté. Cette action est irréversible.';
+
+  @override
+  String get dataDeleteHold =>
+      'Si votre compte fait l\'objet d\'une retenue légale, la suppression est bloquée jusqu\'à sa levée.';
+
+  @override
+  String get dataDeleteAction => 'Supprimer mon compte';
+
+  @override
+  String get dataDeleteConfirmLabel => 'Tapez DELETE pour confirmer';
+
+  @override
+  String get dataDeletePinLabel => 'Code PIN à 6 chiffres';
+
+  @override
+  String get dataDeleteConfirmError =>
+      'Tapez exactement DELETE pour continuer.';
+
+  @override
+  String get dataDeletePinError => 'Saisissez votre code PIN à 6 chiffres.';
+
+  @override
+  String get dataDeleteCancel => 'Annuler';
+
+  @override
+  String get dataDeleteConfirmButton => 'Supprimer le compte';
+
+  @override
+  String get dataDeleteSuccess => 'Votre compte a été supprimé.';
+
+  @override
+  String get dataWorking => 'Traitement…';
 
   @override
   String get genericRequestFailed =>

@@ -98,6 +98,19 @@ import {
   securityHeaders,
 } from "./http-hardening.mjs";
 import { createObservability } from "./observability.mjs";
+import {
+  appendAuditEvent,
+  backfillAuditChain,
+  buildPatientExport,
+  buildReadableExport,
+  DEFAULT_INACTIVE_RETENTION_DAYS,
+  DEFAULT_RETENTION_SWEEP_MINUTES,
+  deletionDecision,
+  legalHoldIsActive,
+  patientRefFor,
+  retentionDue,
+  verifyAuditChain,
+} from "./patient-rights.mjs";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -181,6 +194,17 @@ const REMINDER_SWEEP_MINUTES = Number.isFinite(sweepEnv) ? Math.max(0, sweepEnv)
 // (rows stay pending); useful for HTTP tests that never want background work.
 const outboxEnv = Number(process.env.OUTBOX_INTERVAL_MS ?? 3000);
 const OUTBOX_INTERVAL_MS = Number.isFinite(outboxEnv) ? Math.max(0, outboxEnv) : 3000;
+// Phase 4 / P0-16: inactive accounts are anonymised after this window. The
+// default is deliberately conservative; legal must approve the final period.
+const RETENTION_SWEEP_MINUTES = Number.isFinite(
+  Number(process.env.RETENTION_SWEEP_MINUTES ?? DEFAULT_RETENTION_SWEEP_MINUTES),
+)
+  ? Math.max(0, Number(process.env.RETENTION_SWEEP_MINUTES ?? DEFAULT_RETENTION_SWEEP_MINUTES))
+  : DEFAULT_RETENTION_SWEEP_MINUTES;
+const RETENTION_INACTIVE_DAYS = positiveNumber(
+  process.env.RETENTION_INACTIVE_DAYS,
+  DEFAULT_INACTIVE_RETENTION_DAYS,
+);
 
 // --- OTP delivery + verification abuse guards (env-tunable, sensible defaults) ---
 // NOTIFY_MODE=log   → never call live providers, always log (kill-switch)
@@ -291,6 +315,8 @@ function emptyWalletSlot() {
     records: [],
     consents: [],
     logs: [],
+    audit: [],
+    lastActivityAt: null,
   };
 }
 
@@ -1034,6 +1060,9 @@ function pruneSessions() {
 }
 
 function issuePatientSession(wallet) {
+  // Retention uses real patient activity, not a clinical timestamp. A successful
+  // sign-in is the activity signal; createSession's critical flush persists it.
+  wallet.lastActivityAt = new Date().toISOString();
   const session = createSession("patient", wallet.auth.phone);
   return {
     token: session.token,
@@ -2529,6 +2558,16 @@ function requireClinicianAuth(req, res) {
   return clinician;
 }
 
+function requireAdmin(req, res) {
+  const clinician = requireClinicianAuth(req, res);
+  if (!clinician) return null;
+  if (clinician.role !== "admin") {
+    send(res, 403, { error: "Administrator access only." });
+    return null;
+  }
+  return clinician;
+}
+
 /**
  * A care link only grants access while the patient's own consent is live.
  * Revoking or letting the grant expire in the wallet closes the door even
@@ -2811,14 +2850,27 @@ function integrityHash(payload) {
   return `0x${digest.slice(0, 4)}…${digest.slice(-4)}`;
 }
 
+function ensureAuditChain(wallet) {
+  if (!Array.isArray(wallet.audit)) {
+    wallet.audit = backfillAuditChain(wallet.logs, { patientName: wallet.patient?.fullName });
+  }
+  return wallet.audit;
+}
+
 function addLog(wallet, actor, action) {
   if (!Array.isArray(wallet.logs)) wallet.logs = [];
+  ensureAuditChain(wallet);
+  // The chain survives deletion, so it must not carry the patient's name.
+  const auditActor = actor && actor === wallet.patient?.fullName ? "Patient" : actor;
+  const event = appendAuditEvent(wallet.audit, { actor: auditActor, action });
   wallet.logs.unshift({
     id: randomUUID(),
     actor,
     action,
-    at: new Date().toISOString(),
+    at: event.at,
     pending: false,
+    auditId: event.id,
+    auditHash: event.hash,
   });
 }
 
@@ -3311,6 +3363,211 @@ function walletPayload(wallet) {
   };
 }
 
+function ensureLegalHolds() {
+  if (!store.legalHolds || typeof store.legalHolds !== "object" || Array.isArray(store.legalHolds)) {
+    store.legalHolds = {};
+  }
+  return store.legalHolds;
+}
+
+function legalHoldFor(phone) {
+  return ensureLegalHolds()[phone] || null;
+}
+
+function ensureAuditArchive() {
+  if (
+    !store.auditArchive ||
+    typeof store.auditArchive !== "object" ||
+    Array.isArray(store.auditArchive)
+  ) {
+    store.auditArchive = {};
+  }
+  return store.auditArchive;
+}
+
+/** Billing rows for the export; unlike billingSummaryFor this never seeds data. */
+function billingForExport(phone) {
+  ensureBilling();
+  const accounts = store.billing.accounts
+    .filter((item) => normalizePhone(item.patientPhone) === phone)
+    .map(publicBillingAccount);
+  const payments = store.billing.payments
+    .filter((item) => normalizePhone(item.patientPhone) === phone)
+    .sort((a, b) => String(b.paidAt).localeCompare(String(a.paidAt)));
+  return {
+    currency: "XAF",
+    accounts,
+    payments,
+    preferences: store.billing.preferences[phone] || null,
+  };
+}
+
+/** Every collection that belongs to the signed-in patient, without credentials. */
+function patientExportPayload(wallet) {
+  const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+  ensureAuditChain(wallet);
+  const messages = (store.messages || [])
+    .filter((item) => normalizePhone(item.patientPhone) === phone)
+    .map(publicMessage);
+  const appointments = (store.appointments || []).filter(
+    (item) => normalizePhone(item.patientPhone) === phone,
+  );
+  const refillRequests = (store.refillRequests || []).filter(
+    (item) => normalizePhone(item.patientPhone) === phone,
+  );
+  const labOrders = (store.labOrders || []).filter(
+    (item) => normalizePhone(item.patientPhone) === phone,
+  );
+  const referrals = (store.referrals || []).filter(
+    (item) => normalizePhone(item.patientPhone) === phone,
+  );
+  const thread = store.companionThreads?.[phone];
+  const companion = thread
+    ? { updatedAt: thread.updatedAt || "", messages: thread.messages || [] }
+    : null;
+  return buildPatientExport({
+    wallet,
+    careTeam: phone ? patientCareTeam(phone) : [],
+    messages,
+    appointments,
+    refillRequests,
+    labOrders,
+    referrals,
+    billing: phone ? billingForExport(phone) : null,
+    companion,
+  });
+}
+
+/**
+ * Remove one patient's PHI from every collection. The audit chain is archived
+ * first and contains only non-clinical categories, so access history survives
+ * while the clinical record does not.
+ */
+function deletePatientWallet(
+  phone,
+  { actor = "Patient", reason = "Patient request", at = new Date().toISOString() } = {},
+) {
+  const wallet = store.wallets?.[phone];
+  const hold = legalHoldFor(phone);
+  const decision = deletionDecision(wallet, { hold });
+  if (!decision.allowed) {
+    return { deleted: false, reason: decision.reason, hold: decision.hold || null };
+  }
+
+  ensureAuditChain(wallet);
+  appendAuditEvent(wallet.audit, { actor, action: "Account deleted" });
+  const patientRef = patientRefFor(phone);
+  const archive = ensureAuditArchive();
+  const existing = archive[patientRef];
+  const chains = Array.isArray(existing?.chains) ? existing.chains : [];
+  chains.push({
+    at,
+    reason: String(reason || "Patient request"),
+    chain: wallet.audit.map((event) => ({ ...event })),
+  });
+  archive[patientRef] = { patientRef, chains };
+
+  // Clinical and communication records. Sender/thread identifiers are removed
+  // with the content rather than left as orphaned links.
+  store.messages = (store.messages || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.appointments = (store.appointments || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.refillRequests = (store.refillRequests || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.labOrders = (store.labOrders || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.referrals = (store.referrals || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.careLinks = (store.careLinks || []).filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.outbox = (store.outbox || []).filter(
+    (item) => normalizePhone(item.walletPhone || item.patientPhone) !== phone,
+  );
+  if (store.companionThreads && typeof store.companionThreads === "object") {
+    delete store.companionThreads[phone];
+  }
+
+  ensureBilling();
+  store.billing.accounts = store.billing.accounts.filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  store.billing.payments = store.billing.payments.filter(
+    (item) => normalizePhone(item.patientPhone) !== phone,
+  );
+  delete store.billing.preferences[phone];
+
+  // Live credentials, OTPs and replay records must die with the account.
+  store.sessions = (store.sessions || []).filter(
+    (session) => !(session.audience === "patient" && session.accountId === phone),
+  );
+  reindexSessions();
+  for (const key of Object.keys(store.otps || {})) {
+    if (String(key).includes(phone)) delete store.otps[key];
+  }
+  for (const [key, record] of Object.entries(store.idempotency || {})) {
+    try {
+      if (JSON.stringify(record).includes(phone)) delete store.idempotency[key];
+    } catch {
+      // A malformed record cannot be linked to the account; leave it for TTL.
+    }
+  }
+
+  delete store.wallets[phone];
+  delete ensureLegalHolds()[phone];
+  reindexConsentsForWallet(null, phone);
+  reindexUsernames();
+  invalidateCareLinkIndex();
+  persistCritical();
+  return { deleted: true, patientRef, at, auditEvents: wallet.audit.length };
+}
+
+function runRetentionSweep({
+  now = Date.now(),
+  inactiveDays = RETENTION_INACTIVE_DAYS,
+  actor = "Retention policy",
+} = {}) {
+  const report = {
+    checked: 0,
+    deleted: 0,
+    skippedLegalHold: 0,
+    skippedNoActivity: 0,
+    deletedRefs: [],
+  };
+  for (const [phone, wallet] of Object.entries(store.wallets || {})) {
+    if (!wallet?.patient) continue;
+    report.checked += 1;
+    if (legalHoldIsActive(legalHoldFor(phone), now)) {
+      report.skippedLegalHold += 1;
+      continue;
+    }
+    if (!retentionDue(wallet, { now, inactiveDays })) {
+      report.skippedNoActivity += 1;
+      continue;
+    }
+    const result = deletePatientWallet(phone, {
+      actor,
+      reason: `Inactive for ${inactiveDays} days`,
+      at: new Date(now).toISOString(),
+    });
+    if (result.deleted) {
+      report.deleted += 1;
+      report.deletedRefs.push(result.patientRef);
+    } else if (result.reason === "legal-hold") {
+      report.skippedLegalHold += 1;
+    } else {
+      report.skippedNoActivity += 1;
+    }
+  }
+  return report;
+}
+
 function ledgerFor(wallet) {
   return {
     network: "samba-health",
@@ -3488,6 +3745,20 @@ function send(res, status, body, extraHeaders = {}) {
   }
   headers["Content-Length"] = data.length;
   res.writeHead(status, headers);
+  res.end(data);
+}
+
+function sendDownload(res, status, body, contentType, filename) {
+  const req = res.req;
+  const data = Buffer.from(body);
+  res.writeHead(status, {
+    ...securityHeaders({ production: PRODUCTION }),
+    ...corsHeaders(req, ALLOWED_ORIGINS),
+    "Cache-Control": "no-store",
+    "Content-Type": contentType,
+    "Content-Disposition": `attachment; filename="${filename}"`,
+    "Content-Length": data.length,
+  });
   res.end(data);
 }
 
@@ -3732,6 +4003,95 @@ const server = createServer(async (req, res) => {
         return;
       }
       send(res, 200, walletPayload(wallet));
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/patient/export") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      addLog(wallet, wallet.patient.fullName, "Patient data exported");
+      persistCritical();
+      const payload = patientExportPayload(wallet);
+      const stamp = new Date().toISOString().slice(0, 10);
+      const format = String(url.searchParams.get("format") || "json").toLowerCase();
+      if (format === "text" || format === "txt") {
+        sendDownload(
+          res,
+          200,
+          buildReadableExport(payload),
+          "text/plain; charset=utf-8",
+          `samba-health-export-${stamp}.txt`,
+        );
+        return;
+      }
+      sendDownload(
+        res,
+        200,
+        JSON.stringify(payload, null, 2),
+        "application/json; charset=utf-8",
+        `samba-health-export-${stamp}.json`,
+      );
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/patient/audit") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      ensureAuditChain(wallet);
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        logs: wallet.logs || [],
+        chain: wallet.audit || [],
+        verification: verifyAuditChain(wallet.audit || []),
+        note: "The chain records access metadata only, without clinical detail.",
+      });
+      return;
+    }
+
+    if (method === "DELETE" && path === "/v1/patient/account") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      if (!wallet.patient) {
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      const body = await readBody(req);
+      if (String(body.confirm || "").trim().toUpperCase() !== "DELETE") {
+        send(res, 400, {
+          error: 'Type DELETE in the confirmation field to delete your account.',
+        });
+        return;
+      }
+      const pin = String(body.pin || "").trim();
+      if (!/^\d{6}$/.test(pin)) {
+        send(res, 400, { error: "Enter your 6-digit PIN." });
+        return;
+      }
+      const verified = await verifyPin(pin, wallet.auth.pinHash, PIN_PEPPER);
+      if (!verified.ok) {
+        send(res, 401, { error: "Incorrect PIN. Your account was not deleted." });
+        return;
+      }
+      const result = deletePatientWallet(wallet.auth.phone, {
+        actor: "Patient",
+        reason: "Patient request",
+      });
+      if (!result.deleted) {
+        if (result.reason === "legal-hold") {
+          send(res, 409, {
+            error: "This account is under a legal hold and cannot be deleted yet.",
+            code: "LEGAL_HOLD",
+          });
+          return;
+        }
+        send(res, 404, { error: "No patient wallet yet." });
+        return;
+      }
+      send(res, 200, result);
       return;
     }
 
@@ -5396,6 +5756,102 @@ const server = createServer(async (req, res) => {
 
     // --- Administration: cross-wallet operations snapshot -------------------
 
+    if (method === "GET" && path === "/v1/admin/legal-holds") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const holds = Object.entries(ensureLegalHolds())
+        .map(([phone, hold]) => ({ phone, ...hold }))
+        .sort((a, b) => String(b.placedAt || "").localeCompare(String(a.placedAt || "")));
+      send(res, 200, { holds });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/admin/legal-holds") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const body = await readBody(req);
+      const phone = normalizePhone(body.phone);
+      if (!phone) {
+        send(res, 400, { error: "A patient phone number is required." });
+        return;
+      }
+      const active = body.active !== false;
+      const reason = String(body.reason || "").trim().slice(0, 240);
+      const now = new Date().toISOString();
+      const holds = ensureLegalHolds();
+      if (active && reason.length < 3) {
+        send(res, 400, { error: "Explain why the legal hold is being placed." });
+        return;
+      }
+      if (!active) {
+        const current = holds[phone];
+        if (!current) {
+          send(res, 404, { error: "No legal hold exists for that patient." });
+          return;
+        }
+        current.active = false;
+        current.releasedAt = now;
+        current.releasedBy = admin.fullName || admin.username;
+      } else {
+        holds[phone] = {
+          active: true,
+          reason,
+          placedAt: now,
+          placedBy: admin.fullName || admin.username,
+          releasedAt: null,
+          releasedBy: null,
+        };
+      }
+      const wallet = store.wallets?.[phone];
+      if (wallet) {
+        addLog(
+          wallet,
+          admin.fullName || "Administrator",
+          active ? "Legal hold placed" : "Legal hold released",
+        );
+      }
+      persistCritical();
+      send(res, 200, { hold: holds[phone] });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/admin/retention/sweep") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const body = await readBody(req);
+      const days = positiveNumber(body.days, RETENTION_INACTIVE_DAYS);
+      const report = runRetentionSweep({ inactiveDays: days });
+      send(res, 200, { generatedAt: new Date().toISOString(), inactiveDays: days, ...report });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/admin/audit/verify") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return;
+      const broken = [];
+      let wallets = 0;
+      for (const [phone, wallet] of Object.entries(store.wallets || {})) {
+        if (!wallet?.patient) continue;
+        wallets += 1;
+        const result = verifyAuditChain(wallet.audit || []);
+        if (!result.ok) {
+          broken.push({ kind: "wallet", ref: patientRefFor(phone), ...result });
+        }
+      }
+      let archives = 0;
+      for (const [patientRef, archive] of Object.entries(ensureAuditArchive())) {
+        for (const chain of archive?.chains || []) {
+          archives += 1;
+          const result = verifyAuditChain(chain.chain || []);
+          if (!result.ok) {
+            broken.push({ kind: "archive", ref: patientRef, ...result });
+          }
+        }
+      }
+      send(res, 200, { ok: broken.length === 0, wallets, archives, broken });
+      return;
+    }
+
     if (method === "GET" && path === "/v1/admin/ops") {
       const clinician = requireClinicianAuth(req, res);
       if (!clinician) return;
@@ -6081,6 +6537,8 @@ const server = createServer(async (req, res) => {
       const wallet = ensureWallet(phone);
       wallet.patient = {
         sambaId: wallet.patient?.sambaId || newSambaId(),
+        // Retention must never infer account age from a clinical date.
+        createdAt: new Date().toISOString(),
         fullName,
         username,
         phone: `+237 ${phone}`,
@@ -7030,10 +7488,12 @@ process.on("unhandledRejection", (reason) => fatal("unhandledRejection", reason)
 let shuttingDown = false;
 let outboxTimer = null;
 let stopBackupScheduler = null;
+let retentionTimer = null;
 async function shutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
   if (outboxTimer) clearInterval(outboxTimer);
+  if (retentionTimer) clearInterval(retentionTimer);
   if (stopBackupScheduler) stopBackupScheduler();
   process.stdout.write(`\n[shutdown] ${signal} received — flushing the store...\n`);
   server.close();
@@ -7133,5 +7593,26 @@ server.listen(PORT, "0.0.0.0", () => {
     process.stdout.write(`Consent reminder sweep: every ${REMINDER_SWEEP_MINUTES} min\n`);
   } else {
     process.stdout.write("Consent reminder sweep: disabled (REMINDER_SWEEP_MINUTES=0)\n");
+  }
+
+  if (RETENTION_SWEEP_MINUTES > 0) {
+    retentionTimer = setInterval(() => {
+      try {
+        const report = runRetentionSweep();
+        if (report.deleted) {
+          process.stdout.write(
+            `[retention] anonymised ${report.deleted} inactive account(s)\n`,
+          );
+        }
+      } catch (error) {
+        process.stderr.write(`[retention] sweep failed: ${error?.message || error}\n`);
+      }
+    }, RETENTION_SWEEP_MINUTES * 60_000);
+    retentionTimer.unref?.();
+    process.stdout.write(
+      `Retention sweep: every ${RETENTION_SWEEP_MINUTES} min (inactive after ${RETENTION_INACTIVE_DAYS} days)\n`,
+    );
+  } else {
+    process.stdout.write("Retention sweep: disabled (RETENTION_SWEEP_MINUTES=0)\n");
   }
 });

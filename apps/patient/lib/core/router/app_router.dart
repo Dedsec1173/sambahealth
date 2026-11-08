@@ -17,6 +17,7 @@ import '../../features/consent/consent_screen.dart';
 import '../../features/messages/messages_screen.dart';
 import '../../features/messages/new_message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/profile/data_rights_screen.dart';
 import '../../features/profile/privacy_policy_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/records/record_detail_screen.dart';
@@ -40,9 +41,7 @@ final routerProvider = Provider<GoRouter>((ref) {
 
       // Signed-in users stay in the app, even if older sessions missed flags.
       if (session.signedIn) {
-        if (path == '/login' ||
-            path == '/onboarding' ||
-            path == '/register') {
+        if (path == '/login' || path == '/onboarding' || path == '/register') {
           return '/wallet';
         }
         return null;
@@ -64,7 +63,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-      GoRoute(path: '/splash', builder: (context, state) => const SplashScreen()),
+      GoRoute(
+        path: '/splash',
+        builder: (context, state) => const SplashScreen(),
+      ),
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
@@ -103,7 +105,9 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootKey,
         path: '/billing/pay',
         builder: (context, state) {
-          final accountId = state.extra is String ? state.extra as String : null;
+          final accountId = state.extra is String
+              ? state.extra as String
+              : null;
           return PayBillScreen(accountId: accountId);
         },
       ),
@@ -121,6 +125,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             parentNavigatorKey: _rootKey,
             path: 'privacy',
             builder: (context, state) => const PrivacyPolicyScreen(),
+          ),
+          GoRoute(
+            parentNavigatorKey: _rootKey,
+            path: 'data-rights',
+            builder: (context, state) => const DataRightsScreen(),
           ),
         ],
       ),

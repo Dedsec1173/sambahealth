@@ -49,14 +49,14 @@ class SessionState {
 
 class SessionNotifier extends StateNotifier<SessionState> {
   SessionNotifier(this._wallet, this._store)
-      : super(
-          const SessionState(
-            onboarded: false,
-            registered: false,
-            signedIn: false,
-            offline: true,
-          ),
-        ) {
+    : super(
+        const SessionState(
+          onboarded: false,
+          registered: false,
+          signedIn: false,
+          offline: true,
+        ),
+      ) {
     _restore();
   }
 
@@ -283,10 +283,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       photoBase64: photoBase64,
       clearPhoto: clearPhoto,
     );
-    state = state.copyWith(
-      fullName: patient.fullName,
-      offline: false,
-    );
+    state = state.copyWith(fullName: patient.fullName, offline: false);
     await _persist();
   }
 
@@ -297,6 +294,18 @@ class SessionNotifier extends StateNotifier<SessionState> {
     _wallet.clearAuthToken();
     state = state.copyWith(signedIn: false, token: '');
     _persist();
+  }
+
+  /// Delete the remote account, then remove every local trace of it.
+  Future<void> deleteAccount({required String pin}) async {
+    await _wallet.deleteAccount(pin: pin);
+    state = const SessionState(
+      onboarded: true,
+      registered: false,
+      signedIn: false,
+      offline: false,
+    );
+    await _persist();
   }
 
   void toggleOffline() {
@@ -313,16 +322,20 @@ final localStoreProvider = Provider<LocalStore>((ref) {
   throw StateError('LocalStore must be provided in main.');
 });
 
-final walletProvider =
-    StateNotifierProvider<WalletController, WalletSnapshot>((ref) {
+final walletProvider = StateNotifierProvider<WalletController, WalletSnapshot>((
+  ref,
+) {
   return WalletController(
     store: ref.watch(localStoreProvider),
-    api: SambaApi(baseUrl: ref.watch(localStoreProvider).get(LocalStore.apiKey)),
+    api: SambaApi(
+      baseUrl: ref.watch(localStoreProvider).get(LocalStore.apiKey),
+    ),
   );
 });
 
-final sessionProvider =
-    StateNotifierProvider<SessionNotifier, SessionState>((ref) {
+final sessionProvider = StateNotifierProvider<SessionNotifier, SessionState>((
+  ref,
+) {
   return SessionNotifier(
     ref.read(walletProvider.notifier),
     ref.watch(localStoreProvider),
@@ -412,9 +425,9 @@ class WalletSnapshot {
 
 class WalletController extends StateNotifier<WalletSnapshot> {
   WalletController({required LocalStore store, SambaApi? api})
-      : _store = store,
-        _api = api ?? SambaApi(baseUrl: store.get(LocalStore.apiKey)),
-        super(_readCached(store)) {
+    : _store = store,
+      _api = api ?? SambaApi(baseUrl: store.get(LocalStore.apiKey)),
+      super(_readCached(store)) {
     final token = store.get(LocalStore.tokenKey);
     if (token != null && token.isNotEmpty) {
       _api.updateToken(token);
@@ -445,6 +458,27 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   void clearAuthToken() {
     _api.updateToken('');
     _store.remove(LocalStore.tokenKey);
+  }
+
+  /// Fetch the signed-in patient's complete export without caching it locally.
+  Future<PatientExportFile> exportPatientData({String format = 'json'}) =>
+      _api.fetchPatientExport(format: format);
+
+  /// Delete the server account and wipe the offline copy. The caller signs out.
+  Future<void> deleteAccount({required String pin}) async {
+    await _api.deleteAccount(pin: pin);
+    clearAuthToken();
+    await _store.remove(LocalStore.walletKey);
+    await _store.remove(LocalStore.sessionKey);
+    state = WalletSnapshot(
+      records: const [],
+      grants: const [],
+      logs: const [],
+      queue: const [],
+      appointment: _emptyAppointment,
+      apiBaseUrl: _api.baseUrl,
+      apiReachable: true,
+    );
   }
 
   /// Mirror the UI language to the API so server-sent messages (renewal
@@ -618,12 +652,12 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   }
 
   static AppointmentSlot get _emptyAppointment => AppointmentSlot(
-        id: 'none',
-        facility: 'Not scheduled',
-        clinician: 'Your clinician',
-        when: DateTime.now(),
-        reason: 'No appointment scheduled',
-      );
+    id: 'none',
+    facility: 'Not scheduled',
+    clinician: 'Your clinician',
+    when: DateTime.now(),
+    reason: 'No appointment scheduled',
+  );
 
   static WalletSnapshot _readCached(LocalStore store) {
     final apiBaseUrl = resolveApiBaseUrl(store.get(LocalStore.apiKey));
@@ -770,7 +804,11 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     }
 
     _commit(state.copyWith(grants: [grant, ...state.grants]));
-    _log(providerName, 'Consent granted ($days days)', pending: offline || !state.apiReachable);
+    _log(
+      providerName,
+      'Consent granted ($days days)',
+      pending: offline || !state.apiReachable,
+    );
     _enqueue(
       'Consent ${grant.providerName}',
       offline: true,
@@ -792,7 +830,10 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       state.copyWith(
         grants: [
           for (final grant in state.grants)
-            if (grant.id == id) grant.copyWith(status: ConsentStatus.revoked) else grant,
+            if (grant.id == id)
+              grant.copyWith(status: ConsentStatus.revoked)
+            else
+              grant,
         ],
       ),
     );
@@ -1091,8 +1132,10 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
   /// Load the persisted conversation and the engine status for this patient.
   Future<void> open() async {
     try {
-      final thread =
-          await _ref.read(walletProvider.notifier).apiForCompanion.companionThread();
+      final thread = await _ref
+          .read(walletProvider.notifier)
+          .apiForCompanion
+          .companionThread();
       state = state.copyWith(
         engine: thread.configured
             ? CompanionEngine.live
@@ -1133,8 +1176,10 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
       error: '',
     );
     try {
-      final reply =
-          await _ref.read(walletProvider.notifier).apiForCompanion.askCompanion(trimmed);
+      final reply = await _ref
+          .read(walletProvider.notifier)
+          .apiForCompanion
+          .askCompanion(trimmed);
       final at = DateTime.now();
       state = state.copyWith(
         messages: [
@@ -1146,7 +1191,9 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
             sentAt: at,
           ),
         ],
-        engine: reply.isLive ? CompanionEngine.live : CompanionEngine.unavailable,
+        engine: reply.isLive
+            ? CompanionEngine.live
+            : CompanionEngine.unavailable,
         model: reply.model.isEmpty ? state.model : reply.model,
         busy: false,
         error: '',
@@ -1164,7 +1211,10 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
   /// Clear the persisted conversation (the "new conversation" action).
   Future<void> reset() async {
     try {
-      await _ref.read(walletProvider.notifier).apiForCompanion.resetCompanionThread();
+      await _ref
+          .read(walletProvider.notifier)
+          .apiForCompanion
+          .resetCompanionThread();
     } on Exception {
       // Clearing a remote thread is best-effort; the local list still clears.
     }
@@ -1174,7 +1224,9 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
   /// Re-send the last question after a failure (the failed turn is discarded).
   Future<void> retry() async {
     if (state.busy) return;
-    final index = state.messages.lastIndexWhere((message) => message.fromPatient);
+    final index = state.messages.lastIndexWhere(
+      (message) => message.fromPatient,
+    );
     if (index < 0) return;
     final prompt = state.messages[index].text;
     state = state.copyWith(
@@ -1194,5 +1246,5 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
 
 final companionProvider =
     StateNotifierProvider<CompanionNotifier, CompanionState>((ref) {
-  return CompanionNotifier(ref);
-});
+      return CompanionNotifier(ref);
+    });

@@ -147,7 +147,7 @@ test("diffCollections reports only new, changed and removed documents", () => {
   assert.equal(second.deletions.get("messages").length, 0);
 });
 
-test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-sends, companion-threads and the WS-4 collections", () => {
+test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus the Phase 3/4 collections", () => {
   const snapshot = storeSnapshot(sampleStore());
   assert.deepEqual(Object.keys(snapshot), [
     "wallets",
@@ -165,6 +165,8 @@ test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus otp-
     "billing",
     OTP_SEND_STATE_KEY,
     "companionThreads",
+    "legalHolds",
+    "auditArchive",
   ]);
 });
 

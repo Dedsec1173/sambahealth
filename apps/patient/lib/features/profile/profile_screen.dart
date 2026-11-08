@@ -18,7 +18,17 @@ import '../../data/api/samba_api.dart';
 import '../../data/models/models.dart';
 import '../auth/verify_sheet.dart';
 
-const _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
+const _bloodGroups = [
+  'A+',
+  'A-',
+  'B+',
+  'B-',
+  'AB+',
+  'AB-',
+  'O+',
+  'O-',
+  'Unknown',
+];
 const _sexOptions = [
   ('female', 'Female'),
   ('male', 'Male'),
@@ -114,7 +124,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       setState(() => _error = 'Choose a photo under 900 KB.');
       return;
     }
-    final mime = file.mimeType ??
+    final mime =
+        file.mimeType ??
         (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
     setState(() {
       _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
@@ -125,7 +136,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   /// Opens the verification bottom sheet and refreshes the wallet on success.
   Future<void> _openVerification(String channel) async {
-    final verified = await showVerificationSheet(context, ref, channel: channel);
+    final verified = await showVerificationSheet(
+      context,
+      ref,
+      channel: channel,
+    );
     if (!mounted || !verified) return;
     await ref.read(walletProvider.notifier).refreshFromApi();
     if (!mounted) return;
@@ -159,7 +174,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _hint = null;
     });
     try {
-      await ref.read(sessionProvider.notifier).updateProfile(
+      await ref
+          .read(sessionProvider.notifier)
+          .updateProfile(
             fullName: name,
             city: city,
             birthDate: birth,
@@ -204,8 +221,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     final birth = DateFormat('d MMMM yyyy').format(patient.birthDate);
     final platformLabel = kIsWeb ? l10n.platformWeb : l10n.platformMobile;
-    final previewUrl = _photoBase64 ??
-        (_clearPhoto ? '' : patient.photoUrl);
+    final previewUrl = _photoBase64 ?? (_clearPhoto ? '' : patient.photoUrl);
 
     return Scaffold(
       body: SambaBackground(
@@ -294,16 +310,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     children: [
                                       OutlinedButton.icon(
                                         onPressed: _busy ? null : _pickPhoto,
-                                        icon: const Icon(Icons.photo_camera_rounded, size: 18),
+                                        icon: const Icon(
+                                          Icons.photo_camera_rounded,
+                                          size: 18,
+                                        ),
                                         label: const Text('Change photo'),
                                       ),
                                       TextButton(
                                         onPressed: _busy
                                             ? null
                                             : () => setState(() {
-                                                  _photoBase64 = null;
-                                                  _clearPhoto = true;
-                                                }),
+                                                _photoBase64 = null;
+                                                _clearPhoto = true;
+                                              }),
                                         child: const Text('Remove photo'),
                                       ),
                                     ],
@@ -323,11 +342,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             const SizedBox(height: 12),
                             TextField(
                               readOnly: true,
-                              controller: TextEditingController(text: patient.phone),
+                              controller: TextEditingController(
+                                text: patient.phone,
+                              ),
                               decoration: const InputDecoration(
                                 labelText: 'Phone',
                                 prefixIcon: Icon(Icons.smartphone_rounded),
-                                helperText: 'Phone is your sign-in id and cannot change here.',
+                                helperText:
+                                    'Phone is your sign-in id and cannot change here.',
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -342,7 +364,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 child: Text(
                                   _birthDate == null
                                       ? 'Select date of birth'
-                                      : DateFormat('d MMMM yyyy').format(_birthDate!),
+                                      : DateFormat(
+                                          'd MMMM yyyy',
+                                        ).format(_birthDate!),
                                   style: GoogleFonts.manrope(
                                     fontWeight: FontWeight.w700,
                                     color: AppColors.ink,
@@ -359,12 +383,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               items: [
                                 for (final item in _sexOptions)
-                                  DropdownMenuItem(value: item.$1, child: Text(item.$2)),
+                                  DropdownMenuItem(
+                                    value: item.$1,
+                                    child: Text(item.$2),
+                                  ),
                               ],
                               onChanged: _busy
                                   ? null
                                   : (value) {
-                                      if (value != null) setState(() => _sex = value);
+                                      if (value != null) {
+                                        setState(() => _sex = value);
+                                      }
                                     },
                             ),
                             const SizedBox(height: 12),
@@ -385,12 +414,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               ),
                               items: [
                                 for (final item in _bloodGroups)
-                                  DropdownMenuItem(value: item, child: Text(item)),
+                                  DropdownMenuItem(
+                                    value: item,
+                                    child: Text(item),
+                                  ),
                               ],
                               onChanged: _busy
                                   ? null
                                   : (value) {
-                                      if (value != null) setState(() => _bloodType = value);
+                                      if (value != null) {
+                                        setState(() => _bloodType = value);
+                                      }
                                     },
                             ),
                             const SizedBox(height: 12),
@@ -417,7 +451,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               textCapitalization: TextCapitalization.words,
                               decoration: const InputDecoration(
                                 labelText: 'Emergency contact name',
-                                prefixIcon: Icon(Icons.contact_emergency_rounded),
+                                prefixIcon: Icon(
+                                  Icons.contact_emergency_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -446,7 +482,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ? const SizedBox(
                                       width: 18,
                                       height: 18,
-                                      child: CircularProgressIndicator(strokeWidth: 2),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                      ),
                                     )
                                   : const Icon(Icons.save_rounded, size: 20),
                               label: Text(_busy ? 'Saving…' : 'Save profile'),
@@ -455,12 +493,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               onPressed: _busy
                                   ? null
                                   : () => setState(() {
-                                        _editing = false;
-                                        _seeded = false;
-                                        _error = null;
-                                        _photoBase64 = null;
-                                        _clearPhoto = false;
-                                      }),
+                                      _editing = false;
+                                      _seeded = false;
+                                      _error = null;
+                                      _photoBase64 = null;
+                                      _clearPhoto = false;
+                                    }),
                               child: const Text('Cancel'),
                             ),
                           ],
@@ -492,7 +530,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   ? 'Not set'
                                   : patient.email,
                             ),
-                            _Line(label: l10n.profilePhone, value: patient.phone),
+                            _Line(
+                              label: l10n.profilePhone,
+                              value: patient.phone,
+                            ),
                             _Line(label: l10n.profileBirthDate, value: birth),
                             _Line(
                               label: l10n.profileSex,
@@ -605,8 +646,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         title: l10n.languagePreference,
                         subtitle: l10n.languagePreferenceHint,
                         trailing: FilledButton.tonal(
-                          onPressed: () =>
-                              ref.read(localeControllerProvider.notifier).toggle(),
+                          onPressed: () => ref
+                              .read(localeControllerProvider.notifier)
+                              .toggle(),
                           child: Text(
                             locale.languageCode == 'fr'
                                 ? l10n.switchToEnglish
@@ -622,6 +664,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         title: l10n.privacy,
                         subtitle: l10n.privacySubtitle,
                         onTap: () => context.push('/profile/privacy'),
+                        trailing: const Icon(
+                          Icons.chevron_right_rounded,
+                          color: AppColors.muted,
+                        ),
+                      ),
+                      const Divider(height: 1, color: AppColors.line),
+                      _InfoTile(
+                        icon: Icons.folder_shared_rounded,
+                        tint: AppColors.goldSoft,
+                        color: AppColors.goldDeep,
+                        title: l10n.dataRightsTitle,
+                        subtitle: l10n.dataRightsSubtitle,
+                        onTap: () => context.push('/profile/data-rights'),
                         trailing: const Icon(
                           Icons.chevron_right_rounded,
                           color: AppColors.muted,
@@ -767,7 +822,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     child: OutlinedButton(
                       onPressed: () {
                         final base = Uri.base;
-                        final host = base.hasPort && base.port != 80 && base.port != 443
+                        final host =
+                            base.hasPort && base.port != 80 && base.port != 443
                             ? '${base.scheme}://${base.host}:${base.port}'
                             : '${base.scheme}://${base.host}';
                         Navigator.pop(context, host);
@@ -801,9 +857,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (saved == null || saved.isEmpty || !context.mounted) return;
     await ref.read(walletProvider.notifier).setApiBaseUrl(saved);
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('API set to $saved')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text('API set to $saved')));
   }
 }
 
@@ -822,7 +878,8 @@ class _VerificationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final allVerified = verification.phoneVerified && verification.emailVerified;
+    final allVerified =
+        verification.phoneVerified && verification.emailVerified;
     return SambaCard(
       accent: allVerified
           ? AppColors.leaf
@@ -934,7 +991,10 @@ class _VerificationRow extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  hint ?? (verified ? l10n.verifyStatusVerified : l10n.verifyStatusUnverified),
+                  hint ??
+                      (verified
+                          ? l10n.verifyStatusVerified
+                          : l10n.verifyStatusUnverified),
                   style: GoogleFonts.manrope(
                     color: verified ? AppColors.leaf : AppColors.muted,
                     fontSize: 12.5,
@@ -945,12 +1005,13 @@ class _VerificationRow extends StatelessWidget {
             ),
           ),
           if (verified)
-            const Icon(Icons.check_circle_rounded, color: AppColors.leaf, size: 22)
+            const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.leaf,
+              size: 22,
+            )
           else if (onVerify != null)
-            FilledButton.tonal(
-              onPressed: onVerify,
-              child: Text(actionLabel),
-            ),
+            FilledButton.tonal(onPressed: onVerify, child: Text(actionLabel)),
         ],
       ),
     );
