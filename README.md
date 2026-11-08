@@ -201,6 +201,20 @@ Still open: the default retention period awaits legal approval, and deleting a
 wallet does not remove an avatar object already uploaded to S3. That gap is
 tracked as L-26 in [`docs/limitations-register.md`](docs/limitations-register.md).
 
+### Consent-scoped FHIR exports (P1-09)
+
+`GET /fhir/Patient`, `/fhir/Encounter`, `/fhir/MedicationRequest` and
+`/fhir/Observation` accept either a patient bearer token or an active share code
+as `?code=SH-…`. A patient token returns the whole wallet. A share code returns
+only the resource types its grant allows: the role sets a ceiling (a laboratory
+grant never reads encounters or prescriptions, a pharmacy grant never reads
+labs) and the grant's scope narrows it further, so a doctor granted
+"Lab requests" sees observations only. The `Patient` resource keeps the subject
+identity but drops the phone number and address unless the scope includes the
+full record. Unknown, revoked and expired codes return `403`, a request with
+neither a token nor a code returns `401`, and every share-code read is appended
+to the patient's audit chain.
+
 ### Observability and proof
 
 Every finished request emits one JSON line to stdout with `requestId`, method,
