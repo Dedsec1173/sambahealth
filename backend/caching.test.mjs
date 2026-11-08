@@ -197,6 +197,10 @@ test("static assets send an ETag and answer If-None-Match with 304", async () =>
   assert.equal(revalidated.status, 304);
   assert.equal(revalidated.text, "");
 
+  const versioned = await call("GET", "/main.dart.js?v=0123456789abcdef");
+  assert.equal(versioned.status, 200);
+  assert.match(versioned.headers.get("cache-control"), /public, max-age=31536000, immutable/);
+
   const entrypoint = await call("GET", "/main.dart.js");
   assert.equal(entrypoint.status, 200);
   assert.equal(entrypoint.headers.get("cache-control"), "no-cache");

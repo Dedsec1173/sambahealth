@@ -86,11 +86,12 @@ The patient app keeps the last wallet body and its ETag, sends `If-None-Match`
 on later reads, and reuses the cached snapshot on `304`. That cache is dropped
 when the token or base URL changes, so it can never cross accounts.
 
-Static files send an `mtime+size` ETag and answer `If-None-Match` with `304`;
-`index.html` and the Flutter entrypoints stay `no-cache`, while other assets
-keep one hour of freshness. Build assets are not marked `immutable` because the
-Flutter build does not put content hashes in filenames. Every other API response
-remains `no-store`.
+Static files send an `mtime+size` ETag and answer `If-None-Match` with `304`.
+`index.html` and the bare Flutter entrypoint name stay `no-cache`. A production
+web build is fingerprinted (`scripts/fingerprint-web-build.mjs` stamps
+`main.dart.js?v=<content hash>` into the loaders), so that exact entrypoint URL
+is served as `public, max-age=31536000, immutable`; other assets keep one hour,
+and every other API response remains `no-store`.
 
 6. After deploy, open the Railway public URL (patient wallet).
 7. Doctors open `https://YOUR-APP.up.railway.app/provider` and create a deep clinician profile (local demo only, with `DEMO_CLINICIANS=true`: `nkomo` / PIN `123456`).

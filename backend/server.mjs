@@ -4007,9 +4007,20 @@ function serveStatic(req, res, root, urlPath) {
     filePath.endsWith("flutter.js") ||
     filePath.endsWith("flutter_service_worker.js") ||
     filePath.endsWith("version.json");
+  // The build script salts the Flutter entrypoint with ?v=<content hash>
+  // (P1-03), so that exact URL can be cached for a year. Bare names stay
+  // no-cache because they are re-pointed on every deploy.
+  const versioned = /[?&]v=[0-9a-f]{8,64}(?:&|$)/.test(req.url || "") && !isHtml;
+  const cacheControl = isHtml
+    ? "no-cache"
+    : versioned
+      ? "public, max-age=31536000, immutable"
+      : isEntrypoint
+        ? "no-cache"
+        : "public, max-age=3600";
   const headers = {
     "Content-Type": type,
-    "Cache-Control": isHtml || isEntrypoint ? "no-cache" : "public, max-age=3600",
+    "Cache-Control": cacheControl,
     ETag: fileEtag,
     ...securityHeaders({ production: PRODUCTION, html: isHtml }),
     ...corsHeaders(req, ALLOWED_ORIGINS),
