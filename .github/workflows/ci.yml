@@ -40,9 +40,12 @@ jobs:
       - name: Syntax-check every backend module
         run: for file in *.mjs; do node --check "$file"; done
         working-directory: backend
-      - run: node --check ../scripts/load/seed-patients.mjs
-      - run: node --check ../scripts/verify-live/staging-smoke.mjs
-      - run: node --check ../scripts/verify-live/two-instance.mjs
+      - name: Syntax-check Phase 3 scripts
+        run: |
+          node --check scripts/load/seed-patients.mjs
+          node --check scripts/load/k6-500.js
+          node --check scripts/verify-live/staging-smoke.mjs
+          node --check scripts/verify-live/two-instance.mjs
 
   patient:
     name: Patient Flutter analyze and tests
