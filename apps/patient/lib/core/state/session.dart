@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -290,7 +291,10 @@ class SessionNotifier extends StateNotifier<SessionState> {
   /// Best-effort report of the patient's language choice to the API.
   Future<void> saveLanguage(String code) => _wallet.syncLanguage(code);
 
-  void signOut() {
+  void signOut({bool everywhere = false}) {
+    // Fire the revoke before the local token is cleared: the request captures
+    // the current bearer token synchronously, so the call cannot race below.
+    unawaited(_wallet.endSession(everywhere: everywhere));
     _wallet.clearAuthToken();
     state = state.copyWith(signedIn: false, token: '');
     _persist();
@@ -458,6 +462,22 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   void clearAuthToken() {
     _api.updateToken('');
     _store.remove(LocalStore.tokenKey);
+  }
+
+  /// Revoke the session that opened the wallet, or every session when the
+  /// patient chose "sign out everywhere". The call is deliberately best
+  /// effort: signing out must still work offline, where the token simply
+  /// expires server-side.
+  Future<void> endSession({bool everywhere = false}) async {
+    try {
+      if (everywhere) {
+        await _api.revokeAllSessions();
+      } else {
+        await _api.logout();
+      }
+    } catch (_) {
+      // Local sign-out wins over a network failure.
+    }
   }
 
   /// Fetch the signed-in patient's complete export without caching it locally.

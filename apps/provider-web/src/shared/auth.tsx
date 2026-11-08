@@ -143,6 +143,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       },
       logout: () => {
+        // Revoke server-side first; the request captures the token when it is
+        // built, before persist() clears it. Offline logout still works.
+        void api.logout().catch(() => undefined);
         setUser(null);
         setProfile(null);
         setToken("");

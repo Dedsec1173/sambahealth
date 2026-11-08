@@ -390,6 +390,16 @@ class SambaApi {
     );
   }
 
+  /// Revoke the current session on the server (L-13).
+  Future<void> logout() async {
+    await _post('/v1/auth/logout', {});
+  }
+
+  /// Revoke every session for this account, including other devices (L-13).
+  Future<void> revokeAllSessions() async {
+    await _post('/v1/auth/sessions/revoke-all', {});
+  }
+
   Future<AccessGrant> createConsent({
     required String providerName,
     required String role,

@@ -750,9 +750,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               FadeSlideIn(
                 order: 4,
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    ref.read(sessionProvider.notifier).signOut();
-                    context.go('/login');
+                  onPressed: () async {
+                    final everywhere = await showDialog<bool>(
+                      context: context,
+                      builder: (dialogContext) => AlertDialog(
+                        title: Text(l10n.signOutTitle),
+                        content: Text(l10n.signOutBody),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(dialogContext),
+                            child: Text(l10n.signOutCancel),
+                          ),
+                          TextButton(
+                            onPressed: () =>
+                                Navigator.pop(dialogContext, false),
+                            child: Text(l10n.signOutThisDevice),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(dialogContext, true),
+                            child: Text(l10n.signOutEverywhere),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (everywhere == null) return;
+                    ref
+                        .read(sessionProvider.notifier)
+                        .signOut(everywhere: everywhere);
+                    if (context.mounted) context.go('/login');
                   },
                   icon: const Icon(Icons.logout_rounded, size: 19),
                   label: Text(l10n.signOut),

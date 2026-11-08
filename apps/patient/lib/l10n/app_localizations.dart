@@ -1214,6 +1214,36 @@ abstract class AppLocalizations {
   /// **'Sign out'**
   String get signOut;
 
+  /// No description provided for @signOutTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out?'**
+  String get signOutTitle;
+
+  /// No description provided for @signOutBody.
+  ///
+  /// In en, this message translates to:
+  /// **'End this session only, or sign out on every device that is using your account?'**
+  String get signOutBody;
+
+  /// No description provided for @signOutThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device only'**
+  String get signOutThisDevice;
+
+  /// No description provided for @signOutEverywhere.
+  ///
+  /// In en, this message translates to:
+  /// **'Every device'**
+  String get signOutEverywhere;
+
+  /// No description provided for @signOutCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get signOutCancel;
+
   /// No description provided for @connectMobileWeb.
   ///
   /// In en, this message translates to:

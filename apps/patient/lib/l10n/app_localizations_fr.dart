@@ -623,6 +623,22 @@ class AppLocalizationsFr extends AppLocalizations {
   String get signOut => 'Se déconnecter';
 
   @override
+  String get signOutTitle => 'Se déconnecter ?';
+
+  @override
+  String get signOutBody =>
+      'Fermer cette session uniquement, ou vous déconnecter de tous les appareils qui utilisent votre compte ?';
+
+  @override
+  String get signOutThisDevice => 'Cet appareil uniquement';
+
+  @override
+  String get signOutEverywhere => 'Tous les appareils';
+
+  @override
+  String get signOutCancel => 'Annuler';
+
+  @override
   String get connectMobileWeb => 'Relier mobile et web';
 
   @override
