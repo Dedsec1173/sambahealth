@@ -33,6 +33,7 @@ export function newOutboxRecord({
   walletPhone = "",
   actor = "Samba Health",
   now = Date.now(),
+  notBefore = null,
 }) {
   return {
     id: randomUUID(),
@@ -50,7 +51,7 @@ export function newOutboxRecord({
     provider: "",
     createdAt: new Date(now).toISOString(),
     updatedAt: new Date(now).toISOString(),
-    nextAttemptAt: new Date(now).toISOString(),
+    nextAttemptAt: new Date(notBefore ?? now).toISOString(),
     leaseUntil: null,
     sentAt: null,
   };

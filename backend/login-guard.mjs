@@ -20,6 +20,40 @@ export const BASE_LOCK_MS = 30_000;
 export const MAX_LOCK_MS = 15 * 60_000;
 export const ATTEMPT_WINDOW_MS = 15 * 60_000;
 
+/**
+ * Pure entry arithmetic, shared with the persistent guard (`login-guard-store`)
+ * so both implementations agree on staleness, backoff and lock windows.
+ */
+export function loginEntryStale(entry, at, windowMs = ATTEMPT_WINDOW_MS) {
+  return !entry || at - Number(entry.lastFailureAt || 0) > windowMs;
+}
+
+export function nextLoginEntry(
+  entry,
+  at,
+  { maxFailures, baseLockMs = BASE_LOCK_MS, maxLockMs = MAX_LOCK_MS },
+) {
+  const next = entry
+    ? { ...entry }
+    : { failures: 0, locks: 0, lockedUntil: 0, firstFailureAt: at, lastFailureAt: at };
+  next.failures += 1;
+  next.lastFailureAt = at;
+  let locked = false;
+  if (next.failures >= maxFailures) {
+    next.locks += 1;
+    const duration = Math.min(maxLockMs, baseLockMs * 2 ** Math.min(next.locks - 1, 10));
+    next.lockedUntil = at + duration;
+    locked = true;
+  }
+  return { entry: next, locked, duration: locked ? next.lockedUntil - at : 0 };
+}
+
+export function loginLockRemaining(entry, at, maxFailures) {
+  if (!entry) return 0;
+  const lockedFor = Number(entry.lockedUntil || 0) - at;
+  return Number(entry.failures || 0) >= maxFailures && lockedFor > 0 ? lockedFor : 0;
+}
+
 export function normalizeLoginIdentifier(value) {
   return String(value ?? "").trim().toLowerCase().slice(0, 160);
 }
@@ -47,10 +81,9 @@ export function createLoginGuard({
 
   function current(key, at) {
     const entry = entries.get(key);
-    if (!entry) return null;
     // A quiet window starts a fresh failure count, even for a locked entry.
-    if (at - entry.lastFailureAt > windowMs) {
-      entries.delete(key);
+    if (loginEntryStale(entry, at, windowMs)) {
+      if (entry) entries.delete(key);
       return null;
     }
     return entry;
@@ -91,29 +124,20 @@ export function createLoginGuard({
       [keys.ip, ipMaxFailures],
     ]) {
       if (!key) continue;
-      const entry = current(key, at) || {
-        failures: 0,
-        locks: 0,
-        lockedUntil: 0,
-        firstFailureAt: at,
-        lastFailureAt: at,
-      };
-      entry.failures += 1;
-      entry.lastFailureAt = at;
-      if (entry.failures >= max) {
-        entry.locks += 1;
-        const duration = Math.min(
-          maxLockMs,
-          baseLockMs * 2 ** Math.min(entry.locks - 1, 10),
-        );
-        entry.lockedUntil = at + duration;
-        if (!locked || duration > retryAfterSec * 1000) {
+      const result = nextLoginEntry(current(key, at), at, {
+        maxFailures: max,
+        baseLockMs,
+        maxLockMs,
+      });
+      entries.set(key, result.entry);
+      if (result.locked) {
+        const seconds = Math.ceil(result.duration / 1000);
+        if (!locked || seconds > retryAfterSec) {
           locked = true;
-          retryAfterSec = Math.ceil(duration / 1000);
+          retryAfterSec = seconds;
           scope = key.startsWith("acct:") ? "account" : "ip";
         }
       }
-      entries.set(key, entry);
     }
 
     return { locked, retryAfterSec, scope };

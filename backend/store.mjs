@@ -126,6 +126,12 @@ export const STORE_COLLECTIONS = [
     kind: "map",
     idOf: (value, mapKey) => mapKey,
   },
+  // Phase 4 / P1-10: device push tokens and patient reminder preferences.
+  { key: "pushTokens", collection: "pushTokens", kind: "array", idOf: (value) => value?.id },
+  // L-08: login lockout counters survive restarts and are shared by instances.
+  { key: "loginCounters", collection: "loginCounters", kind: "map", idOf: (value, mapKey) => mapKey },
+  // L-26: avatar objects whose erase failed, retried with backoff.
+  { key: "mediaErasures", collection: "mediaErasures", kind: "array", idOf: (value) => value?.id },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */
@@ -154,6 +160,12 @@ export const STORE_INDEXES = [
     collection: "idempotency",
     keys: { expiresAt: 1 },
     options: { expireAfterSeconds: 0, name: "idempotency_ttl" },
+  },
+  // Phase 4 / P1-10: one row per device token.
+  {
+    collection: "pushTokens",
+    keys: { token: 1 },
+    options: { unique: true, name: "push_token_unique" },
   },
   // Phase 2 / P1-01: consent share-code lookup and clinician roster joins.
   {

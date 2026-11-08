@@ -47,6 +47,16 @@ import {
 } from "./idempotency.mjs";
 import { createMutationTracker } from "./mutation-tracker.mjs";
 import { newOutboxRecord, processOutbox } from "./outbox.mjs";
+import {
+  appointmentReminderDue,
+  appointmentReminderMarker,
+  appointmentReminderTemplate,
+  normalizeNotificationPrefs,
+  quietDeferralMs,
+  updateNotificationPrefs,
+} from "./appointment-reminders.mjs";
+import { createPushSender } from "./push.mjs";
+import { queueMediaErasure, retryMediaErasures } from "./media-erasure-queue.mjs";
 import { paginateItems, parsePageRequest } from "./pagination.mjs";
 import { createS3Client, loadS3Config } from "./s3-media.mjs";
 import { startBackupScheduler } from "./backup.mjs";
@@ -88,7 +98,8 @@ import {
   tokenFingerprint,
   verifyPin,
 } from "./auth.mjs";
-import { createLoginGuard, loginKeys } from "./login-guard.mjs";
+import { loginKeys } from "./login-guard.mjs";
+import { createSharedLoginGuard } from "./login-guard-store.mjs";
 import {
   acceptsGzip,
   badJsonError,
@@ -136,6 +147,12 @@ const AVATAR_MAX_BYTES = 900 * 1024;
 // Phase 2 / P0-09: avatars go to S3-compatible storage when configured; the
 // local media directory remains the zero-config development fallback.
 const S3_MEDIA = createS3Client({ config: loadS3Config() });
+// Phase 4 / P1-10: the gateway owns FCM/APNs credentials; without it the
+// outbox reports a configuration error and dead-letters the row.
+const PUSH_SENDER = createPushSender({
+  gatewayUrl: process.env.PUSH_GATEWAY_URL || "",
+  authToken: process.env.PUSH_GATEWAY_TOKEN || "",
+});
 
 // --- Phase 1: sessions, throttling and HTTP limits -------------------------
 const PRODUCTION = String(process.env.NODE_ENV || "development") === "production";
@@ -169,7 +186,37 @@ const FORCE_HTTPS =
   process.env.FORCE_HTTPS != null
     ? String(process.env.FORCE_HTTPS).toLowerCase() === "true"
     : PRODUCTION;
-const loginGuard = createLoginGuard();
+function ensureLoginCounters() {
+  if (
+    !store.loginCounters ||
+    typeof store.loginCounters !== "object" ||
+    Array.isArray(store.loginCounters)
+  ) {
+    store.loginCounters = {};
+  }
+  return store.loginCounters;
+}
+
+async function saveLoginCounter(key, entry) {
+  ensureLoginCounters()[key] = entry;
+  await persistCriticalNow();
+}
+
+async function removeLoginCounter(key) {
+  const counters = ensureLoginCounters();
+  if (!(key in counters)) return;
+  delete counters[key];
+  await persistCriticalNow();
+}
+
+// L-08: counters live in the store, so a restart or another instance sees the
+// same lockout. The login routes await every guard call.
+const loginGuard = createSharedLoginGuard({
+  load: (key) => ensureLoginCounters()[key] || null,
+  save: saveLoginCounter,
+  remove: removeLoginCounter,
+  list: () => Object.entries(ensureLoginCounters()).map(([key, entry]) => ({ key, entry })),
+});
 const IDEMPOTENCY_HEADER = "idempotency-key";
 const metrics = {
   startedAt: new Date().toISOString(),
@@ -196,6 +243,16 @@ const REMINDER_SWEEP_MINUTES = Number.isFinite(sweepEnv) ? Math.max(0, sweepEnv)
 // (rows stay pending); useful for HTTP tests that never want background work.
 const outboxEnv = Number(process.env.OUTBOX_INTERVAL_MS ?? 3000);
 const OUTBOX_INTERVAL_MS = Number.isFinite(outboxEnv) ? Math.max(0, outboxEnv) : 3000;
+// Phase 4 / P1-10: how often approved visits are checked for a 24 h reminder.
+const appointmentSweepEnv = Number(process.env.APPOINTMENT_REMINDER_MINUTES ?? 15);
+const APPOINTMENT_REMINDER_MINUTES = Number.isFinite(appointmentSweepEnv)
+  ? Math.max(0, appointmentSweepEnv)
+  : 15;
+// L-26: retry avatar objects whose erase failed during account deletion.
+const mediaErasureEnv = Number(process.env.MEDIA_ERASURE_SWEEP_MINUTES ?? 60);
+const MEDIA_ERASURE_SWEEP_MINUTES = Number.isFinite(mediaErasureEnv)
+  ? Math.max(0, mediaErasureEnv)
+  : 60;
 // Phase 4 / P0-16: inactive accounts are anonymised after this window. The
 // default is deliberately conservative; legal must approve the final period.
 const RETENTION_SWEEP_MINUTES = Number.isFinite(
@@ -1243,12 +1300,31 @@ function ensureOutbox() {
   return store.outbox;
 }
 
+function ensurePushTokens() {
+  if (!Array.isArray(store.pushTokens)) store.pushTokens = [];
+  return store.pushTokens;
+}
+
+function removePushTokensForPhone(phone) {
+  const normalized = normalizePhone(phone);
+  const before = ensurePushTokens().length;
+  store.pushTokens = ensurePushTokens().filter(
+    (item) => normalizePhone(item.patientPhone) !== normalized,
+  );
+  return before - store.pushTokens.length;
+}
+
+function ensureMediaErasures() {
+  if (!Array.isArray(store.mediaErasures)) store.mediaErasures = [];
+  return store.mediaErasures;
+}
+
 /**
  * Queue a reminder before touching the network. The request returns as soon as
  * the row is durable in memory; the worker below retries with backoff and marks
  * permanently failed rows `dead` for operator inspection.
  */
-function queueOutbox({ channel, to, subject, text, kind, walletPhone, actor }) {
+function queueOutbox({ channel, to, subject, text, kind, walletPhone, actor, notBefore }) {
   const record = newOutboxRecord({
     channel,
     to,
@@ -1257,6 +1333,7 @@ function queueOutbox({ channel, to, subject, text, kind, walletPhone, actor }) {
     kind,
     walletPhone,
     actor,
+    notBefore,
   });
   ensureOutbox().push(record);
   return record;
@@ -1293,6 +1370,14 @@ async function drainOutboxBatch() {
       }
       if (record.channel === "email") {
         return sendEmailLive({ to: record.to, subject: record.subject, text: record.text });
+      }
+      if (record.channel === "push") {
+        return PUSH_SENDER.sendPush({
+          token: record.to,
+          title: record.subject,
+          body: record.text,
+          data: { kind: record.kind },
+        });
       }
       return { ok: false, error: `Unknown outbox channel: ${record.channel}` };
     },
@@ -1519,8 +1604,7 @@ function mediaKeyFromWallet(wallet) {
  * still completes. The local file is removed even when S3 is configured so a
  * storage migration cannot leave a copy behind.
  */
-async function erasePatientMedia(wallet) {
-  const key = mediaKeyFromWallet(wallet);
+async function eraseMediaKey(key) {
   if (!key) return { key: "", erased: false, error: "" };
   const errors = [];
   if (S3_MEDIA.configured) {
@@ -1544,6 +1628,23 @@ async function erasePatientMedia(wallet) {
     process.stderr.write(`[media] avatar erase failed for ${key}: ${errors.join(" ")}\n`);
   }
   return { key, erased: errors.length === 0, error: errors.join(" ") };
+}
+
+async function erasePatientMedia(wallet) {
+  return eraseMediaKey(mediaKeyFromWallet(wallet));
+}
+
+async function runMediaErasureSweep(now = Date.now()) {
+  return retryMediaErasures({
+    records: ensureMediaErasures(),
+    now,
+    erase: async (record) => {
+      const result = await eraseMediaKey(record.key);
+      return { ok: result.erased, error: result.error };
+    },
+    persist,
+    log: (line) => process.stderr.write(`${line}\n`),
+  });
 }
 
 async function serveMedia(req, res, urlPath) {
@@ -2837,6 +2938,99 @@ async function runReminderSweep(now = Date.now()) {
   }
 }
 
+/**
+ * Phase 4 / P1-10: one reminder per approved visit, about 24 h ahead. Quiet
+ * hours defer the outbox row instead of dropping it, and a visit with a
+ * registered device is sent over push; without one it falls back to SMS.
+ */
+let appointmentSweepRunning = false;
+
+async function runAppointmentReminderSweep(now = Date.now()) {
+  if (appointmentSweepRunning) {
+    return { checked: 0, queued: 0, skipped: 0, busy: true };
+  }
+  appointmentSweepRunning = true;
+  try {
+    ensureAppointments();
+    const report = { checked: 0, queued: 0, skipped: 0 };
+    let changed = false;
+    for (const appointment of store.appointments) {
+      if (!appointmentReminderDue(appointment, now)) continue;
+      report.checked += 1;
+      const phone = normalizePhone(appointment.patientPhone);
+      const wallet = walletByPhone(phone);
+      if (!wallet?.patient) {
+        report.skipped += 1;
+        continue;
+      }
+      const marker = appointmentReminderMarker(appointment);
+      if (appointment.reminderFor === marker) {
+        report.skipped += 1;
+        continue;
+      }
+      const prefs = normalizeNotificationPrefs(wallet.patient.notificationPrefs);
+      if (!prefs.appointmentReminders) {
+        report.skipped += 1;
+        continue;
+      }
+      const sendAt = quietDeferralMs(now, prefs);
+      if (sendAt >= Date.parse(String(appointment.when || ""))) {
+        // Deferring past the visit itself makes the reminder useless.
+        report.skipped += 1;
+        continue;
+      }
+      const template = appointmentReminderTemplate({
+        language: wallet.patient.language,
+        patientName: wallet.patient.fullName,
+        clinicianName: appointment.clinician,
+        facility: appointment.facility,
+        when: appointment.when,
+        timeZone: prefs.timeZone,
+      });
+      const tokens = ensurePushTokens().filter(
+        (item) => normalizePhone(item.patientPhone) === phone && item.token,
+      );
+      if (tokens.length) {
+        for (const item of tokens) {
+          queueOutbox({
+            channel: "push",
+            to: item.token,
+            subject: template.title,
+            text: template.body,
+            kind: "appointment",
+            walletPhone: phone,
+            actor: "Samba Health",
+            notBefore: sendAt,
+          });
+          report.queued += 1;
+        }
+      } else {
+        queueOutbox({
+          channel: "sms",
+          to: phone,
+          text: template.sms,
+          kind: "appointment",
+          walletPhone: phone,
+          actor: "Samba Health",
+          notBefore: sendAt,
+        });
+        report.queued += 1;
+      }
+      appointment.reminderFor = marker;
+      appointment.reminderAt = new Date(now).toISOString();
+      appointment.reminderSendAt = new Date(sendAt).toISOString();
+      changed = true;
+    }
+    if (changed) {
+      persist();
+      await drainOutbox();
+    }
+    return report;
+  } finally {
+    appointmentSweepRunning = false;
+  }
+}
+
 function ageFromBirthDate(birthDate) {
   const raw = String(birthDate || "").trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
@@ -3508,6 +3702,15 @@ async function deletePatientWallet(
   }
 
   const media = await erasePatientMedia(wallet);
+  if (!media.erased && media.key) {
+    const queued = queueMediaErasure(ensureMediaErasures(), {
+      key: media.key,
+      walletRef: patientRefFor(phone),
+      error: media.error,
+    });
+    media.queued = true;
+    media.recordId = queued.id;
+  }
 
   ensureAuditChain(wallet);
   appendAuditEvent(wallet.audit, { actor, action: "Account deleted" });
@@ -3576,11 +3779,19 @@ async function deletePatientWallet(
 
   delete store.wallets[phone];
   delete ensureLegalHolds()[phone];
+  const pushTokensRemoved = removePushTokensForPhone(phone);
   reindexConsentsForWallet(null, phone);
   reindexUsernames();
   invalidateCareLinkIndex();
   persistCritical();
-  return { deleted: true, patientRef, at, auditEvents: wallet.audit.length, media };
+  return {
+    deleted: true,
+    patientRef,
+    at,
+    auditEvents: wallet.audit.length,
+    media,
+    pushTokensRemoved,
+  };
 }
 
 async function runRetentionSweep({
@@ -4227,7 +4438,7 @@ const server = createServer(async (req, res) => {
         },
         metrics: {
           ...observability.snapshot(),
-          loginGuardEntries: loginGuard.size(),
+          loginGuardEntries: await loginGuard.size(),
           uptimeSeconds: Math.round(process.uptime()),
         },
         webRoot: WEB_ROOT,
@@ -5394,7 +5605,7 @@ const server = createServer(async (req, res) => {
       const key = String(body.username || "").trim().toLowerCase();
       const pin = String(body.pin || "").trim();
       const keys = loginKeys("provider", key, clientIp(req, TRUST_PROXY));
-      const gate = loginGuard.check(keys);
+      const gate = await loginGuard.check(keys);
       if (!gate.ok) {
         metrics.loginLockouts += 1;
         res.setHeader("Retry-After", String(gate.retryAfterSec));
@@ -5410,7 +5621,7 @@ const server = createServer(async (req, res) => {
         : { ok: false, needsRehash: false };
       if (!found || !verified.ok) {
         metrics.loginFailures += 1;
-        const failure = loginGuard.recordFailure(keys);
+        const failure = await loginGuard.recordFailure(keys);
         if (failure.locked) {
           metrics.loginLockouts += 1;
           process.stderr.write(
@@ -5421,7 +5632,7 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect username or PIN." });
         return;
       }
-      loginGuard.recordSuccess(keys);
+      await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         found.pinHash = await hashPin(pin, PIN_PEPPER);
         persist();
@@ -6173,6 +6384,31 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    if (method === "POST" && path === "/v1/admin/appointment-reminders/sweep") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "admin") {
+        send(res, 403, { error: "Administrator access only." });
+        return;
+      }
+      const report = await runAppointmentReminderSweep();
+      send(res, 200, { generatedAt: new Date().toISOString(), ...report });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/admin/media-erasures/sweep") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return;
+      if (clinician.role !== "admin") {
+        send(res, 403, { error: "Administrator access only." });
+        return;
+      }
+      const report = await runMediaErasureSweep();
+      const pending = ensureMediaErasures().filter((record) => record.status === "pending").length;
+      send(res, 200, { generatedAt: new Date().toISOString(), ...report, pending });
+      return;
+    }
+
     // --- Account verification (WS-1) for clinician accounts ----------------
 
     if (method === "POST" && path === "/v1/provider/verify/request") {
@@ -6638,6 +6874,103 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Phase 4 / P1-10: appointment-reminder preferences and push devices.
+    if (method === "GET" && path === "/v1/patient/notification-preferences") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      send(res, 200, {
+        preferences: normalizeNotificationPrefs(wallet.patient?.notificationPrefs),
+      });
+      return;
+    }
+
+    if (method === "PUT" && path === "/v1/patient/notification-preferences") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const body = await readBody(req);
+      const updated = updateNotificationPrefs(wallet.patient?.notificationPrefs, body);
+      if (!updated.ok) {
+        send(res, 400, { error: updated.error });
+        return;
+      }
+      if (!wallet.patient) wallet.patient = {};
+      wallet.patient.notificationPrefs = updated.prefs;
+      addLog(wallet, wallet.patient.fullName, "Notification preferences updated");
+      persist();
+      send(res, 200, { preferences: updated.prefs });
+      return;
+    }
+
+    if (method === "GET" && path === "/v1/patient/push-tokens") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const phone = normalizePhone(wallet.auth.phone);
+      const tokens = ensurePushTokens()
+        .filter((item) => normalizePhone(item.patientPhone) === phone)
+        .map((item) => ({
+          id: item.id,
+          platform: item.platform,
+          lastSeenAt: item.lastSeenAt,
+          token: item.token,
+        }));
+      send(res, 200, { tokens });
+      return;
+    }
+
+    if (method === "POST" && path === "/v1/patient/push-tokens") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const body = await readBody(req);
+      const value = String(body.token || "").trim();
+      const platform = String(body.platform || "").trim().toLowerCase();
+      if (value.length < 16 || value.length > 4096) {
+        send(res, 400, { error: "Push token must be between 16 and 4096 characters." });
+        return;
+      }
+      if (!["ios", "android", "web"].includes(platform)) {
+        send(res, 400, { error: "platform must be ios, android or web." });
+        return;
+      }
+      const tokens = ensurePushTokens();
+      const nowIso = new Date().toISOString();
+      let record = tokens.find((item) => item.token === value);
+      if (record) {
+        record.patientPhone = wallet.auth.phone;
+        record.platform = platform;
+        record.lastSeenAt = nowIso;
+      } else {
+        record = {
+          id: randomUUID(),
+          patientPhone: wallet.auth.phone,
+          token: value,
+          platform,
+          createdAt: nowIso,
+          lastSeenAt: nowIso,
+        };
+        tokens.push(record);
+      }
+      persist();
+      send(res, 201, { token: record });
+      return;
+    }
+
+    if (method === "DELETE" && path === "/v1/patient/push-tokens") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return;
+      const body = await readBody(req);
+      const value = String(body?.token || "").trim();
+      const phone = normalizePhone(wallet.auth.phone);
+      const before = ensurePushTokens().length;
+      store.pushTokens = ensurePushTokens().filter((item) => {
+        if (normalizePhone(item.patientPhone) !== phone) return true;
+        return value ? item.token !== value : false;
+      });
+      const removed = before - store.pushTokens.length;
+      if (removed) persist();
+      send(res, 200, { ok: true, removed });
+      return;
+    }
+
     if (method === "PUT" && path === "/v1/patient/profile") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return;
@@ -6838,7 +7171,7 @@ const server = createServer(async (req, res) => {
         account?.accountId || identifier,
         clientIp(req, TRUST_PROXY),
       );
-      const gate = loginGuard.check(keys);
+      const gate = await loginGuard.check(keys);
       if (!gate.ok) {
         metrics.loginLockouts += 1;
         res.setHeader("Retry-After", String(gate.retryAfterSec));
@@ -6850,7 +7183,7 @@ const server = createServer(async (req, res) => {
       }
       if (!account?.wallet?.auth?.pinHash || !account.wallet.patient) {
         metrics.loginFailures += 1;
-        loginGuard.recordFailure(keys);
+        await loginGuard.recordFailure(keys);
         send(res, 404, { error: "No wallet found. Create one first." });
         return;
       }
@@ -6859,7 +7192,7 @@ const server = createServer(async (req, res) => {
         : { ok: false, needsRehash: false };
       if (!verified.ok) {
         metrics.loginFailures += 1;
-        const failure = loginGuard.recordFailure(keys);
+        const failure = await loginGuard.recordFailure(keys);
         if (failure.locked) {
           metrics.loginLockouts += 1;
           process.stderr.write(
@@ -6870,7 +7203,7 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
       }
-      loginGuard.recordSuccess(keys);
+      await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         account.wallet.auth.pinHash = await hashPin(pin, PIN_PEPPER);
         persist();
@@ -7789,7 +8122,9 @@ server.listen(PORT, "0.0.0.0", () => {
   );
   pruneSessions();
   const sessionPruneTimer = setInterval(() => {
-    loginGuard.prune();
+    void loginGuard.prune().catch((error) => {
+      process.stderr.write(`[security] login counter prune failed: ${error?.message || error}\n`);
+    });
     pruneSessions();
   }, 6 * 3600 * 1000);
   sessionPruneTimer.unref?.();
@@ -7844,6 +8179,56 @@ server.listen(PORT, "0.0.0.0", () => {
     process.stdout.write(`Consent reminder sweep: every ${REMINDER_SWEEP_MINUTES} min\n`);
   } else {
     process.stdout.write("Consent reminder sweep: disabled (REMINDER_SWEEP_MINUTES=0)\n");
+  }
+
+  if (APPOINTMENT_REMINDER_MINUTES > 0) {
+    const appointmentTimer = setInterval(() => {
+      void runAppointmentReminderSweep()
+        .then((report) => {
+          if (report.queued) {
+            process.stdout.write(
+              `[reminders] queued ${report.queued} appointment reminder(s)\n`,
+            );
+          }
+        })
+        .catch((error) => {
+          process.stderr.write(
+            `[reminders] appointment sweep failed: ${error?.message || error}\n`,
+          );
+        });
+    }, APPOINTMENT_REMINDER_MINUTES * 60_000);
+    appointmentTimer.unref?.();
+    process.stdout.write(
+      `Appointment reminder sweep: every ${APPOINTMENT_REMINDER_MINUTES} min\n`,
+    );
+  } else {
+    process.stdout.write(
+      "Appointment reminder sweep: disabled (APPOINTMENT_REMINDER_MINUTES=0)\n",
+    );
+  }
+
+  if (MEDIA_ERASURE_SWEEP_MINUTES > 0) {
+    const mediaErasureTimer = setInterval(() => {
+      void runMediaErasureSweep()
+        .then((report) => {
+          if (report.erased) {
+            process.stdout.write(`[media] erased ${report.erased} queued avatar(s)\n`);
+          }
+        })
+        .catch((error) => {
+          process.stderr.write(
+            `[media] erasure sweep failed: ${error?.message || error}\n`,
+          );
+        });
+    }, MEDIA_ERASURE_SWEEP_MINUTES * 60_000);
+    mediaErasureTimer.unref?.();
+    process.stdout.write(
+      `Media erasure sweep: every ${MEDIA_ERASURE_SWEEP_MINUTES} min\n`,
+    );
+  } else {
+    process.stdout.write(
+      "Media erasure sweep: disabled (MEDIA_ERASURE_SWEEP_MINUTES=0)\n",
+    );
   }
 
   if (RETENTION_SWEEP_MINUTES > 0) {

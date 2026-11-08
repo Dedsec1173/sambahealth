@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Samba Health — External Roadmap</title>
+<style>
+  @page { size: A4; margin: 15mm 14mm 15mm 14mm; }
+  :root {
+    --ink: #14202b;
+    --muted: #5b6b7a;
+    --line: #d5dee6;
+    --blue: #14506e;
+    --blue-soft: #eaf2f7;
+    --red: #a32121;
+    --amber: #8a5a00;
+    --green: #1d6b45;
+    --code: #f4f7f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", Helvetica, Arial, sans-serif;
+    font-size: 9.4pt;
+    line-height: 1.45;
+    color: var(--ink);
+    background: #fff;
+  }
+  h1, h2, h3 { font-family: Georgia, "Times New Roman", serif; color: var(--blue); margin: 0 0 3mm; }
+  h1 { font-size: 30pt; line-height: 1.06; letter-spacing: -0.4pt; }
+  h2 { font-size: 15pt; margin-top: 8mm; padding-bottom: 1.4mm; border-bottom: 1.4pt solid var(--blue); }
+  h3 { font-size: 11pt; margin: 0 0 1.6mm; color: var(--ink); }
+  p { margin: 0 0 2.4mm; }
+  ul, ol { margin: 0 0 2.8mm 5mm; padding: 0; }
+  li { margin-bottom: 1.1mm; }
+  a { color: var(--blue); text-decoration: none; }
+  code {
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: 8.1pt;
+    background: var(--code);
+    border: 0.5pt solid var(--line);
+    border-radius: 1.5pt;
+    padding: 0 1mm;
+  }
+  pre {
+    margin: 2mm 0 3mm;
+    padding: 2.6mm 3mm;
+    background: var(--code);
+    border-left: 2.4pt solid var(--blue);
+    border-radius: 0 2pt 2pt 0;
+    font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+    font-size: 7.9pt;
+    line-height: 1.4;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    page-break-inside: avoid;
+  }
+  pre code { background: none; border: 0; padding: 0; font-size: inherit; }
+  table { width: 100%; border-collapse: collapse; margin: 2.5mm 0 4mm; font-size: 8.2pt; }
+  thead { display: table-header-group; }
+  tr { page-break-inside: avoid; }
+  th {
+    text-align: left;
+    background: var(--blue-soft);
+    color: var(--blue);
+    padding: 1.45mm 2mm;
+    border-bottom: 1pt solid var(--blue);
+    font-size: 7.2pt;
+    text-transform: uppercase;
+    letter-spacing: 0.4pt;
+  }
+  td { padding: 1.45mm 2mm; border-bottom: 0.5pt solid var(--line); vertical-align: top; }
+  tr:nth-child(even) td { background: #fbfcfd; }
+  .cover { min-height: 245mm; display: flex; flex-direction: column; justify-content: space-between; page-break-after: always; }
+  .kicker { font-size: 7.8pt; letter-spacing: 2pt; text-transform: uppercase; color: var(--muted); font-weight: 700; }
+  .subtitle { font-size: 12.4pt; color: var(--muted); max-width: 140mm; margin-top: 5mm; }
+  .meta { border-top: 1pt solid var(--line); padding-top: 4mm; font-size: 8.2pt; color: var(--muted); }
+  .meta b { color: var(--ink); }
+  .section { page-break-before: always; }
+  .callout { border-left: 3pt solid var(--blue); background: var(--blue-soft); padding: 2.8mm 3.6mm; margin: 3mm 0 4mm; page-break-inside: avoid; }
+  .callout.red { border-color: var(--red); background: #fdf1f1; }
+  .callout.amber { border-color: var(--amber); background: #fdf8ec; }
+  .callout.green { border-color: var(--green); background: #eef7f1; }
+  .callout .label { display: block; font-size: 7pt; font-weight: 800; letter-spacing: 1pt; text-transform: uppercase; color: var(--muted); margin-bottom: 1mm; }
+  .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
+  .step {
+    border: 0.8pt solid var(--line);
+    border-radius: 3pt;
+    padding: 3mm 3.4mm;
+    margin: 0 0 3.6mm;
+    page-break-inside: avoid;
+  }
+  .step-head { display: flex; align-items: baseline; gap: 2.4mm; margin-bottom: 1.6mm; }
+  .step-head h3 { margin: 0; }
+  .num {
+    display: inline-block;
+    width: 6.4mm; height: 6.4mm;
+    line-height: 6.4mm;
+    text-align: center;
+    border-radius: 50%;
+    background: var(--blue);
+    color: #fff;
+    font-weight: 700;
+    font-size: 8.4pt;
+    flex: none;
+  }
+  .time { margin-left: auto; font-size: 7.4pt; color: var(--muted); white-space: nowrap; text-transform: uppercase; letter-spacing: 0.4pt; }
+  .check { list-style: none; margin: 1mm 0 1.6mm 0; }
+  .check li { padding-left: 5mm; position: relative; margin-bottom: 1.1mm; }
+  .check li::before { content: "☐"; position: absolute; left: 0; top: -0.2mm; color: var(--blue); font-size: 10pt; }
+  .verify { background: #eef7f1; border-left: 2pt solid var(--green); padding: 2mm 2.8mm; margin: 2mm 0 1mm; font-size: 8.4pt; page-break-inside: avoid; }
+  .verify b { color: var(--green); }
+  .link { font-size: 7.9pt; color: var(--muted); margin-top: 1.2mm; }
+  .small { font-size: 8pt; color: var(--muted); }
+  .tiny { font-size: 7.2pt; color: var(--muted); }
+  .pill { display: inline-block; padding: 0.2mm 1.4mm; border-radius: 2pt; font-size: 6.8pt; font-weight: 700; text-transform: uppercase; letter-spacing: 0.3pt; }
+  .must { background: #fbe9e9; color: var(--red); }
+  .later { background: #fdf2df; color: var(--amber); }
+  .done { background: #e6f4ec; color: var(--green); }
+  .footer { margin-top: 7mm; padding-top: 2mm; border-top: 0.5pt solid var(--line); font-size: 7.2pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<!-- COVER -->
+<section class="cover">
+  <div>
+    <div class="kicker">Samba Health · Engineering</div>
+    <h1>External Roadmap</h1>
+    <p class="subtitle">What to click, what to run, and in what order — Atlas, Railway, providers, CI, load, backups and legal.</p>
+    <div class="callout red" style="margin-top:10mm;">
+      <span class="label">The one rule</span>
+      <p><b>Do not start with Railway.</b> The image runs in production mode, and production refuses to boot without <code>MONGODB_URI</code>, <code>PIN_PEPPER</code>, <code>NOTIFY_MODE=live</code> and one SMS/email provider. Do Step 1 and Step 2 first, then deploy.</p>
+    </div>
+    <div class="callout">
+      <span class="label">What this document is</span>
+      <p>The code-side work is committed on <code>feat/phase4-patient-rights</code>. This guide covers only the parts that need <b>your accounts, credentials, a deployed environment or real traffic</b>. Commands assume the repository root (<code>ehealth/</code>) unless a step says otherwise.</p>
+    </div>
+  </div>
+  <div class="meta">
+    <b>Prepared:</b> 8 November 2026 · <b>Companion to:</b> Samba-Health-Fix-Plan.pdf<br>
+    <b>Scope:</b> MongoDB Atlas, Railway deploy, Brevo email, Twilio SMS, Cloudflare R2, CI/staging, k6 load, PITR/restore, two-instance proof, legal/ops.<br>
+    <b>Time:</b> roughly one focused day for Steps 1–4, another day for Steps 5–9; legal runs in parallel.
+  </div>
+</section>
+
+<!-- OVERVIEW -->
+<section>
+  <h2 style="margin-top:0;">The ten steps at a glance</h2>
+  <table>
+    <thead><tr><th style="width:7%">#</th><th style="width:31%">Step</th><th style="width:14%">Time</th><th>Proof it worked</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>MongoDB Atlas</td><td>30 min</td><td>Local boot prints “Connected to MongoDB”</td></tr>
+      <tr><td>2</td><td>Brevo email</td><td>15 min</td><td>Verified sender + API key saved</td></tr>
+      <tr><td>3</td><td>Railway deploy</td><td>15 min</td><td><code>/health</code> returns <code>{"ok":true}</code>; <code>/health/details</code> shows <code>mode:"mongo"</code></td></tr>
+      <tr><td>4</td><td>Build the mobile app</td><td>10 min</td><td>APK installs and signs in against the Railway URL</td></tr>
+      <tr><td>5</td><td>Twilio SMS</td><td>20 min</td><td>Real OTP lands on a real phone</td></tr>
+      <tr><td>6</td><td>Cloudflare R2 media</td><td>20 min</td><td>Avatar survives a redeploy</td></tr>
+      <tr><td>7</td><td>CI, staging, smoke, load</td><td>1–2 h</td><td>CI green; p95 &lt; 500 ms, errors &lt; 1%</td></tr>
+      <tr><td>8</td><td>Atlas M10 + PITR + restore drill</td><td>30 min</td><td>Timed restore into a new cluster</td></tr>
+      <tr><td>9</td><td>Two-instance check</td><td>30 min</td><td><code>two-instance.mjs</code> passes</td></tr>
+      <tr><td>10</td><td>Legal and operations</td><td>days</td><td>DPIA/DPAs signed; alerts wired</td></tr>
+    </tbody>
+  </table>
+
+  <h2>What is still code (not in this roadmap)</h2>
+  <p class="small">These stay with engineering. Everything else below is yours because it needs external accounts or evidence.</p>
+  <table>
+    <thead><tr><th style="width:18%">Item</th><th>Still missing</th></tr></thead>
+    <tbody>
+      <tr><td><b>P0-06</b></td><td>Concurrency control for two writers on the same document, then the live two-instance run</td></tr>
+      <tr><td><b>P0-17</b></td><td>AI clinical governance: FR/EN eval set, prompt-injection suite, tool allowlist, cost caps, clinical sign-off</td></tr>
+      <tr><td><b>P0-10</b></td><td>Git-history PHI audit and scrub, secret rotation, pre-commit scan</td></tr>
+      <tr><td><b>P1-05 / P1-01</b></td><td>Consent + outbox in one transaction; index benchmark at 10k/100k/1M</td></tr>
+      <tr><td><b>P1-14 / P2-01–05</b></td><td>Monolith split, bundled fonts, PWA, OpenAPI, dependency automation</td></tr>
+      <tr><td><b>L-10 / L-16 / L-23 / L-14</b></td><td>Dormant PIN reset, per-entity sessions, remaining idempotency keys, CSP-safe Flutter build</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- STEP 1 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">1</span><h3>Create the MongoDB Atlas cluster</h3><span class="time">30 min · must do first</span></div>
+    <ul class="check">
+      <li>Open <a href="https://cloud.mongodb.com">cloud.mongodb.com</a> and sign in.</li>
+      <li><b>Create Project</b> → name it <code>samba-health</code>.</li>
+      <li><b>Create a cluster</b> → <b>M0 Free</b> for staging now. Production moves to M10 in Step 8.</li>
+      <li><b>Database Access → Add New Database User</b>: username <code>samba-api</code>, password auth, role <b><code>readWrite</code> on database <code>samba</code></b> (not admin).</li>
+      <li><b>Network Access → Add IP Address</b>: add Railway’s egress IP if it is static. Otherwise add <code>0.0.0.0/0</code> temporarily for the pilot and tighten it before real patient data.</li>
+      <li><b>Connect → Drivers → Node.js</b> → copy the <code>mongodb+srv://…</code> string.</li>
+    </ul>
+    <p class="small"><b>URL-encode</b> special characters in the password: <code>@</code> → <code>%40</code>, <code>#</code> → <code>%23</code>.</p>
+    <p class="small"><b>Test locally before Railway:</b></p>
+    <pre><code>cd ehealth/backend
+npm install
+MONGODB_URI="mongodb+srv://samba-api:PASSWORD@cluster0.xxxxx.mongodb.net/" \
+MONGODB_DB="samba" SEED_DEMO=false node server.mjs</code></pre>
+    <div class="verify"><b>Pass:</b> the boot log shows <code>[store] Connected to MongoDB database "samba"</code>. Stop the server with Ctrl+C.</div>
+    <p class="small"><b>Import an existing store (optional, safe to re-run):</b></p>
+    <pre><code>cd ehealth
+MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs --dry-run
+MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs</code></pre>
+    <p class="link">Repo guide: <code>docs/mongodb-atlas-setup.md</code></p>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="num">2</span><h3>Set up email delivery (Brevo)</h3><span class="time">15 min · must do before deploy</span></div>
+    <ul class="check">
+      <li><a href="https://www.brevo.com">brevo.com</a> → sign up free (300 emails/day).</li>
+      <li><b>Senders, Domains &amp; Dedicated IPs → Senders → Add a sender</b> → verify an address you own.</li>
+      <li><b>Settings → SMTP &amp; API → API Keys → Generate a new API key</b> → name <code>samba-health</code> → copy it once.</li>
+    </ul>
+    <p class="small">Keep these three values for Step 3: <code>BREVO_API_KEY</code>, <code>BREVO_SENDER_EMAIL</code>, <code>NOTIFY_MODE=live</code>.</p>
+    <div class="callout amber" style="margin-bottom:0;">
+      <span class="label">Why email first</span>
+      <p><code>REQUIRE_VERIFIED=true</code> (set by the image) means patients must verify phone or email before PIN sign-in. Email is free and needs no phone, so it unblocks the whole flow today.</p>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 3 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">3</span><h3>Deploy the backend on Railway</h3><span class="time">15 min</span></div>
+    <ul class="check">
+      <li>Open <a href="https://railway.com">railway.com</a> → <b>Login with GitHub</b>.</li>
+      <li><b>New Project → Deploy from GitHub repo</b> → choose <code>DominiqueOthniel/ehealth</code>. Railway reads <code>railway.toml</code> and the root <code>Dockerfile</code>.</li>
+      <li>Service → <b>Variables</b> → paste the required values below.</li>
+    </ul>
+    <p class="small"><b>Generate the two secrets locally:</b></p>
+    <pre><code>node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"</code></pre>
+    <table>
+      <thead><tr><th style="width:36%">Variable</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>MONGODB_URI</td><td>Atlas string from Step 1</td></tr>
+        <tr><td>MONGODB_DB</td><td><code>samba</code></td></tr>
+        <tr><td>PIN_PEPPER</td><td>random 64-hex secret (first run of the command)</td></tr>
+        <tr><td>HEALTH_TOKEN</td><td>a different random 64-hex secret (second run)</td></tr>
+        <tr><td>NOTIFY_MODE</td><td><code>live</code></td></tr>
+        <tr><td>BREVO_API_KEY / BREVO_SENDER_EMAIL</td><td>from Step 2</td></tr>
+        <tr><td>TRUST_PROXY</td><td><code>true</code></td></tr>
+        <tr><td>REQUIRE_VERIFIED</td><td><code>true</code></td></tr>
+        <tr><td>SEED_DEMO / DEMO_CLINICIANS</td><td><code>false</code> / <code>false</code></td></tr>
+        <tr><td>AUTH_OTP_ECHO</td><td><code>false</code></td></tr>
+        <tr><td>FORCE_HTTPS</td><td><code>true</code></td></tr>
+        <tr><td>RETENTION_SWEEP_MINUTES</td><td><code>1440</code></td></tr>
+        <tr><td>APPOINTMENT_REMINDER_MINUTES</td><td><code>15</code></td></tr>
+        <tr><td>MEDIA_ERASURE_SWEEP_MINUTES</td><td><code>60</code></td></tr>
+      </tbody>
+    </table>
+    <ul class="check">
+      <li><b>Settings → Networking → Generate Domain</b> → copy the public HTTPS URL.</li>
+      <li>Railway redeploys automatically on every <code>git push</code>. Manual redeploy: <b>Deployments → ⋯ → Redeploy</b>, or use the CLI below.</li>
+    </ul>
+    <pre><code>npm i -g @railway/cli
+railway login
+railway link
+railway up          # deploy the current folder
+railway logs        # watch the boot</code></pre>
+    <pre><code>curl -s https://YOUR-APP.up.railway.app/health
+# {"ok":true,"service":"samba-health-api"}
+
+curl -s -H "Authorization: Bearer YOUR_HEALTH_TOKEN" \
+  https://YOUR-APP.up.railway.app/health/details</code></pre>
+    <div class="verify"><b>Pass:</b> <code>/health</code> is ok; <code>/health/details</code> shows <code>"store":{"mode":"mongo","connected":true}</code> and <code>lastError: null</code>.</div>
+    <p class="link">Railway CLI docs: <a href="https://docs.railway.com/guides/cli">docs.railway.com/guides/cli</a></p>
+  </div>
+</section>
+
+<!-- STEP 4 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">4</span><h3>Build and install the mobile app</h3><span class="time">10 min</span></div>
+    <p class="small">The phone is the client; the backend lives on Railway. Rebuild the APK when the API URL changes. You can also change it inside the app at <b>Profile → Shared API</b>.</p>
+    <pre><code>cd ehealth/apps/patient
+flutter pub get
+flutter build apk --release \
+  --dart-define=SAMBA_API=https://YOUR-APP.up.railway.app</code></pre>
+    <p class="small">APK output:</p>
+    <pre><code>build/app/outputs/flutter-apk/app-release.apk</code></pre>
+    <p class="small">iOS (macOS + Xcode only):</p>
+    <pre><code>flutter build ipa --release \
+  --dart-define=SAMBA_API=https://YOUR-APP.up.railway.app</code></pre>
+    <div class="verify"><b>Pass:</b> the APK installs, the patient registers, the OTP arrives by email, and sign-in reaches the Railway API.</div>
+    <p class="link">Flutter Android deployment: <a href="https://docs.flutter.dev/deployment/android">docs.flutter.dev/deployment/android</a></p>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="num">5</span><h3>Turn on real SMS (Twilio)</h3><span class="time">20 min · optional if email is enough</span></div>
+    <ul class="check">
+      <li><a href="https://www.twilio.com">twilio.com</a> → sign up → open the <a href="https://console.twilio.com">console</a>.</li>
+      <li>Buy or verify a sender, and add a destination number to the verified list on a trial account.</li>
+      <li>Copy <b>Account SID</b>, <b>Auth Token</b> and the <b>From</b> number.</li>
+      <li>Add to Railway, then redeploy:</li>
+    </ul>
+    <pre><code>TWILIO_ACCOUNT_SID=...
+TWILIO_AUTH_TOKEN=...
+TWILIO_FROM=+1...</code></pre>
+    <div class="verify"><b>Pass:</b> a throwaway patient receives the 6-digit code on a real phone.</div>
+    <p class="callout amber" style="margin-bottom:1mm;"><span class="label">Cameroon note</span>Twilio explicitly supports sending SMS to Cameroon. Africa’s Talking does not have local Cameroon SMS coverage — do not plan the pilot around it.</p>
+    <p class="link">Twilio Cameroon guidelines: <a href="https://www.twilio.com/en-us/guidelines/cm/sms">twilio.com/en-us/guidelines/cm/sms</a> · Repo guide: <code>docs/sms-email-setup.md</code></p>
+  </div>
+</section>
+
+<!-- STEP 6 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">6</span><h3>Move media to object storage (Cloudflare R2)</h3><span class="time">20 min</span></div>
+    <ul class="check">
+      <li><a href="https://dash.cloudflare.com">dash.cloudflare.com</a> → <b>R2</b> → <b>Create bucket</b> <code>samba-media</code> (keep it private).</li>
+      <li><b>Manage R2 API Tokens</b> → create a token with <b>Object Read &amp; Write</b> on that bucket.</li>
+      <li>Copy the Access Key ID, Secret Access Key, and endpoint <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code>.</li>
+    </ul>
+    <pre><code>S3_BUCKET=samba-media
+S3_REGION=auto
+S3_ENDPOINT=https://&lt;account-id&gt;.r2.cloudflarestorage.com
+S3_ACCESS_KEY_ID=...
+S3_SECRET_ACCESS_KEY=...</code></pre>
+    <div class="verify"><b>Pass:</b> upload an avatar, redeploy the service, and the avatar still loads — media no longer lives on ephemeral disk.</div>
+    <p class="link">R2 docs: <a href="https://developers.cloudflare.com/r2/">developers.cloudflare.com/r2</a></p>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="num">7</span><h3>CI, staging, smoke and load evidence</h3><span class="time">1–2 h</span></div>
+    <ul class="check">
+      <li>Open <a href="https://github.com/DominiqueOthniel/ehealth/actions">github.com/DominiqueOthniel/ehealth/actions</a> → enable Actions if prompted → push a commit.</li>
+      <li>Wait for the <code>ci.yml</code> workflow: backend tests, Flutter analyze/test, provider <code>tsc</code>, Docker build and container boot.</li>
+      <li>Repo <b>Settings → Branches → Add branch protection rule</b> → require the CI check on <code>main</code>.</li>
+      <li>Railway: <b>Environments → New Environment</b> → name <code>staging</code>, duplicate variables, use <code>MONGODB_DB=samba_staging</code>.</li>
+      <li>Run the staging smoke script:</li>
+    </ul>
+    <pre><code>cd ehealth
+SMOKE_BASE_URL=https://YOUR-STAGING.up.railway.app \
+SMOKE_PATIENT_PHONE=... SMOKE_PATIENT_PIN=... \
+SMOKE_PROVIDER_USERNAME=admin SMOKE_PROVIDER_PIN=... \
+node scripts/verify-live/staging-smoke.mjs</code></pre>
+    <ul class="check">
+      <li>Install k6: <a href="https://grafana.com/docs/k6/latest/set-up/install-k6/">grafana.com/docs/k6/latest/set-up/install-k6</a>.</li>
+      <li>Seed 500 synthetic patients, then run the scenario:</li>
+    </ul>
+    <pre><code>LOAD_BASE_URL=https://YOUR-STAGING.up.railway.app LOAD_COUNT=500 \
+  node scripts/load/seed-patients.mjs
+
+BASE_URL=https://YOUR-STAGING.up.railway.app k6 run scripts/load/k6-500.js</code></pre>
+    <div class="verify"><b>Pass:</b> CI green; p95 &lt; 500 ms and error rate &lt; 1% at 500 VUs (then repeat at 1,000). Record the numbers.</div>
+  </div>
+</section>
+
+<!-- STEP 8 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">8</span><h3>Production Atlas, PITR and a timed restore</h3><span class="time">30 min</span></div>
+    <ul class="check">
+      <li>Atlas → <b>Upgrade</b> the cluster to <b>M10</b> (PITR needs a paid tier).</li>
+      <li><b>Backup → Configure</b> → enable <b>Continuous Cloud Backup</b>, 7-day retention.</li>
+      <li>Point the staging API at the production cluster.</li>
+      <li><b>Backup → Restore</b> → restore into a <b>new cluster</b>; write down start and finish time.</li>
+      <li>Run the staging API against the restored cluster and confirm a known patient exists.</li>
+      <li>Record RPO/RTO in <code>docs/limitations-register.md</code>.</li>
+    </ul>
+    <p class="small"><b>Logical backup path (already in the repo):</b></p>
+    <pre><code>cd ehealth/backend
+npm run backup -- ../backups/preflight.json
+node restore-store.mjs ../backups/preflight.json --dry-run</code></pre>
+    <div class="verify"><b>Pass:</b> a timed restore completes and the restored data serves a real read. “Backup exists” is not evidence; a restore is.</div>
+    <p class="link">Atlas restore docs: <a href="https://www.mongodb.com/docs/atlas/backup/cloud-backup/restore-overview/">mongodb.com/docs/atlas/backup/cloud-backup/restore-overview</a></p>
+  </div>
+
+  <div class="step">
+    <div class="step-head"><span class="num">9</span><h3>Prove two instances are safe</h3><span class="time">30 min</span></div>
+    <p class="small">Only after Atlas is live. This checks that a write on one instance is visible to the other and that the second instance denies a revoked consent.</p>
+    <pre><code>cd ehealth
+MONGODB_TEST_URI="mongodb+srv://..." \
+  node scripts/verify-live/two-instance.mjs</code></pre>
+    <div class="verify"><b>Pass:</b> the script exits 0. Only then scale Railway to two replicas; otherwise keep one instance. Same-document concurrent writes are still last-writer-wins — that is code item P0-06.</div>
+  </div>
+</section>
+
+<!-- STEP 10 -->
+<section class="section">
+  <div class="step">
+    <div class="step-head"><span class="num">10</span><h3>Legal and operations sign-off</h3><span class="time">days · runs in parallel</span></div>
+    <ul class="check">
+      <li><b>DPIA, processor agreements (DPAs), 72-hour breach runbook</b> — name an owner and record the sign-off. Reference: <a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/data-protection-impact-assessments-dpias/">ICO DPIA guidance</a> (use local counsel for Cameroon).</li>
+      <li><b>Retention approval (L-26):</b> approve or change <code>RETENTION_INACTIVE_DAYS</code> (currently 3,650) and the reminder quiet hours (21:00–08:00).</li>
+      <li><b>Alerts:</b> connect Railway logs to your log drain / error tracker; alert on <code>loginLockouts</code> and the 5xx rate.</li>
+      <li><b>PHI in git history:</b> <code>git log --all --oneline -- backend/store.json</code>. If anything appears, plan a scrub with <a href="https://github.com/newren/git-filter-repo">git-filter-repo</a> and rotate secrets.</li>
+      <li><b>Demo accounts:</b> confirm <code>DEMO_CLINICIANS=false</code> and delete any old demo clinician rows from production.</li>
+      <li><b>Push reminders:</b> reminder scheduling is ready in the backend, but delivery needs a gateway at <code>PUSH_GATEWAY_URL</code> that accepts <code>POST {token,title,body,data}</code> and calls FCM/APNs. Until then reminders fall back to SMS.</li>
+    </ul>
+    <p class="link">FCM send docs: <a href="https://firebase.google.com/docs/cloud-messaging/send-message">firebase.google.com/docs/cloud-messaging/send-message</a></p>
+  </div>
+
+  <h2>Minimum order if you only have one day</h2>
+  <table>
+    <thead><tr><th style="width:8%">Order</th><th>Do this</th><th style="width:22%">Then you can…</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Atlas cluster + test boot (Step 1)</td><td>store data in the cloud</td></tr>
+      <tr><td>2</td><td>Brevo email (Step 2)</td><td>satisfy production boot guard</td></tr>
+      <tr><td>3</td><td>Railway deploy + health check (Step 3)</td><td>use a real API URL</td></tr>
+      <tr><td>4</td><td>APK build (Step 4)</td><td>test on a phone</td></tr>
+      <tr><td>5</td><td>Twilio + R2 when ready (Steps 5–6)</td><td>real SMS and durable media</td></tr>
+      <tr><td>6</td><td>CI + staging + load (Step 7)</td><td>evidence for the pilot gate</td></tr>
+      <tr><td>7</td><td>PITR + two-instance (Steps 8–9)</td><td>backup and scale evidence</td></tr>
+      <tr><td>8</td><td>Legal (Step 10)</td><td>permission to pilot</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout green">
+    <span class="label">The honest gate</span>
+    <p>A pilot starts only when the two-instance check, restore drill, 500-user load test, DPIA and AI sign-off are done with evidence — not when the app looks good in a demo.</p>
+  </div>
+
+  <h2 style="page-break-before: always; margin-top: 0;">Link shelf</h2>
+  <table>
+    <thead><tr><th style="width:26%">Service</th><th>Link</th></tr></thead>
+    <tbody>
+      <tr><td>MongoDB Atlas</td><td><a href="https://cloud.mongodb.com">cloud.mongodb.com</a> · <a href="https://www.mongodb.com/docs/atlas/">docs</a></td></tr>
+      <tr><td>Railway</td><td><a href="https://railway.com">railway.com</a> · <a href="https://docs.railway.com/guides/cli">CLI docs</a></td></tr>
+      <tr><td>Brevo</td><td><a href="https://www.brevo.com">brevo.com</a> · <a href="https://developers.brevo.com">developers.brevo.com</a></td></tr>
+      <tr><td>Twilio</td><td><a href="https://console.twilio.com">console.twilio.com</a> · <a href="https://www.twilio.com/en-us/guidelines/cm/sms">Cameroon SMS</a></td></tr>
+      <tr><td>Cloudflare R2</td><td><a href="https://dash.cloudflare.com">dash.cloudflare.com</a> · <a href="https://developers.cloudflare.com/r2/">docs</a></td></tr>
+      <tr><td>k6</td><td><a href="https://grafana.com/docs/k6/latest/set-up/install-k6/">install guide</a></td></tr>
+      <tr><td>GitHub Actions</td><td><a href="https://github.com/DominiqueOthniel/ehealth/actions">this repository</a></td></tr>
+      <tr><td>Flutter Android</td><td><a href="https://docs.flutter.dev/deployment/android">deployment guide</a></td></tr>
+      <tr><td>Atlas PITR</td><td><a href="https://www.mongodb.com/docs/atlas/backup/cloud-backup/restore-overview/">restore overview</a></td></tr>
+      <tr><td>FCM</td><td><a href="https://firebase.google.com/docs/cloud-messaging/send-message">send message</a></td></tr>
+    </tbody>
+  </table>
+
+  <div class="footer">
+    Samba Health · External Roadmap · 8 November 2026 · Companion to Samba-Health-Fix-Plan.pdf.
+    Commands assume the repository root. Never commit credentials; Railway variables are secrets.
+  </div>
+</section>
+
+</body>
+</html>
