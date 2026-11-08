@@ -216,12 +216,14 @@ class SambaApi {
 
   Future<Map<String, dynamic>> _put(
     String path,
-    Map<String, dynamic> body,
-  ) async {
+    Map<String, dynamic> body, {
+    String? idempotencyKey,
+  }) async {
+    final key = idempotencyKey?.trim() ?? '';
     final response = await http
         .put(
           Uri.parse('$baseUrl$path'),
-          headers: _headers,
+          headers: {..._headers, if (key.isNotEmpty) 'Idempotency-Key': key},
           body: jsonEncode(body),
         )
         .timeout(const Duration(seconds: 45));
@@ -505,12 +507,13 @@ class SambaApi {
     required String clinicianId,
     required DateTime when,
     required String reason,
+    String? idempotencyKey,
   }) async {
     final json = await _post('/v1/appointments', {
       'clinicianId': clinicianId,
       'when': when.toIso8601String(),
       'reason': reason,
-    });
+    }, idempotencyKey: idempotencyKey);
     return BookAppointmentResult(
       appointment: appointmentFromJson(
         json['appointment'] as Map<String, dynamic>,
@@ -525,12 +528,13 @@ class SambaApi {
     required String action,
     DateTime? when,
     String note = '',
+    String? idempotencyKey,
   }) async {
     final json = await _post('/v1/appointments/$appointmentId/negotiate', {
       'action': action,
       if (when != null) 'when': when.toIso8601String(),
       if (note.isNotEmpty) 'note': note,
-    });
+    }, idempotencyKey: idempotencyKey);
     return NegotiateAppointmentResult(
       appointment: appointmentFromJson(
         json['appointment'] as Map<String, dynamic>,
@@ -609,6 +613,7 @@ class SambaApi {
     required String emergencyContactPhone,
     String? photoBase64,
     bool clearPhoto = false,
+    String? idempotencyKey,
   }) async {
     final json = await _put('/v1/patient/profile', {
       'fullName': fullName,
@@ -622,7 +627,7 @@ class SambaApi {
       'emergencyContactPhone': emergencyContactPhone,
       'photoBase64': ?photoBase64,
       if (clearPhoto) 'clearPhoto': true,
-    });
+    }, idempotencyKey: idempotencyKey);
     return WalletPayload.fromJson(json);
   }
 
@@ -706,6 +711,7 @@ class SambaApi {
     String? clinicianId,
     String? threadId,
     String? patientPhone,
+    String? idempotencyKey,
   }) async {
     final json = await _post('/v1/messages', {
       'body': body,
@@ -714,7 +720,7 @@ class SambaApi {
       if (threadId != null && threadId.isNotEmpty) 'threadId': threadId,
       if (patientPhone != null && patientPhone.isNotEmpty)
         'patientPhone': patientPhone,
-    });
+    }, idempotencyKey: idempotencyKey);
     return threadMessageFromJson(json['message'] as Map<String, dynamic>);
   }
 

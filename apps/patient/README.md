@@ -13,7 +13,12 @@ Build for production (then served by Railway / `backend/server.mjs`):
 
 ```bash
 flutter build web --release --no-web-resources-cdn
+node ../../scripts/fingerprint-web-build.mjs build/web
 ```
+
+The last step stamps `main.dart.js?v=<content hash>` into the Flutter loaders so
+the server can serve that exact entrypoint URL as `immutable`. Run it after
+every production web build (Netlify runs it automatically).
 
 ## Run mobile
 

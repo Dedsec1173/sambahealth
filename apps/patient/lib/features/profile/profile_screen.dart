@@ -190,12 +190,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             clearPhoto: _clearPhoto,
           );
       if (!mounted) return;
+      final queued = !ref.read(walletProvider).apiReachable;
       setState(() {
         _busy = false;
         _editing = false;
         _photoBase64 = null;
         _clearPhoto = false;
-        _hint = 'Profile saved.';
+        _hint = queued
+            ? 'Profile saved offline. It will sync when the API is reachable.'
+            : 'Profile saved.';
         _seeded = false;
       });
     } catch (error) {

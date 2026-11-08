@@ -56,6 +56,30 @@ test("publicUrl is only produced when a CDN base is configured", () => {
   );
 });
 
+test("deleteObject signs a DELETE and treats a missing object as erased", async () => {
+  const calls = [];
+  const client = createS3Client({
+    config,
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return calls.length === 1 ? { ok: true, status: 204 } : { ok: false, status: 404 };
+    },
+  });
+
+  const first = await client.deleteObject("avatars/patient/677.webp");
+  assert.equal(first.ok, true);
+  assert.equal(calls[0].url, "https://account.r2.cloudflarestorage.com/samba-media/avatars/patient/677.webp");
+  assert.equal(calls[0].init.method, "DELETE");
+  assert.match(calls[0].init.headers.authorization, /^AWS4-HMAC-SHA256 Credential=AKID\//);
+
+  const missing = await client.deleteObject("avatars/patient/677.webp");
+  assert.equal(missing.ok, true, "a missing object is already erased");
+
+  const unconfigured = await createS3Client({ config: { ...config, bucket: "" } }).deleteObject("x");
+  assert.equal(unconfigured.ok, false);
+  assert.match(unconfigured.error, /not configured/);
+});
+
 test("getObject returns the provider response and never throws on a miss", async () => {
   const client = createS3Client({
     config,
