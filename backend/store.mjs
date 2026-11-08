@@ -117,6 +117,15 @@ export const STORE_COLLECTIONS = [
     kind: "map",
     idOf: (value, mapKey) => mapKey,
   },
+  // Phase 4 / P0-16: deletion blocks and the non-clinical audit chain kept
+  // after the wallet itself is removed.
+  { key: "legalHolds", collection: "legalHolds", kind: "map", idOf: (value, mapKey) => mapKey },
+  {
+    key: "auditArchive",
+    collection: "auditArchive",
+    kind: "map",
+    idOf: (value, mapKey) => mapKey,
+  },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */
@@ -158,6 +167,12 @@ export const STORE_INDEXES = [
     options: { name: "wallet_consent_expiry" },
   },
   { collection: "wallets", keys: { "patient.username": 1 }, options: { sparse: true, name: "wallet_username" } },
+  // Phase 4 / P0-16: the nightly retention sweep selects inactive wallets.
+  {
+    collection: "wallets",
+    keys: { lastActivityAt: 1 },
+    options: { sparse: true, name: "wallet_last_activity" },
+  },
   // Expired OTPs (and reset tickets) vanish on their own — no app logic needed.
   { collection: "otps", keys: { expiresAt: 1 }, options: { expireAfterSeconds: 0, name: "otp_ttl" } },
   {
