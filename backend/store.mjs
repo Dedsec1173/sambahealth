@@ -493,6 +493,70 @@ function fingerprint(doc) {
   return JSON.stringify(doc);
 }
 
+function isPlainRecord(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && !(value instanceof Date);
+}
+
+/**
+ * P0-06: compute the Mongo update for one document instead of replacing it.
+ *
+ * Two instances that edit different fields of the same wallet now merge: each
+ * flush only writes the paths it changed. Arrays are replaced wholesale, and a
+ * field changed by both instances is still last-writer-wins, which the register
+ * records explicitly.
+ */
+export function diffDocument(before, after) {
+  const set = {};
+  const unset = {};
+
+  function walk(prev, next, path) {
+    if (next === undefined) {
+      if (prev !== undefined) unset[path] = "";
+      return;
+    }
+    if (prev instanceof Date || next instanceof Date) {
+      const prevTime = prev instanceof Date ? prev.getTime() : null;
+      const nextTime = next instanceof Date ? next.getTime() : null;
+      if (prevTime !== nextTime) set[path] = next;
+      return;
+    }
+    if (!isPlainRecord(prev) || !isPlainRecord(next)) {
+      let same = prev === next;
+      if (!same) {
+        try {
+          same = JSON.stringify(prev) === JSON.stringify(next);
+        } catch {
+          same = false;
+        }
+      }
+      if (!same) set[path] = next;
+      return;
+    }
+    const keys = new Set([...Object.keys(prev), ...Object.keys(next)]);
+    for (const key of keys) {
+      // Mongo forbids `.` and leading `$` in update paths. Replace the nearest
+      // safe parent instead of producing an invalid $set path.
+      if (key.includes(".") || key.startsWith("$")) {
+        let same = false;
+        try {
+          same = JSON.stringify(prev[key]) === JSON.stringify(next[key]);
+        } catch {
+          same = false;
+        }
+        if (!same) set[path || key] = next;
+        continue;
+      }
+      walk(prev[key], next[key], path ? `${path}.${key}` : key);
+    }
+  }
+
+  walk(before, after, "");
+  // `_id` is immutable; never send it in $set or $unset.
+  delete set._id;
+  delete unset._id;
+  return { set, unset };
+}
+
 /**
  * Immutable fingerprint watermark for a split store.
  *
@@ -586,6 +650,9 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
   let db = null;
   let store = null;
   let lastSynced = new Map();
+  // Encoded documents as of the last successful write; used by diffDocument to
+  // send only changed paths instead of replacing the whole document.
+  let lastDocs = new Map();
   // Per-document changes produced by the mutation tracker. `fullSync` is only
   // used for a caller that did not provide hints (tests, migrations).
   let pendingChanges = null;
@@ -696,6 +763,22 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     // Only advance the watermark after every write succeeded.
     for (const name of fullCollections) {
       const descriptor = descriptorByCollection.get(name);
+      lastDocs.set(name, splitCollection(store, descriptor));
+    }
+    for (const [name, docs] of upserts) {
+      if (fullCollections.has(name)) continue;
+      if (!lastDocs.has(name)) lastDocs.set(name, new Map());
+      const map = lastDocs.get(name);
+      for (const doc of docs) map.set(doc._id, doc);
+    }
+    for (const [name, ids] of deletions) {
+      if (fullCollections.has(name)) continue;
+      const map = lastDocs.get(name);
+      if (!map) continue;
+      for (const id of ids) map.delete(id);
+    }
+    for (const name of fullCollections) {
+      const descriptor = descriptorByCollection.get(name);
       const marks = fingerprintCollections(
         new Map([[name, splitCollection(store, descriptor)]]),
       ).get(name);
@@ -727,10 +810,27 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
   }
 
   function writeCollection(name, docs) {
-    return collectionFor(name).bulkWrite(
-      docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true } })),
-      { ordered: false },
-    );
+    const previous = lastDocs.get(name) || new Map();
+    const operations = [];
+    for (const doc of docs) {
+      const before = previous.get(doc._id);
+      if (!before) {
+        operations.push({
+          replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
+        });
+        continue;
+      }
+      const { set, unset } = diffDocument(before, doc);
+      const update = {};
+      if (Object.keys(set).length) update.$set = set;
+      if (Object.keys(unset).length) update.$unset = unset;
+      if (!Object.keys(update).length) continue;
+      operations.push({
+        updateOne: { filter: { _id: doc._id }, update, upsert: true },
+      });
+    }
+    if (!operations.length) return Promise.resolve({ ok: true, skipped: true });
+    return collectionFor(name).bulkWrite(operations, { ordered: false });
   }
 
   /**
@@ -808,6 +908,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       // Seed the watermark before the server heals/seeds anything, so the first
       // write only touches the documents that actually changed.
       lastSynced = fingerprintCollections(splitStore(snapshot));
+      lastDocs = splitStore(snapshot);
       return snapshot;
     },
 

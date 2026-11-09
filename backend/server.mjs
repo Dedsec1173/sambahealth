@@ -89,6 +89,7 @@ import {
   sanitizeHistory,
 } from "./ai.mjs";
 import { DEFAULT_PIN_PEPPER, validateProductionConfig } from "./config.mjs";
+import { createUsernameIndex } from "./username-index.mjs";
 import {
   hashOtpCode,
   hashPin,
@@ -495,7 +496,7 @@ const consentIndex = new Map();
 // Phase 2 / P1-01: username and clinician-roster lookups no longer scan every
 // wallet/link on each request. Both caches are invalidated on local writes and
 // change-stream updates.
-const usernameIndex = new Map();
+const usernameIndex = createUsernameIndex();
 let careLinkIndex = null;
 ensureSeedClinicians();
 migrateLegacySessions();
@@ -2379,11 +2380,7 @@ function buildReminders(wallet) {
 }
 
 function reindexUsernames() {
-  usernameIndex.clear();
-  for (const [mapKey, wallet] of Object.entries(store.wallets || {})) {
-    const key = normalizeUsername(wallet?.patient?.username);
-    if (key) usernameIndex.set(key, mapKey);
-  }
+  usernameIndex.rebuild(store.wallets);
 }
 
 function walletByUsername(value) {
@@ -3389,12 +3386,15 @@ function companionThreadFor(wallet) {
       patientPhone: phone,
       updatedAt: new Date().toISOString(),
       messages: [],
-      usage: { day: "", count: 0 },
+      usage: { day: "", count: 0, costUsd: 0 },
     };
     store.companionThreads[phone] = thread;
   }
   if (!Array.isArray(thread.messages)) thread.messages = [];
-  if (!thread.usage || typeof thread.usage !== "object") thread.usage = { day: "", count: 0 };
+  if (!thread.usage || typeof thread.usage !== "object") {
+    thread.usage = { day: "", count: 0, costUsd: 0 };
+  }
+  if (!Number.isFinite(Number(thread.usage.costUsd))) thread.usage.costUsd = 0;
   return thread;
 }
 
@@ -3408,11 +3408,17 @@ function companionQuota(thread) {
   if (thread.usage.day !== day) {
     thread.usage.day = day;
     thread.usage.count = 0;
+    thread.usage.costUsd = 0;
   }
+  const costUsd = Number(thread.usage.costUsd || 0);
+  const costLimitUsd = Number(AI_CONFIG.dailyCostLimitUsd || 0);
   return {
     day,
     limit: AI_CONFIG.dailyMessageLimit,
     remaining: Math.max(0, AI_CONFIG.dailyMessageLimit - thread.usage.count),
+    costUsd,
+    costLimitUsd,
+    costRemainingUsd: Math.max(0, costLimitUsd - costUsd),
   };
 }
 
@@ -5635,6 +5641,13 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect username or PIN." });
         return;
       }
+      if (found.pinResetRequired) {
+        send(res, 403, {
+          error: "This account must reset its PIN before signing in. Request a reset code from the sign-in screen.",
+          code: "PIN_RESET_REQUIRED",
+        });
+        return;
+      }
       await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         found.pinHash = await hashPin(pin, PIN_PEPPER);
@@ -7207,6 +7220,13 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
       }
+      if (account.wallet.auth.pinResetRequired) {
+        send(res, 403, {
+          error: "This account must reset its PIN before signing in. Request a reset code from the sign-in screen.",
+          code: "PIN_RESET_REQUIRED",
+        });
+        return;
+      }
       await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         account.wallet.auth.pinHash = await hashPin(pin, PIN_PEPPER);
@@ -7520,6 +7540,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         wallet.auth.pinHash = await hashPin(newPin, PIN_PEPPER);
+        delete wallet.auth.pinResetRequired;
+        delete wallet.auth.pinResetRequiredAt;
         delete store.otps[`reset:${ticket}`];
         revokeAllSessions("patient", wallet.auth.phone);
         const session = issuePatientSession(wallet);
@@ -7532,6 +7554,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       clinician.pinHash = await hashPin(newPin, PIN_PEPPER);
+      delete clinician.pinResetRequired;
+      delete clinician.pinResetRequiredAt;
       delete store.otps[`reset:${ticket}`];
       revokeAllSessions("provider", clinician.username);
       const session = issueProviderSession(clinician);
@@ -7881,6 +7905,13 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
+      if (quota.costLimitUsd > 0 && quota.costUsd >= quota.costLimitUsd) {
+        send(res, 429, {
+          error: "You have reached today's assistant usage limit. Please try again tomorrow.",
+          code: "AI_DAILY_COST_LIMIT",
+        });
+        return;
+      }
 
       // Server thread is the source of truth; a stateless client may pass its own
       // bounded history only until the first turn is persisted.
@@ -7934,6 +7965,7 @@ const server = createServer(async (req, res) => {
             tools: result.toolsUsed,
             model: result.model,
           });
+          thread.usage.costUsd = Number(thread.usage.costUsd || 0) + Number(result.estimatedCostUsd || 0);
           persist();
           writeEvent({
             done: true,
@@ -7983,6 +8015,7 @@ const server = createServer(async (req, res) => {
           tools: result.toolsUsed,
           model: result.model,
         });
+        thread.usage.costUsd = Number(thread.usage.costUsd || 0) + Number(result.estimatedCostUsd || 0);
         persist();
         send(res, 200, {
           reply: result.reply,
