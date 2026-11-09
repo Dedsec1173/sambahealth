@@ -126,10 +126,10 @@
   <div>
     <div class="kicker">Samba Health · Engineering</div>
     <h1>External Roadmap</h1>
-    <p class="subtitle">What to click, what to run, and in what order — Atlas, Railway, providers, CI, load, backups and legal.</p>
+    <p class="subtitle">What to click, what to run, and in what order — Atlas, Render, providers, CI, load, backups and legal.</p>
     <div class="callout red" style="margin-top:10mm;">
       <span class="label">The one rule</span>
-      <p><b>Do not start with Railway.</b> The image runs in production mode, and production refuses to boot without <code>MONGODB_URI</code>, <code>PIN_PEPPER</code>, <code>NOTIFY_MODE=live</code> and one SMS/email provider. Do Step 1 and Step 2 first, then deploy.</p>
+      <p><b>Do not start with Render.</b> The image runs in production mode, and production refuses to boot without <code>MONGODB_URI</code>, <code>PIN_PEPPER</code>, <code>NOTIFY_MODE=live</code> and one SMS/email provider. Do Step 1 and Step 2 first, then deploy.</p>
     </div>
     <div class="callout">
       <span class="label">What this document is</span>
@@ -137,8 +137,8 @@
     </div>
   </div>
   <div class="meta">
-    <b>Prepared:</b> 8 November 2026 · <b>Companion to:</b> Samba-Health-Fix-Plan.pdf<br>
-    <b>Scope:</b> MongoDB Atlas, Railway deploy, Brevo email, Twilio SMS, Cloudflare R2, CI/staging, k6 load, PITR/restore, two-instance proof, legal/ops.<br>
+    <b>Prepared:</b> 9 November 2026 · <b>Companion to:</b> Samba-Health-Fix-Plan.pdf<br>
+    <b>Scope:</b> MongoDB Atlas, Render deploy, Brevo email, eSMS Africa SMS (free test key), Backblaze B2 media (10 GB free, no card), CI/staging, k6 load, PITR/restore, two-instance proof, legal/ops.<br>
     <b>Time:</b> roughly one focused day for Steps 1–4, another day for Steps 5–9; legal runs in parallel.
   </div>
 </section>
@@ -151,10 +151,10 @@
     <tbody>
       <tr><td>1</td><td>MongoDB Atlas</td><td>30 min</td><td>Local boot prints “Connected to MongoDB”</td></tr>
       <tr><td>2</td><td>Brevo email</td><td>15 min</td><td>Verified sender + API key saved</td></tr>
-      <tr><td>3</td><td>Railway deploy</td><td>15 min</td><td><code>/health</code> returns <code>{"ok":true}</code>; <code>/health/details</code> shows <code>mode:"mongo"</code></td></tr>
-      <tr><td>4</td><td>Build the mobile app</td><td>10 min</td><td>APK installs and signs in against the Railway URL</td></tr>
-      <tr><td>5</td><td>Twilio SMS</td><td>20 min</td><td>Real OTP lands on a real phone</td></tr>
-      <tr><td>6</td><td>Cloudflare R2 media</td><td>20 min</td><td>Avatar survives a redeploy</td></tr>
+      <tr><td>3</td><td>Render deploy</td><td>15 min</td><td><code>/health</code> returns <code>{"ok":true}</code>; <code>/health/details</code> shows <code>mode:"mongo"</code></td></tr>
+      <tr><td>4</td><td>Build the mobile app</td><td>10 min</td><td>APK installs and signs in against the Render URL</td></tr>
+      <tr><td>5</td><td>SMS — eSMS Africa (free test key)</td><td>20 min</td><td>Test send accepted; live send on a real handset once topped up</td></tr>
+      <tr><td>6</td><td>Backblaze B2 media</td><td>20 min</td><td>Avatar survives a redeploy</td></tr>
       <tr><td>7</td><td>CI, staging, smoke, load</td><td>1–2 h</td><td>CI green; p95 &lt; 500 ms, errors &lt; 1%</td></tr>
       <tr><td>8</td><td>Atlas M10 + PITR + restore drill</td><td>30 min</td><td>Timed restore into a new cluster</td></tr>
       <tr><td>9</td><td>Two-instance check</td><td>30 min</td><td><code>two-instance.mjs</code> passes</td></tr>
@@ -167,12 +167,12 @@
   <table>
     <thead><tr><th style="width:18%">Item</th><th>Still missing</th></tr></thead>
     <tbody>
-      <tr><td><b>P0-06</b></td><td>Concurrency control for two writers on the same document, then the live two-instance run</td></tr>
-      <tr><td><b>P0-17</b></td><td>AI clinical governance: FR/EN eval set, prompt-injection suite, tool allowlist, cost caps, clinical sign-off</td></tr>
-      <tr><td><b>P0-10</b></td><td>Git-history PHI audit and scrub, secret rotation, pre-commit scan</td></tr>
-      <tr><td><b>P1-05 / P1-01</b></td><td>Consent + outbox in one transaction; index benchmark at 10k/100k/1M</td></tr>
-      <tr><td><b>P1-14 / P2-01–05</b></td><td>Monolith split, bundled fonts, PWA, OpenAPI, dependency automation</td></tr>
-      <tr><td><b>L-10 / L-16 / L-23 / L-14</b></td><td>Dormant PIN reset, per-entity sessions, remaining idempotency keys, CSP-safe Flutter build</td></tr>
+      <tr><td><b>P0-06</b></td><td>Same-field conflict policy, then the live two-instance run (different-field writes now merge)</td></tr>
+      <tr><td><b>P0-17</b></td><td>Clinical sign-off on the AI eval set; the FR/EN eval, prompt-injection suite and cost caps are in the repo</td></tr>
+      <tr><td><b>P0-10</b></td><td>Git-history PHI scrub — the scan is done and found two wallet blobs; the rewrite needs the owner's approval</td></tr>
+      <tr><td><b>P1-14 / P2-01–03</b></td><td>Monolith split, bundled fonts, versioned PWA cache, OpenAPI contract</td></tr>
+      <tr><td><b>L-14</b></td><td>CSP-safe Flutter build (CanvasKit currently needs <code>unsafe-eval</code>)</td></tr>
+      <tr><td><b>Closed</b></td><td>P1-01 index benchmark, P1-05 consent + outbox transaction, L-10 dormant PIN reset, L-16 per-entity sessions, L-23 idempotency keys, P2-05 dependency automation, P2-06 JSON guard</td></tr>
     </tbody>
   </table>
 </section>
@@ -186,11 +186,11 @@
       <li><b>Create Project</b> → name it <code>samba-health</code>.</li>
       <li><b>Create a cluster</b> → <b>M0 Free</b> for staging now. Production moves to M10 in Step 8.</li>
       <li><b>Database Access → Add New Database User</b>: username <code>samba-api</code>, password auth, role <b><code>readWrite</code> on database <code>samba</code></b> (not admin).</li>
-      <li><b>Network Access → Add IP Address</b>: add Railway’s egress IP if it is static. Otherwise add <code>0.0.0.0/0</code> temporarily for the pilot and tighten it before real patient data.</li>
+      <li><b>Network Access → Add IP Address</b>: Render free instances have no fixed egress IP, so add <code>0.0.0.0/0</code> temporarily for the pilot and tighten it before real patient data.</li>
       <li><b>Connect → Drivers → Node.js</b> → copy the <code>mongodb+srv://…</code> string.</li>
     </ul>
     <p class="small"><b>URL-encode</b> special characters in the password: <code>@</code> → <code>%40</code>, <code>#</code> → <code>%23</code>.</p>
-    <p class="small"><b>Test locally before Railway:</b></p>
+    <p class="small"><b>Test locally before Render:</b></p>
     <pre><code>cd ehealth/backend
 npm install
 MONGODB_URI="mongodb+srv://samba-api:PASSWORD@cluster0.xxxxx.mongodb.net/" \
@@ -221,13 +221,13 @@ MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs</code></
 <!-- STEP 3 -->
 <section class="section">
   <div class="step">
-    <div class="step-head"><span class="num">3</span><h3>Deploy the backend on Railway</h3><span class="time">15 min</span></div>
+    <div class="step-head"><span class="num">3</span><h3>Deploy the backend on Render</h3><span class="time">15 min</span></div>
     <ul class="check">
-      <li>Open <a href="https://railway.com">railway.com</a> → <b>Login with GitHub</b>.</li>
-      <li><b>New Project → Deploy from GitHub repo</b> → choose <code>DominiqueOthniel/ehealth</code>. Railway reads <code>railway.toml</code> and the root <code>Dockerfile</code>.</li>
-      <li>Service → <b>Variables</b> → paste the required values below.</li>
+      <li>Open <a href="https://dashboard.render.com">dashboard.render.com</a> → <b>New → Web Service</b> → connect <code>DominiqueOthniel/ehealth</code>.</li>
+      <li>Runtime <b>Docker</b>, branch <code>feat/phase4-patient-rights</code> (or <code>main</code> once merged), plan <b>Free</b>, health check <code>/health</code>. Render reads <code>render.yaml</code> and the root <code>Dockerfile</code>.</li>
+      <li>Service → <b>Environment</b> → add the required values below, then <b>Manual Deploy</b>.</li>
     </ul>
-    <p class="small"><b>Generate the two secrets locally:</b></p>
+    <p class="small"><b>AI companion:</b> the Groq key is already set; the companion now reports configured. This is independent of SMS/media. <b>Generate the two secrets locally:</b></p>
     <pre><code>node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"</code></pre>
     <table>
       <thead><tr><th style="width:36%">Variable</th><th>Value</th></tr></thead>
@@ -250,20 +250,15 @@ MONGODB_URI="mongodb+srv://..." node scripts/migrate-store-to-mongo.mjs</code></
     </table>
     <ul class="check">
       <li><b>Settings → Networking → Generate Domain</b> → copy the public HTTPS URL.</li>
-      <li>Railway redeploys automatically on every <code>git push</code>. Manual redeploy: <b>Deployments → ⋯ → Redeploy</b>, or use the CLI below.</li>
+      <li>Render redeploys on every <code>git push</code> to the connected branch. Manual redeploy: <b>Manual Deploy → Deploy latest commit</b>; logs are under <b>Logs</b>.</li>
     </ul>
-    <pre><code>npm i -g @railway/cli
-railway login
-railway link
-railway up          # deploy the current folder
-railway logs        # watch the boot</code></pre>
-    <pre><code>curl -s https://YOUR-APP.up.railway.app/health
+    <pre><code>curl -s https://samba-health.onrender.com/health
 # {"ok":true,"service":"samba-health-api"}
 
 curl -s -H "Authorization: Bearer YOUR_HEALTH_TOKEN" \
-  https://YOUR-APP.up.railway.app/health/details</code></pre>
+  https://samba-health.onrender.com/health/details</code></pre>
     <div class="verify"><b>Pass:</b> <code>/health</code> is ok; <code>/health/details</code> shows <code>"store":{"mode":"mongo","connected":true}</code> and <code>lastError: null</code>.</div>
-    <p class="link">Railway CLI docs: <a href="https://docs.railway.com/guides/cli">docs.railway.com/guides/cli</a></p>
+    <p class="link">Render Docker docs: <a href="https://render.com/docs/docker">render.com/docs/docker</a></p>
   </div>
 </section>
 
@@ -271,53 +266,54 @@ curl -s -H "Authorization: Bearer YOUR_HEALTH_TOKEN" \
 <section class="section">
   <div class="step">
     <div class="step-head"><span class="num">4</span><h3>Build and install the mobile app</h3><span class="time">10 min</span></div>
-    <p class="small">The phone is the client; the backend lives on Railway. Rebuild the APK when the API URL changes. You can also change it inside the app at <b>Profile → Shared API</b>.</p>
+    <p class="small">The phone is the client; the backend lives on Render. Rebuild the APK when the API URL changes. You can also change it inside the app at <b>Profile → Shared API</b>.</p>
     <pre><code>cd ehealth/apps/patient
 flutter pub get
 flutter build apk --release \
-  --dart-define=SAMBA_API=https://YOUR-APP.up.railway.app</code></pre>
+  --dart-define=SAMBA_API=https://samba-health.onrender.com</code></pre>
     <p class="small">APK output:</p>
     <pre><code>build/app/outputs/flutter-apk/app-release.apk</code></pre>
     <p class="small">iOS (macOS + Xcode only):</p>
     <pre><code>flutter build ipa --release \
-  --dart-define=SAMBA_API=https://YOUR-APP.up.railway.app</code></pre>
-    <div class="verify"><b>Pass:</b> the APK installs, the patient registers, the OTP arrives by email, and sign-in reaches the Railway API.</div>
+  --dart-define=SAMBA_API=https://samba-health.onrender.com</code></pre>
+    <div class="verify"><b>Pass:</b> the APK installs, the patient registers, the OTP arrives by email, and sign-in reaches the Render API.</div>
     <p class="link">Flutter Android deployment: <a href="https://docs.flutter.dev/deployment/android">docs.flutter.dev/deployment/android</a></p>
   </div>
 
   <div class="step">
-    <div class="step-head"><span class="num">5</span><h3>Turn on real SMS (Twilio)</h3><span class="time">20 min · optional if email is enough</span></div>
+    <div class="step-head"><span class="num">5</span><h3>Turn on real SMS — free test key first (eSMS Africa)</h3><span class="time">20 min · optional if email is enough</span></div>
     <ul class="check">
-      <li><a href="https://www.twilio.com">twilio.com</a> → sign up → open the <a href="https://console.twilio.com">console</a>.</li>
-      <li>Buy or verify a sender, and add a destination number to the verified list on a trial account.</li>
-      <li>Copy <b>Account SID</b>, <b>Auth Token</b> and the <b>From</b> number.</li>
-      <li>Add to Railway, then redeploy:</li>
+      <li><a href="https://sms.esmsafrica.io">sms.esmsafrica.io</a> → create a free account. No card is needed for the <b>test key</b>.</li>
+      <li><b>API Keys → Create key → test environment</b> → copy the <code>esms_test_…</code> key. Test sends are simulated and cost nothing.</li>
+      <li>For a real handset, raise a sender ID (the dashboard handles CM registration) and top up a small balance; live SMS is about <b>XAF 20–30</b> each.</li>
+      <li>Add the key to Render, then redeploy:</li>
     </ul>
-    <pre><code>TWILIO_ACCOUNT_SID=...
-TWILIO_AUTH_TOKEN=...
-TWILIO_FROM=+1...</code></pre>
-    <div class="verify"><b>Pass:</b> a throwaway patient receives the 6-digit code on a real phone.</div>
-    <p class="callout amber" style="margin-bottom:1mm;"><span class="label">Cameroon note</span>Twilio explicitly supports sending SMS to Cameroon. Africa’s Talking does not have local Cameroon SMS coverage — do not plan the pilot around it.</p>
-    <p class="link">Twilio Cameroon guidelines: <a href="https://www.twilio.com/en-us/guidelines/cm/sms">twilio.com/en-us/guidelines/cm/sms</a> · Repo guide: <code>docs/sms-email-setup.md</code></p>
+    <pre><code>ESMS_API_KEY=esms_test_...
+ESMS_SENDER_ID=SambaHealth   # optional in test mode; required for live CM sends</code></pre>
+    <div class="verify"><b>Pass (free):</b> the API reports <code>"provider":"esms"</code> and eSMS shows the simulated message. <b>Pass (live):</b> a throwaway patient receives the 6-digit code on a real phone.</div>
+    <p class="callout amber" style="margin-bottom:1mm;"><span class="label">Free options, honestly</span>eSMS gives a free <b>test</b> key and direct MTN/Orange/Nexttel routes, but real SMS is paid per message. Tekhook advertises <b>1,000 free credits, no card</b> for a first real-SMS trial. Twilio’s trial credit still works but expires. Africa’s Talking has no local Cameroon coverage. Email (Brevo) remains the only permanently free delivery channel.</p>
+    <p class="link">eSMS API docs: <a href="https://docs.esmsafrica.io/docs/api-reference/sms/send">docs.esmsafrica.io</a> · Tekhook trial: <a href="https://tekhook.co/pricing">tekhook.co/pricing</a> · Repo guide: <code>docs/sms-email-setup.md</code></p>
   </div>
 </section>
 
 <!-- STEP 6 -->
 <section class="section">
   <div class="step">
-    <div class="step-head"><span class="num">6</span><h3>Move media to object storage (Cloudflare R2)</h3><span class="time">20 min</span></div>
+    <div class="step-head"><span class="num">6</span><h3>Move media to object storage (Backblaze B2)</h3><span class="time">20 min</span></div>
     <ul class="check">
-      <li><a href="https://dash.cloudflare.com">dash.cloudflare.com</a> → <b>R2</b> → <b>Create bucket</b> <code>samba-media</code> (keep it private).</li>
-      <li><b>Manage R2 API Tokens</b> → create a token with <b>Object Read &amp; Write</b> on that bucket.</li>
-      <li>Copy the Access Key ID, Secret Access Key, and endpoint <code>https://&lt;account-id&gt;.r2.cloudflarestorage.com</code>.</li>
+      <li><a href="https://www.backblaze.com/cloud-storage">backblaze.com/cloud-storage</a> → <b>Get Started Free</b>. <b>No credit card is required</b>; the first <b>10 GB</b> are free.</li>
+      <li><b>Buckets → Create Bucket</b> → name <code>samba-media</code>, <b>Private</b>, note the region (e.g. <code>us-west-004</code>).</li>
+      <li><b>Application Keys → Add a New Application Key</b> → allow access to that bucket only, read/write. Copy the key ID and secret once.</li>
+      <li>Endpoint is <code>https://s3.&lt;region&gt;.backblazeb2.com</code>. Keep the bucket private: the API proxies <code>/media/:key</code> through its existing S3 adapter.</li>
     </ul>
     <pre><code>S3_BUCKET=samba-media
-S3_REGION=auto
-S3_ENDPOINT=https://&lt;account-id&gt;.r2.cloudflarestorage.com
+S3_REGION=us-west-004
+S3_ENDPOINT=https://s3.us-west-004.backblazeb2.com
 S3_ACCESS_KEY_ID=...
 S3_SECRET_ACCESS_KEY=...</code></pre>
     <div class="verify"><b>Pass:</b> upload an avatar, redeploy the service, and the avatar still loads — media no longer lives on ephemeral disk.</div>
-    <p class="link">R2 docs: <a href="https://developers.cloudflare.com/r2/">developers.cloudflare.com/r2</a></p>
+    <p class="callout amber" style="margin-bottom:1mm;"><span class="label">Why B2 instead of R2</span>Cloudflare R2 also has a 10 GB free tier, but enabling it requires a payment method. B2’s 10 GB is free without a card and the API is S3-compatible, so no code changes are needed.</p>
+    <p class="link">B2 S3 docs: <a href="https://www.backblaze.com/docs/cloud-storage-s3-compatible-api">backblaze.com/docs/cloud-storage-s3-compatible-api</a></p>
   </div>
 
   <div class="step">
@@ -326,11 +322,11 @@ S3_SECRET_ACCESS_KEY=...</code></pre>
       <li>Open <a href="https://github.com/DominiqueOthniel/ehealth/actions">github.com/DominiqueOthniel/ehealth/actions</a> → enable Actions if prompted → push a commit.</li>
       <li>Wait for the <code>ci.yml</code> workflow: backend tests, Flutter analyze/test, provider <code>tsc</code>, Docker build and container boot.</li>
       <li>Repo <b>Settings → Branches → Add branch protection rule</b> → require the CI check on <code>main</code>.</li>
-      <li>Railway: <b>Environments → New Environment</b> → name <code>staging</code>, duplicate variables, use <code>MONGODB_DB=samba_staging</code>.</li>
+      <li>Render: <b>New → Web Service</b> → same repo and Dockerfile, name <code>samba-health-staging</code>, duplicate the variables with <code>MONGODB_DB=samba_staging</code>.</li>
       <li>Run the staging smoke script:</li>
     </ul>
     <pre><code>cd ehealth
-SMOKE_BASE_URL=https://YOUR-STAGING.up.railway.app \
+SMOKE_BASE_URL=https://samba-health-staging.onrender.com \
 SMOKE_PATIENT_PHONE=... SMOKE_PATIENT_PIN=... \
 SMOKE_PROVIDER_USERNAME=admin SMOKE_PROVIDER_PIN=... \
 node scripts/verify-live/staging-smoke.mjs</code></pre>
@@ -338,10 +334,10 @@ node scripts/verify-live/staging-smoke.mjs</code></pre>
       <li>Install k6: <a href="https://grafana.com/docs/k6/latest/set-up/install-k6/">grafana.com/docs/k6/latest/set-up/install-k6</a>.</li>
       <li>Seed 500 synthetic patients, then run the scenario:</li>
     </ul>
-    <pre><code>LOAD_BASE_URL=https://YOUR-STAGING.up.railway.app LOAD_COUNT=500 \
+    <pre><code>LOAD_BASE_URL=https://samba-health-staging.onrender.com LOAD_COUNT=500 \
   node scripts/load/seed-patients.mjs
 
-BASE_URL=https://YOUR-STAGING.up.railway.app k6 run scripts/load/k6-500.js</code></pre>
+BASE_URL=https://samba-health-staging.onrender.com k6 run scripts/load/k6-500.js</code></pre>
     <div class="verify"><b>Pass:</b> CI green; p95 &lt; 500 ms and error rate &lt; 1% at 500 VUs (then repeat at 1,000). Record the numbers.</div>
   </div>
 </section>
@@ -372,7 +368,7 @@ node restore-store.mjs ../backups/preflight.json --dry-run</code></pre>
     <pre><code>cd ehealth
 MONGODB_TEST_URI="mongodb+srv://..." \
   node scripts/verify-live/two-instance.mjs</code></pre>
-    <div class="verify"><b>Pass:</b> the script exits 0. Only then scale Railway to two replicas; otherwise keep one instance. Same-document concurrent writes are still last-writer-wins — that is code item P0-06.</div>
+    <div class="verify"><b>Pass:</b> the script exits 0. Only then scale Render to two instances; otherwise keep one. Different-field writes to the same document now merge; two writes to the <b>same field</b> are still last-writer-wins — that is the remaining P0-06 item.</div>
   </div>
 </section>
 
@@ -383,7 +379,7 @@ MONGODB_TEST_URI="mongodb+srv://..." \
     <ul class="check">
       <li><b>DPIA, processor agreements (DPAs), 72-hour breach runbook</b> — name an owner and record the sign-off. Reference: <a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/accountability-and-governance/data-protection-impact-assessments-dpias/">ICO DPIA guidance</a> (use local counsel for Cameroon).</li>
       <li><b>Retention approval (L-26):</b> approve or change <code>RETENTION_INACTIVE_DAYS</code> (currently 3,650) and the reminder quiet hours (21:00–08:00).</li>
-      <li><b>Alerts:</b> connect Railway logs to your log drain / error tracker; alert on <code>loginLockouts</code> and the 5xx rate.</li>
+      <li><b>Alerts:</b> connect Render logs to your log drain / error tracker; alert on <code>loginLockouts</code> and the 5xx rate.</li>
       <li><b>PHI in git history:</b> <code>git log --all --oneline -- backend/store.json</code>. If anything appears, plan a scrub with <a href="https://github.com/newren/git-filter-repo">git-filter-repo</a> and rotate secrets.</li>
       <li><b>Demo accounts:</b> confirm <code>DEMO_CLINICIANS=false</code> and delete any old demo clinician rows from production.</li>
       <li><b>Push reminders:</b> reminder scheduling is ready in the backend, but delivery needs a gateway at <code>PUSH_GATEWAY_URL</code> that accepts <code>POST {token,title,body,data}</code> and calls FCM/APNs. Until then reminders fall back to SMS.</li>
@@ -397,9 +393,9 @@ MONGODB_TEST_URI="mongodb+srv://..." \
     <tbody>
       <tr><td>1</td><td>Atlas cluster + test boot (Step 1)</td><td>store data in the cloud</td></tr>
       <tr><td>2</td><td>Brevo email (Step 2)</td><td>satisfy production boot guard</td></tr>
-      <tr><td>3</td><td>Railway deploy + health check (Step 3)</td><td>use a real API URL</td></tr>
+      <tr><td>3</td><td>Render deploy + health check (Step 3)</td><td>use a real API URL</td></tr>
       <tr><td>4</td><td>APK build (Step 4)</td><td>test on a phone</td></tr>
-      <tr><td>5</td><td>Twilio + R2 when ready (Steps 5–6)</td><td>real SMS and durable media</td></tr>
+      <tr><td>5</td><td>eSMS test key + B2 when ready (Steps 5–6)</td><td>SMS path proven and durable media</td></tr>
       <tr><td>6</td><td>CI + staging + load (Step 7)</td><td>evidence for the pilot gate</td></tr>
       <tr><td>7</td><td>PITR + two-instance (Steps 8–9)</td><td>backup and scale evidence</td></tr>
       <tr><td>8</td><td>Legal (Step 10)</td><td>permission to pilot</td></tr>
@@ -416,10 +412,11 @@ MONGODB_TEST_URI="mongodb+srv://..." \
     <thead><tr><th style="width:26%">Service</th><th>Link</th></tr></thead>
     <tbody>
       <tr><td>MongoDB Atlas</td><td><a href="https://cloud.mongodb.com">cloud.mongodb.com</a> · <a href="https://www.mongodb.com/docs/atlas/">docs</a></td></tr>
-      <tr><td>Railway</td><td><a href="https://railway.com">railway.com</a> · <a href="https://docs.railway.com/guides/cli">CLI docs</a></td></tr>
+      <tr><td>Render</td><td><a href="https://dashboard.render.com">dashboard.render.com</a> · <a href="https://render.com/docs/docker">Docker docs</a></td></tr>
       <tr><td>Brevo</td><td><a href="https://www.brevo.com">brevo.com</a> · <a href="https://developers.brevo.com">developers.brevo.com</a></td></tr>
-      <tr><td>Twilio</td><td><a href="https://console.twilio.com">console.twilio.com</a> · <a href="https://www.twilio.com/en-us/guidelines/cm/sms">Cameroon SMS</a></td></tr>
-      <tr><td>Cloudflare R2</td><td><a href="https://dash.cloudflare.com">dash.cloudflare.com</a> · <a href="https://developers.cloudflare.com/r2/">docs</a></td></tr>
+      <tr><td>eSMS Africa</td><td><a href="https://sms.esmsafrica.io">sms.esmsafrica.io</a> · <a href="https://docs.esmsafrica.io/docs/api-reference/sms/send">SMS API</a></td></tr>
+      <tr><td>Twilio (fallback)</td><td><a href="https://console.twilio.com">console.twilio.com</a> · <a href="https://www.twilio.com/en-us/guidelines/cm/sms">Cameroon SMS</a></td></tr>
+      <tr><td>Backblaze B2</td><td><a href="https://www.backblaze.com/cloud-storage">cloud-storage</a> · <a href="https://www.backblaze.com/docs/cloud-storage-s3-compatible-api">S3 API</a></td></tr>
       <tr><td>k6</td><td><a href="https://grafana.com/docs/k6/latest/set-up/install-k6/">install guide</a></td></tr>
       <tr><td>GitHub Actions</td><td><a href="https://github.com/DominiqueOthniel/ehealth/actions">this repository</a></td></tr>
       <tr><td>Flutter Android</td><td><a href="https://docs.flutter.dev/deployment/android">deployment guide</a></td></tr>
@@ -429,8 +426,8 @@ MONGODB_TEST_URI="mongodb+srv://..." \
   </table>
 
   <div class="footer">
-    Samba Health · External Roadmap · 8 November 2026 · Companion to Samba-Health-Fix-Plan.pdf.
-    Commands assume the repository root. Never commit credentials; Railway variables are secrets.
+    Samba Health · External Roadmap · 9 November 2026 · Companion to Samba-Health-Fix-Plan.pdf.
+    Commands assume the repository root. Never commit credentials; Render environment variables are secrets.
   </div>
 </section>
 

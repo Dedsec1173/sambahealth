@@ -23,10 +23,11 @@ function flag(env, key, fallback = false) {
 
 /** Which SMS/email providers the current environment variables would enable. */
 export function describeProviders(env = process.env) {
-  const sms =
-    value(env, "TWILIO_ACCOUNT_SID") &&
-    value(env, "TWILIO_AUTH_TOKEN") &&
-    value(env, "TWILIO_FROM")
+  const sms = value(env, "ESMS_API_KEY")
+    ? "esms"
+    : value(env, "TWILIO_ACCOUNT_SID") &&
+        value(env, "TWILIO_AUTH_TOKEN") &&
+        value(env, "TWILIO_FROM")
       ? "twilio"
       : value(env, "AFRICASTALKING_USERNAME") && value(env, "AFRICASTALKING_API_KEY")
         ? "africastalking"
@@ -118,7 +119,7 @@ export function validateProductionConfig(env = process.env) {
   }
   if (!anyProvider) {
     errors.push(
-      "No SMS or email provider is configured. Set TWILIO_* / AFRICASTALKING_* and/or BREVO_* / RESEND_*.",
+      "No SMS or email provider is configured. Set ESMS_* / TWILIO_* / AFRICASTALKING_* and/or BREVO_* / RESEND_*.",
     );
   }
   if (otpEcho) {

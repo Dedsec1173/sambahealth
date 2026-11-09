@@ -7,8 +7,9 @@
 # Atlas: allow Render's outbound traffic (0.0.0.0/0 for the pilot) under
 # Network Access; Render free instances have no fixed egress IP.
 #
-# Free instances sleep after 15 minutes idle. Media needs Cloudflare R2 (S3_*)
-# because the free plan has no persistent disk; without it, avatars live on the
+# Free instances sleep after 15 minutes idle. Media needs S3-compatible storage
+# (Backblaze B2 has a 10 GB free tier and needs no card; R2 also works) because
+# the free plan has no persistent disk; without it, avatars live on the
 # container filesystem and disappear on the next deploy.
 
 services:
@@ -37,6 +38,20 @@ services:
         sync: false
       - key: BREVO_SENDER_NAME
         value: Samba Health
+      - key: ESMS_API_KEY
+        sync: false
+      - key: ESMS_SENDER_ID
+        sync: false
+      - key: S3_BUCKET
+        sync: false
+      - key: S3_REGION
+        sync: false
+      - key: S3_ENDPOINT
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
       - key: AUTH_OTP_ECHO
         value: "false"
       - key: REQUIRE_VERIFIED

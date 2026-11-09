@@ -49,7 +49,7 @@ the whole product is production-ready.
 | P0-09 | Avatars on ephemeral disk | S3-compatible adapter with SigV4, local fallback, private-bucket media proxy | `s3-media.test.mjs`; live bucket **not run** — L-03 |
 | P1-01 | Username/roster scans | ✅ Username index extracted to `username-index.mjs` and benchmarked at 10k/100k/1M wallets; clinician-roster and consent indexes remain invalidated on writes and change-stream updates | `username-index.test.mjs`; `node benchmark-indexes.mjs 10000 100000 1000000` → p95 lookup 0.8/0.9/1.5 µs, rebuild 13.5 ms/152.8 ms/3.6 s, heap 19/79/461 MB. The 1M rebuild cost is a boot-time memory limit, not a per-request scan |
 | P1-02 | Full-wallet responses | `GET /v1/wallet/summary` projection; opt-in cursor pagination on refills and thread messages | `pagination.test.mjs` |
-| P1-05 | Notification/audit partial failure | Durable outbox rows with retry, jitter, dead-letter state, and a flushed `sending` lease before provider calls; reminder request returns after enqueue | `outbox.test.mjs`; at-least-once after a post-send crash |
+| P1-05 | Notification/audit partial failure | Durable outbox rows with retry, jitter, dead-letter state, a flushed `sending` lease before provider calls, and a single MongoDB transaction for the care-link/message/outbox batch; reminder request returns after enqueue | `outbox.test.mjs`, `store.test.mjs` (live rollback); at-least-once after a post-send crash, and delivery remains at-least-once by design |
 | P1-06 | Notifications block requests | Live reminders no longer await the SMS/email gateway; OTP stays synchronous by design | `outbox.test.mjs`, provider-panel tests |
 
 **Phase 2 exit test is not met yet.** The API still hydrates the whole dataset into one
@@ -117,7 +117,7 @@ queue are implemented.
 | ID | Finding | Target phase | Notes |
 | --- | --- | --- | --- |
 | P0-06 | Whole-store rewrite, single writer, 5 s loss window | Phase 2 remaining | 🟡 Per-document writes, field-level `$set`/`$unset` merging and change-stream apply are implemented and verified against Atlas. A live two-instance run is still required; two writes to the **same field** remain last-writer-wins. |
-| P0-09 | Media on ephemeral disk | Phase 2 | 🟡 S3-compatible adapter and private-bucket proxy are tested with a fake transport; a real bucket/CDN upload is still external. |
+| P0-09 | Media on ephemeral disk | Phase 2 | 🟡 S3-compatible adapter and private-bucket proxy are tested with a fake transport. The free route is documented: Backblaze B2 (10 GB, no card), configured through the existing `S3_*` variables. A real bucket upload is still external. |
 | P0-11 | No dependable backups | Phase 2 remaining | 🟡 Encryption, scheduler and restore CLI are verified locally; Atlas M10+ PITR and a timed off-host restore drill remain external. |
 | P0-12 | No CI/CD gate | Phase 3 | 🟡 `.github/workflows/ci.yml` now runs backend tests with Mongo, all-module syntax checks, Flutter analyze/test, provider `tsc`, Docker build, and a container boot/sign-in/logout probe. Staging smoke tooling exists. The workflow has not run on GitHub yet; staging deployment, branch protection and remote promotion are still missing. |
 | P0-16 | No export, deletion or retention | Phase 4 | 🟡 Export, deletion with legal hold, retention sweep and hash-chained audit are implemented and tested over HTTP, and the patient app now exposes export and deletion at `Profile → Data & privacy`. Remaining: legal retention periods (L-26); avatar erasure is implemented. |
@@ -125,7 +125,7 @@ queue are implemented.
 | P1-01 | Auth and consent scan all memory | Phase 2 remaining | ✅ Username index is a shared module (`username-index.mjs`) and is benchmarked at 10k/100k/1M wallets: p95 lookup 0.8/0.9/1.5 µs, rebuild 13.5 ms/152.8 ms/3.6 s, heap 19/79/461 MB. Clinician-roster and consent indexes were already invalidated on writes/change streams. |
 | P1-02 | Full-wallet responses | Phase 2 | ✅ `GET /v1/wallet/summary` plus opt-in cursor pages (50 default, 200 max) on refills and thread messages. |
 | P1-03 | No HTTP caching/ETags | Phase 4 | ✅ Wallet snapshots and static files revalidate with ETag/304; the production web build fingerprints the entrypoint URL (`?v=<content hash>`) so it is served `immutable`; PHI stays `no-store`. |
-| P1-05 | Consent/audit/notification can partially fail | Phase 2 | 🟡 Reminders use a durable outbox; the outbox row is not written in the same MongoDB transaction as the consent change, and delivery is at-least-once. |
+| P1-05 | Consent/audit/notification can partially fail | Phase 2 | ✅ `flushAtomic()` runs the whole pending batch inside one Mongo session with snapshot read concern and majority write concern. The manual reminder route, the reminder sweep and the appointment sweep commit the care-link update, thread message, audit line and outbox rows together; a failed batch rolls all of them back (live Atlas failure-injection test). Delivery itself remains at-least-once by design. |
 | P1-06 | Notifications block the request | Phase 2 | 🟡 Live reminders enqueue and return; OTP delivery stays synchronous because sign-in needs the code. |
 | P1-07 | Offline queue only covers consent | Phase 4 | ✅ Profile, messages, appointments and appointment negotiation queue with idempotency keys and pending state; consent behaviour is unchanged. |
 | P1-08 | Live SMS/email never verified | Phase 3 | Controlled test send, callbacks, delivery alert |
@@ -138,8 +138,8 @@ queue are implemented.
 | P2-01 | Google Fonts fetched at runtime | Phase 5 | Bundle fonts or use system fonts |
 | P2-02 | PWA/service worker disabled | Phase 5 | Versioned cache and safe update flow |
 | P2-03 | No API contract | Phase 5 | OpenAPI spec, contract tests, typed clients |
-| P2-05 | No dependency automation | Phase 5 | Dependabot/Renovate, weekly audit, pinned Node, SBOM |
-| P2-06 | JSON fallback trap | Phase 0/1 (partly) | Production already refuses JSON; keep JSON only for local dev |
+| P2-05 | No dependency automation | Phase 5 | ✅ `.github/dependabot.yml` opens grouped weekly npm (backend, provider), pub (patient) and GitHub Actions updates. CI audits production dependencies at `--audit-level=high` and publishes a CycloneDX SBOM for the backend. Node stays on the CI/Docker major version (22). |
+| P2-06 | JSON fallback trap | Phase 0/1 (partly) | ✅ `config.mjs` fails closed when production has no `MONGODB_URI` (`config.test.mjs`: "missing MONGODB_URI fails closed"); the JSON store remains the explicit local-dev path only. |
 
 ## 5. Rules for closing a row
 

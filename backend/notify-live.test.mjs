@@ -26,6 +26,8 @@ const PROVIDER_ENV_KEYS = [
   "BREVO_SENDER_NAME",
   "RESEND_API_KEY",
   "RESEND_FROM",
+  "ESMS_API_KEY",
+  "ESMS_SENDER_ID",
   "AFRICASTALKING_USERNAME",
   "AFRICASTALKING_API_KEY",
   "AFRICASTALKING_SENDER_ID",
@@ -83,7 +85,71 @@ function form(body) {
 }
 
 // ---------------------------------------------------------------------------
-// Twilio (the recommended Cameroon SMS route)
+// eSMS Africa (first choice for Cameroon: free test key, direct local routes)
+// ---------------------------------------------------------------------------
+
+test("eSMS Africa: live SMS posts JSON with Bearer auth and the sender id", async () => {
+  await withProviders(
+    {
+      ESMS_API_KEY: "esms_test_key",
+      ESMS_SENDER_ID: "SambaHealth",
+      NOTIFY_DEFAULT_COUNTRY: "237",
+    },
+    () => response(200, { id: "msg_1", status: "queued" }),
+    async (notify, calls) => {
+      assert.equal(notify.providerStatus().sms, "esms");
+      const result = await notify.sendSms({ to: "677124408", message: "Your code is 123456" });
+
+      assert.equal(result.ok, true);
+      assert.equal(result.provider, "esms");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, "https://sms.esmsafrica.io/api/messages/send");
+      assert.equal(calls[0].method, "POST");
+      assert.equal(calls[0].headers.Authorization, "Bearer esms_test_key");
+      assert.equal(calls[0].headers["Content-Type"], "application/json");
+      assert.deepEqual(JSON.parse(calls[0].body), {
+        to: "+237677124408",
+        text: "Your code is 123456",
+        sender_id: "SambaHealth",
+      });
+    },
+  );
+});
+
+test("eSMS Africa wins the SMS slot when it is configured alongside Twilio", async () => {
+  await withProviders(
+    {
+      ESMS_API_KEY: "esms_live_key",
+      TWILIO_ACCOUNT_SID: "AC_x",
+      TWILIO_AUTH_TOKEN: "t",
+      TWILIO_FROM: "+1555",
+    },
+    () => response(200, { id: "msg_2", status: "sent" }),
+    async (notify, calls) => {
+      assert.equal(notify.providerStatus().sms, "esms");
+      const result = await notify.sendSms({ to: "677124408", message: "hi" });
+      assert.equal(result.ok, true);
+      assert.equal(calls.length, 1, "the Twilio branch must not also be called");
+      assert.match(calls[0].url, /esmsafrica\.io/);
+    },
+  );
+});
+
+test("eSMS Africa: a rejected message surfaces the API detail", async () => {
+  await withProviders(
+    { ESMS_API_KEY: "esms_test_key" },
+    () => response(403, { detail: "sender_id_required" }),
+    async (notify) => {
+      const result = await notify.sendSms({ to: "677124408", message: "hi" });
+      assert.equal(result.ok, false);
+      assert.equal(result.provider, "esms");
+      assert.equal(result.error, "sender_id_required");
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Twilio (international fallback)
 // ---------------------------------------------------------------------------
 
 test("Twilio: live SMS posts to the account Messages endpoint with Basic auth", async () => {

@@ -90,7 +90,27 @@ Confirm it in Brevo's **Statistics → Email → Logs** (shows delivered/blocked
 
 Both providers are already supported in the code — switching is an env change, not a code change.
 
-### Recommended for the pilot: Twilio
+### Free-first choice: eSMS Africa (direct Cameroon routes)
+
+eSMS Africa has direct MTN, Orange, Nexttel and Camtel routes and, unlike Africa's Talking, a **free test key that needs no card**. Test sends are simulated; a live send costs roughly **XAF 20–30 per SMS** after a small top-up.
+
+1. Create an account at [sms.esmsafrica.io](https://sms.esmsafrica.io).
+2. **API Keys → Create key → test environment** → copy the `esms_test_…` key.
+3. For real handset delivery, raise a sender ID in the dashboard and top up; the same API key switches to `esms_live_…`.
+4. Set the variables and restart.
+
+| Env var | Value |
+|---|---|
+| `ESMS_API_KEY` | `esms_test_...` or `esms_live_...` |
+| `ESMS_SENDER_ID` | approved sender ID; optional in test mode, required for live CM sends |
+
+The adapter posts JSON to `https://sms.esmsafrica.io/api/messages/send` with a Bearer key. It is selected before Africa's Talking and Twilio when `ESMS_API_KEY` is present.
+
+### Alternative free real-SMS trial: Tekhook
+
+[Tekhook](https://tekhook.co/pricing) advertises **1,000 free SMS credits, no card**, with direct Cameroon routes. Its REST API details are account-gated, so the repo has no adapter yet. If you create an account and want it wired in, send the endpoint + auth header and it is a ~20-line branch in `backend/notify.mjs`.
+
+### International fallback: Twilio
 
 Twilio explicitly supports sending SMS to Cameroon ([Cameroon SMS guidelines](https://www.twilio.com/en-us/guidelines/cm/sms)):
 
@@ -142,7 +162,9 @@ When you pick one, the integration is the same shape as Twilio (`POST` + credent
 | Option | Effort | Good for |
 |---|---|---|
 | **Email only** (Brevo) | 15 min, free | Proving the whole pipeline end-to-end today, no phone needed |
-| **Twilio trial** + verify your own number | 20 min | Proving SMS delivery on a real handset |
+| **eSMS Africa test key** | 10 min, free | Proving the eSMS branch and payload without spending credit (simulated delivery) |
+| **Tekhook 1,000 free credits** | 15 min, no card | A first real SMS on a real handset, subject to their account approval |
+| **Twilio trial** + verify your own number | 20 min | Proving SMS delivery on a real handset (trial credit expires) |
 | **Someone else's phone** (colleague/family, any country) | 5 min | Quick SMS proof — the destination can be any supported country |
 | **Africa's Talking sandbox** + your number on their recipient list | 20 min | A provider-side sandbox proving the AT integration branch |
 | **Stay in log mode** | 0 min | Local dev and CI — the code is printed in the server log, `devOtp` keeps the app usable |
@@ -165,9 +187,9 @@ export TWILIO_ACCOUNT_SID=... TWILIO_AUTH_TOKEN=... TWILIO_FROM=+1...
 node server.mjs
 ```
 
-### Railway (production)
+### Render (production)
 
-*Service → Variables → New Variable*, add each one, then **redeploy** (env changes need a restart).
+*Service → Environment → Add Environment Variable*, add each one, then **Manual Deploy → Deploy latest commit** (env changes need a restart).
 Do **not** set secrets in Netlify — the API holds them, the patient web build only talks to the API.
 
 ### Rules
@@ -194,16 +216,18 @@ Do **not** set secrets in Netlify — the API holds them, the patient web build 
 | `REMINDER_SWEEP_MINUTES` | `60` | interval of the unattended consent-reminder sweep; `0` disables the timer |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | — | email (Brevo) |
 | `RESEND_API_KEY`, `RESEND_FROM` | — | email fallback (Resend) |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | SMS (Twilio) |
+| `ESMS_API_KEY`, `ESMS_SENDER_ID` | — | SMS (eSMS Africa, first choice) |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | SMS (Twilio fallback) |
 | `AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`, `AFRICASTALKING_SENDER_ID` | — | SMS (Africa's Talking) |
+| `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | avatar storage (Backblaze B2 or any S3-compatible store) |
 
-Provider auto-selection: **SMS** tries Africa's Talking, then Twilio. **Email** tries Brevo, then Resend. Whichever credentials are present is used — no other switch to set.
+Provider auto-selection: **SMS** tries eSMS Africa, then Africa's Talking, then Twilio. **Email** tries Brevo, then Resend. Whichever credentials are present is used — no other switch to set.
 
 ---
 
 ## 6. Go-live checklist
 
-1. [ ] Brevo sender verified, `BREVO_API_KEY` + `BREVO_SENDER_EMAIL` set on Railway.
+1. [ ] Brevo sender verified, `BREVO_API_KEY` + `BREVO_SENDER_EMAIL` set on Render.
 2. [ ] One real verification code received by email; Brevo **Logs** shows *delivered*.
 3. [ ] SMS provider credentials set; one real code received on a handset.
 4. [ ] `NOTIFY_MODE=live` in production (log mode is a silent failure in prod: users see "code sent" but no code arrives).

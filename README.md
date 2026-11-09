@@ -42,7 +42,9 @@ Real registration + PIN sign-in. No demo login button.
 | `NOTIFY_MODE` | `live` to deliver codes, `log` (default) to print them |
 | `BREVO_API_KEY` | Brevo API key (email delivery) |
 | `BREVO_SENDER_EMAIL` | verified Brevo sender address |
-| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` | Twilio SMS credentials (recommended for Cameroon) |
+| `ESMS_API_KEY` | eSMS Africa API key (free test key; direct Cameroon routes; preferred SMS provider) |
+| `ESMS_SENDER_ID` | optional eSMS sender ID (required for live +237 sends) |
+| `TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + `TWILIO_FROM` | Twilio SMS credentials (international fallback) |
 | `AFRICASTALKING_USERNAME` + `AFRICASTALKING_API_KEY` | Africa's Talking credentials (destination-only for +237) |
 | `AFRICASTALKING_SENDER_ID` | optional alphanumeric sender ID |
 | `REQUIRE_VERIFIED` | `true` to block PIN sign-in until phone or email is verified (default `false`) |
@@ -58,7 +60,7 @@ Real registration + PIN sign-in. No demo login button.
 | `BACKUP_INTERVAL_HOURS` | recurring logical backup interval (default `24`; `0` disables) |
 | `BACKUP_ENCRYPTION_KEY` | 64-hex AES key or passphrase; enables AES-256-GCM backup output |
 | `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | enable S3-compatible avatar storage |
-| `S3_ENDPOINT` | custom S3 endpoint (R2/MinIO); omitted uses AWS S3 |
+| `S3_ENDPOINT` | custom S3 endpoint (Backblaze B2/R2/MinIO); omitted uses AWS S3 |
 | `S3_PUBLIC_BASE_URL` | optional CDN/public base URL for uploaded media |
 | `S3_FORCE_PATH_STYLE` | path-style bucket URLs for custom endpoints (default true when `S3_ENDPOINT` is set) |
 | `S3_BACKUP_PREFIX` | object key prefix for encrypted backups (default `backups`) |

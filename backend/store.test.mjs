@@ -434,6 +434,70 @@ test(
   },
 );
 
+test(
+  "live MongoDB: a failed atomic flush rolls back the whole reminder batch",
+  { skip: TEST_URI ? false : "set MONGODB_TEST_URI to run the live Atlas test" },
+  async () => {
+    const dbName = freshDbName();
+    const { MongoClient } = await import("mongodb");
+    const client = new MongoClient(TEST_URI);
+    await client.connect();
+    try {
+      const backend = createStoreSync({
+        storePath: "unused.json",
+        mongoUri: TEST_URI,
+        mongoDb: dbName,
+        debounceMs: 0,
+        log: () => {},
+      });
+      await backend.connect();
+      await backend.createIndexes();
+
+      const store = {
+        wallets: {
+          "677124408": { patient: { id: "p1" }, auth: { phone: "677124408" } },
+        },
+        outbox: [
+          { id: "out-atomic", channel: "email", to: "a@example.com", status: "pending" },
+        ],
+        pushTokens: [
+          { id: "push-a", token: "same-token", patientPhone: "677124408" },
+          { id: "push-b", token: "same-token", patientPhone: "677124408" },
+        ],
+      };
+
+      // The duplicate device token trips the unique index after the outbox and
+      // wallet writes are already staged, so only a transaction can roll back.
+      backend.persist(store);
+      await assert.rejects(() => backend.flushAtomic(), /duplicate key|E11000/i);
+
+      const db = client.db(dbName);
+      assert.equal(
+        await db.collection("outbox").countDocuments({ _id: "out-atomic" }),
+        0,
+        "the queued reminder must not survive a failed batch",
+      );
+      assert.equal(
+        await db.collection("wallets").countDocuments({ _id: "677124408" }),
+        0,
+        "the consent/state write must roll back with the reminder",
+      );
+
+      // Fixing the conflict lets the same pending batch commit in full.
+      store.pushTokens = [store.pushTokens[0]];
+      backend.persist(store);
+      await backend.flushAtomic();
+      assert.equal(await db.collection("outbox").countDocuments({ _id: "out-atomic" }), 1);
+      assert.equal(await db.collection("wallets").countDocuments({ _id: "677124408" }), 1);
+
+      await backend.close();
+    } finally {
+      await client.db(dbName).dropDatabase();
+      await client.close();
+    }
+  },
+);
+
 after(() => {
   // Nothing global to tear down; kept so node:test has a deterministic end.
 });

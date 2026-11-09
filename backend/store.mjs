@@ -602,6 +602,18 @@ export function diffCollections(current, previous) {
 
 // --- backends --------------------------------------------------------------
 
+/** Detect a deployment that cannot run multi-document transactions. */
+function isTransactionUnsupported(error) {
+  const message = String(error?.message || error);
+  return (
+    error?.code === 20 ||
+    error?.codeName === "IllegalOperation" ||
+    /transaction numbers are only allowed|does not support transactions|transactions are not supported/i.test(
+      message,
+    )
+  );
+}
+
 function createJsonBackend({ storePath, log }) {
   return {
     mode: "json",
@@ -619,6 +631,10 @@ function createJsonBackend({ storePath, log }) {
       writeFileSync(storePath, JSON.stringify(storeSnapshot(store), null, 2));
     },
     async flush() {
+      return true;
+    },
+    // JSON mode has already written the whole snapshot synchronously.
+    async flushAtomic() {
       return true;
     },
     async createIndexes() {
@@ -716,7 +732,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     fullSync = fullSync || batch.full;
   }
 
-  async function syncNow() {
+  async function syncNow(options = {}) {
     const startVersion = version;
     const batch = takeBatch();
     if (!batch.changes && !batch.full) {
@@ -748,16 +764,61 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
 
     const writes = [];
     for (const [name, docs] of upserts) {
-      if (docs.length) writes.push(writeCollection(name, docs));
+      if (docs.length) writes.push((session) => writeCollection(name, docs, session));
     }
     for (const [name, ids] of deletions) {
-      if (ids.length) writes.push(collectionFor(name).deleteMany({ _id: { $in: ids } }));
+      if (ids.length) {
+        writes.push((session) =>
+          collectionFor(name).deleteMany(
+            { _id: { $in: ids } },
+            session ? { session } : undefined,
+          ),
+        );
+      }
     }
+
+    // P1-05: a reminder touches careLinks/messages/outbox together. Running the
+    // whole pending batch inside one session means either every document lands
+    // or none does, so a granted/queued reminder cannot half-exist.
+    async function runWrites(useTransaction) {
+      if (!writes.length) return;
+      if (!useTransaction) {
+        await Promise.all(writes.map((write) => write(null)));
+        return;
+      }
+      const session = client.startSession();
+      try {
+        await session.withTransaction(
+          async () => {
+            for (const write of writes) await write(session);
+          },
+          { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } },
+        );
+      } finally {
+        await session.endSession();
+      }
+    }
+
     try {
-      if (writes.length) await Promise.all(writes);
+      await runWrites(Boolean(options.atomic));
     } catch (error) {
-      restoreBatch(batch);
-      throw error;
+      // A standalone mongod (or a shared tier without transactions) must not
+      // turn a reminder into a 500. Aborted transactions wrote nothing, and the
+      // retried writes are upserts/deletes by _id, so this fallback is safe.
+      if (options.atomic && isTransactionUnsupported(error)) {
+        log(
+          `[store] MongoDB deployment does not support transactions (${error?.message || error}); writing this batch without one.`,
+        );
+        try {
+          await runWrites(false);
+        } catch (retryError) {
+          restoreBatch(batch);
+          throw retryError;
+        }
+      } else {
+        restoreBatch(batch);
+        throw error;
+      }
     }
 
     // Only advance the watermark after every write succeeded.
@@ -809,7 +870,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     lastError = null;
   }
 
-  function writeCollection(name, docs) {
+  function writeCollection(name, docs, session) {
     const previous = lastDocs.get(name) || new Map();
     const operations = [];
     for (const doc of docs) {
@@ -830,7 +891,10 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       });
     }
     if (!operations.length) return Promise.resolve({ ok: true, skipped: true });
-    return collectionFor(name).bulkWrite(operations, { ordered: false });
+    return collectionFor(name).bulkWrite(operations, {
+      ordered: false,
+      ...(session ? { session } : {}),
+    });
   }
 
   /**
@@ -854,18 +918,21 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     if (typeof timer.unref === "function") timer.unref();
   }
 
-  function flush() {
+  function flush(options = {}) {
     pendingFlush = pendingFlush.then(
       async () => {
         if (!connected || !dirty || flushing) return;
         flushing = true;
         try {
-          await syncNow();
+          await syncNow(options);
         } catch (error) {
           lastError = String(error?.message || error);
           dirty = true; // stays dirty; the next persist() schedules a retry
           dirtySince = 0; // avoid a tight retry loop against a down database
           log(`[store] Mongo sync failed (will retry on the next change): ${lastError}`);
+          // An atomic caller must see the failure: it is about to perform an
+          // irreversible side effect (send a message) that depends on the write.
+          if (options.atomic) throw error;
         } finally {
           flushing = false;
         }
@@ -966,6 +1033,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     },
 
     flush,
+    flushAtomic: () => flush({ atomic: true }),
 
     async createIndexes() {
       const created = [];
