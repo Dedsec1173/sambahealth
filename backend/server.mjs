@@ -5641,6 +5641,13 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect username or PIN." });
         return;
       }
+      if (found.pinResetRequired) {
+        send(res, 403, {
+          error: "This account must reset its PIN before signing in. Request a reset code from the sign-in screen.",
+          code: "PIN_RESET_REQUIRED",
+        });
+        return;
+      }
       await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         found.pinHash = await hashPin(pin, PIN_PEPPER);
@@ -7213,6 +7220,13 @@ const server = createServer(async (req, res) => {
         send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return;
       }
+      if (account.wallet.auth.pinResetRequired) {
+        send(res, 403, {
+          error: "This account must reset its PIN before signing in. Request a reset code from the sign-in screen.",
+          code: "PIN_RESET_REQUIRED",
+        });
+        return;
+      }
       await loginGuard.recordSuccess(keys);
       if (verified.needsRehash) {
         account.wallet.auth.pinHash = await hashPin(pin, PIN_PEPPER);
@@ -7526,6 +7540,8 @@ const server = createServer(async (req, res) => {
           return;
         }
         wallet.auth.pinHash = await hashPin(newPin, PIN_PEPPER);
+        delete wallet.auth.pinResetRequired;
+        delete wallet.auth.pinResetRequiredAt;
         delete store.otps[`reset:${ticket}`];
         revokeAllSessions("patient", wallet.auth.phone);
         const session = issuePatientSession(wallet);
@@ -7538,6 +7554,8 @@ const server = createServer(async (req, res) => {
         return;
       }
       clinician.pinHash = await hashPin(newPin, PIN_PEPPER);
+      delete clinician.pinResetRequired;
+      delete clinician.pinResetRequiredAt;
       delete store.otps[`reset:${ticket}`];
       revokeAllSessions("provider", clinician.username);
       const session = issueProviderSession(clinician);
