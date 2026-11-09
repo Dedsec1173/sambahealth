@@ -272,26 +272,48 @@ export async function sendEmail({ to, subject, text }) {
  * channel is "phone" but no SMS provider is configured while an email provider is.
  * Returns { ok, provider, channel, dest, maskedDest, error? }.
  */
-export async function deliverOtpCode({ channel, dest, purpose, code }) {
+export async function deliverOtpCode({ channel, dest, purpose, code, emailDest }) {
   const status = providerStatus();
   let effectiveChannel = channel === "email" ? "email" : "phone";
+  let effectiveDest = dest;
+  const isEmail = (value) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(value || ""));
   // If the wanted channel has no provider but the other one does, switch.
-  if (effectiveChannel === "phone" && !status.sms && status.email) effectiveChannel = "email";
-  if (effectiveChannel === "email" && !status.email && status.sms) effectiveChannel = "phone";
+  // Email needs an email address: switching the channel but keeping the phone
+  // string would make Brevo reject the send, and refusing is safer than
+  // falling through to log mode with a live provider configured.
+  if (effectiveChannel === "phone" && !status.sms && status.email) {
+    const fallback = isEmail(emailDest) ? emailDest : isEmail(dest) ? dest : "";
+    if (!fallback) {
+      return {
+        ok: false,
+        provider: status.email,
+        channel: "phone",
+        dest,
+        maskedDest: maskDestination("phone", dest),
+        error: "No email address is on file for this account.",
+      };
+    }
+    effectiveChannel = "email";
+    effectiveDest = fallback;
+  }
+  if (effectiveChannel === "email" && !status.email && status.sms) {
+    effectiveChannel = "phone";
+    effectiveDest = dest;
+  }
 
   let result;
   if (effectiveChannel === "email") {
     const { subject, text } = buildOtpEmail({ purpose, code });
-    result = await sendEmail({ to: dest, subject, text });
+    result = await sendEmail({ to: effectiveDest, subject, text });
   } else {
-    result = await sendSms({ to: dest, message: buildOtpMessage({ purpose, code }) });
+    result = await sendSms({ to: effectiveDest, message: buildOtpMessage({ purpose, code }) });
   }
   return {
     ok: Boolean(result.ok),
     provider: result.provider || "log",
     channel: effectiveChannel,
-    dest,
-    maskedDest: maskDestination(effectiveChannel, dest),
+    dest: effectiveDest,
+    maskedDest: maskDestination(effectiveChannel, effectiveDest),
     error: result.error,
   };
 }
