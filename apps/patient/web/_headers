@@ -18,6 +18,15 @@
 /flutter_service_worker.js
   Cache-Control: no-cache
 
+/sw.js
+  Cache-Control: no-cache
+
+/boot.js
+  Cache-Control: no-cache
+
+/loading.css
+  Cache-Control: no-cache
+
 /version.json
   Cache-Control: no-cache
 

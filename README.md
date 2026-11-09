@@ -9,9 +9,13 @@ Patient wallet (Flutter mobile + web) and provider portal, sharing one Railway b
 | Patient mobile | Flutter APK / iOS, talks to Railway API |
 | Patient web | Same Flutter app, served by Railway at `/` |
 | Doctor / clinic portal | React app at `/provider` on the same Railway service |
-| Shared API | Node `backend/server.mjs` on Railway |
+| Shared API | Node `backend/server.mjs` (HTTP shell) + `backend/routes.mjs` (route table) on Railway |
 
 Real registration + PIN sign-in. No demo login button.
+
+The API contract is served at `/openapi.json` (OpenAPI 3.1). The patient web build
+uses bundled Manrope/Fraunces fonts, a strict CSP without script `unsafe-eval`,
+and a content-hash-versioned service worker with an explicit update prompt.
 
 ## Deploy on Railway (recommended)
 

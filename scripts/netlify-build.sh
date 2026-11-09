@@ -37,6 +37,8 @@ flutter build web --release --no-web-resources-cdn "${API_DEFINE[@]}"
 
 # Content-hash the entrypoint so the exact URL can be cached as immutable.
 node ../../scripts/fingerprint-web-build.mjs build/web
+# Version the PWA cache from the same entrypoint, then stamp the worker.
+node ../../scripts/stamp-pwa.mjs build/web
 
 # SPA fallback for Netlify when netlify.toml redirects are not enough
 cp web/_redirects build/web/_redirects

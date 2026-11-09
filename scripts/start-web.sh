@@ -12,6 +12,7 @@ echo "Building patient web..."
 (
   cd apps/patient
   flutter build web --release --no-web-resources-cdn
+  node ../../scripts/stamp-pwa.mjs build/web
 )
 
 echo "Starting shared API + patient web on http://localhost:8080"

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 
 import 'app.dart';
@@ -13,6 +14,9 @@ import 'data/local/local_store.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Fonts ship in assets/fonts. A missing weight is a build error, not a
+  // runtime request to fonts.googleapis.com (and a CSP/connectivity failure).
+  GoogleFonts.config.allowRuntimeFetching = false;
   usePathUrlStrategy();
   final store = await LocalStore.open();
   final locale = LocaleController.resolveStored(store);

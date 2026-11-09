@@ -4,16 +4,21 @@
 FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
+COPY scripts/stamp-pwa.mjs ./scripts/stamp-pwa.mjs
 WORKDIR /src/apps/patient
 RUN flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
+  && node /src/scripts/stamp-pwa.mjs build/web \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
   && test -f build/web/main.dart.js \
   && test -f build/web/flutter_bootstrap.js \
+  && test -f build/web/sw.js \
+  && test -f build/web/boot.js \
   && test -f build/web/index.html \
   && test -d build/web/assets \
+  && ! grep -q '__CACHE_VERSION__' build/web/sw.js \
   && echo "Flutter web bundle OK: $(du -sh build/web | cut -f1)"
 
 FROM node:22-bookworm-slim AS provider

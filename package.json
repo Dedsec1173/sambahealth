@@ -7,7 +7,7 @@
     "api": "node backend/server.mjs",
     "provider": "npm --prefix apps/provider-web run dev",
     "patient:web": "cd apps/patient && flutter run -d chrome --web-port 5174 --no-web-resources-cdn",
-    "patient:web:build": "cd apps/patient && flutter build web --release --no-web-resources-cdn",
+    "patient:web:build": "cd apps/patient && flutter build web --release --no-web-resources-cdn && node ../../scripts/stamp-pwa.mjs build/web",
     "patient:apk": "cd apps/patient && flutter build apk --release",
     "start:web": "npm run patient:web:build && node backend/server.mjs"
   }
