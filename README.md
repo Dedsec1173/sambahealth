@@ -131,9 +131,12 @@ The API keeps the whole dataset in memory and only swaps its two I/O operations
   deliver `SIGTERM`, so the cap is the real guarantee there).
 - A second instance can follow writes through a MongoDB change stream. The
   stream applies remote documents without re-marking them dirty and refreshes the
-  in-memory session/consent/username/roster indexes. This path requires a replica
-  set (Atlas qualifies) and **still needs a live two-instance run**; see the
-  command below. Do not autoscale on the strength of unit tests alone.
+  in-memory session/consent/username/roster indexes. Each document also carries an
+  optimistic `__rev`; if a writer loses that guard, the store re-reads and applies
+  a three-way field policy. Terminal statuses win, balance/counter changes apply as
+  deltas, and arrays keyed by `id` merge element-by-element. This path requires a
+  replica set (Atlas qualifies); the two-process check below passes against Atlas,
+  but do not autoscale without a staging run.
 - **`MONGODB_URI` unset** → the previous synchronous `store.json` file. Local dev
   keeps working with no cloud dependency and without the driver installed.
 
@@ -287,8 +290,8 @@ See [`scripts/load/README.md`](scripts/load/README.md) for thresholds, the 2× r
 and the exact evidence to record. Neither the smoke test nor the load test has
 been run against a deployed staging environment yet.
 
-Remaining external checks (live Atlas/two-instance, a real bucket, PITR and a
-restore drill) are tracked in [`docs/limitations-register.md`](docs/limitations-register.md).
+Remaining external checks (a real bucket, PITR and a restore drill) are tracked in
+[`docs/limitations-register.md`](docs/limitations-register.md).
 
 Two-instance live check (needs a scratch replica set or Atlas database):
 
