@@ -149,7 +149,30 @@ export function loadAiConfig(env = process.env) {
     maxHistory: clampNumber(env.AI_MAX_HISTORY, 12, 0, 40),
     threadMaxTurns: clampNumber(env.AI_THREAD_MAX_TURNS, 40, 2, 200),
     dailyMessageLimit: clampNumber(env.AI_DAILY_MESSAGE_LIMIT, 40, 1, 1_000),
+    // P0-17: a hard per-patient daily spend ceiling, priced per million tokens.
+    // Set AI_DAILY_COST_LIMIT_USD=0 to disable the ceiling deliberately.
+    dailyCostLimitUsd: clampNumber(env.AI_DAILY_COST_LIMIT_USD, 0.5, 0, 1_000),
+    inputCostPerMTok: clampNumber(env.AI_INPUT_COST_PER_MTOK, 0.15, 0, 1_000),
+    outputCostPerMTok: clampNumber(env.AI_OUTPUT_COST_PER_MTOK, 0.6, 0, 1_000),
   };
+}
+
+/** Rough token estimate (~4 characters per token) when a provider omits usage. */
+export function estimateTokens(text) {
+  return Math.max(0, Math.ceil(String(text || "").length / 4));
+}
+
+/** USD cost from an OpenAI-style usage object. Prices are per million tokens. */
+export function estimateCostUsd(usage, config = loadAiConfig()) {
+  const prompt = Number(usage?.prompt_tokens ?? usage?.input_tokens ?? 0) || 0;
+  const completion = Number(usage?.completion_tokens ?? usage?.output_tokens ?? 0) || 0;
+  const inputRate = Number.isFinite(Number(config.inputCostPerMTok))
+    ? Number(config.inputCostPerMTok)
+    : 0.15;
+  const outputRate = Number.isFinite(Number(config.outputCostPerMTok))
+    ? Number(config.outputCostPerMTok)
+    : 0.6;
+  return (prompt / 1_000_000) * inputRate + (completion / 1_000_000) * outputRate;
 }
 
 /** Safe, loggable description of the AI configuration. Never includes the key. */
@@ -161,6 +184,7 @@ export function describeAi(env = process.env) {
     baseUrl: config.baseUrl,
     maxTokens: config.maxTokens,
     dailyMessageLimit: config.dailyMessageLimit,
+    dailyCostLimitUsd: config.dailyCostLimitUsd,
   };
 }
 
@@ -508,6 +532,7 @@ async function readStreamingBody(response, onDelta) {
   let buffer = "";
   let content = "";
   let finishReason = null;
+  let usage = null;
   const toolCallAccumulator = new Map();
 
   const handleLine = (line) => {
@@ -521,6 +546,7 @@ async function readStreamingBody(response, onDelta) {
     } catch {
       return; // ignore keep-alive / non-JSON frames
     }
+    if (parsed?.usage) usage = parsed.usage;
     const choice = parsed?.choices?.[0];
     if (!choice) return;
     if (choice.finish_reason) finishReason = choice.finish_reason;
@@ -546,7 +572,7 @@ async function readStreamingBody(response, onDelta) {
     .sort((a, b) => a[0] - b[0])
     .map(([, entry]) => entry)
     .filter((entry) => entry.function.name);
-  return { content, toolCalls, finishReason };
+  return { content, toolCalls, finishReason, usage };
 }
 
 function combineSignals(timeoutMs, externalSignal) {
@@ -640,7 +666,7 @@ export async function requestCompletion({
 
     if (stream) {
       const result = await readStreamingBody(response, onDelta);
-      return { content: result.content, toolCalls: result.toolCalls };
+      return { content: result.content, toolCalls: result.toolCalls, usage: result.usage || null };
     }
 
     const json = await response.json();
@@ -649,6 +675,7 @@ export async function requestCompletion({
     return {
       content: String(message.content || ""),
       toolCalls: normalizeToolCalls(message.tool_calls),
+      usage: json?.usage || null,
     };
   } finally {
     cleanup();
@@ -700,11 +727,21 @@ export async function runCompanionAgent(options = {}) {
     messages.push({ role: "system", content: buildEmergencyDirective(emergency, language) });
   }
 
+  const usage = { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 };
+  const addUsage = (entry) => {
+    if (!entry) return;
+    const prompt = Number(entry.prompt_tokens ?? entry.input_tokens ?? 0) || 0;
+    const completion = Number(entry.completion_tokens ?? entry.output_tokens ?? 0) || 0;
+    usage.prompt_tokens += prompt;
+    usage.completion_tokens += completion;
+    usage.total_tokens += Number(entry.total_tokens ?? prompt + completion) || 0;
+  };
+
   let content = "";
   for (let step = 0; step < config.maxSteps; step += 1) {
     const isLastStep = step === config.maxSteps - 1;
     // On the final round, withhold tools so the model must produce an answer.
-    const { content: chunk, toolCalls } = await requestCompletion({
+    const { content: chunk, toolCalls, usage: roundUsage } = await requestCompletion({
       messages,
       tools: COMPANION_TOOLS,
       toolsEnabled: !isLastStep,
@@ -713,6 +750,7 @@ export async function runCompanionAgent(options = {}) {
       config,
       signal: options.signal,
     });
+    addUsage(roundUsage);
 
     if (!isLastStep && toolCalls.length) {
       messages.push({ role: "assistant", content: chunk || null, tool_calls: toolCalls });
@@ -754,6 +792,7 @@ export async function runCompanionAgent(options = {}) {
       config,
       signal: options.signal,
     });
+    addUsage(corrected.usage);
     if (String(corrected.content).trim()) {
       content = corrected.content;
       guardrailCorrected = true;
@@ -772,6 +811,16 @@ export async function runCompanionAgent(options = {}) {
   finalText = text;
   if (options.stream && appended && options.onDelta) options.onDelta(appended);
 
+  // Some compatible providers omit `usage`; fall back to a documented estimate
+  // so the daily cost ceiling still has a value to enforce.
+  if (!usage.total_tokens) {
+    const promptText = messages.map((message) => String(message.content || "")).join("\n");
+    usage.prompt_tokens = estimateTokens(promptText);
+    usage.completion_tokens = estimateTokens(finalText);
+    usage.total_tokens = usage.prompt_tokens + usage.completion_tokens;
+  }
+  const estimatedCostUsd = estimateCostUsd(usage, config);
+
   return {
     reply: finalText,
     language: languageWord,
@@ -779,5 +828,7 @@ export async function runCompanionAgent(options = {}) {
     toolsUsed,
     guardrailCorrected,
     model: config.model,
+    usage,
+    estimatedCostUsd,
   };
 }
