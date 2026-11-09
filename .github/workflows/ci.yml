@@ -81,6 +81,35 @@ jobs:
       - run: npx tsc --noEmit -p tsconfig.json
         working-directory: apps/provider-web
 
+  security:
+    name: Dependency audit and SBOM
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+        working-directory: backend
+      - name: Audit backend production dependencies
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: backend
+      - name: Generate backend SBOM
+        run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backend-sbom
+          path: backend/sbom.cdx.json
+      - run: npm ci
+        working-directory: apps/provider-web
+      - name: Audit provider production dependencies
+        run: npm audit --omit=dev --audit-level=high
+        working-directory: apps/provider-web
+
   image:
     name: Docker build and boot probe
     runs-on: ubuntu-latest

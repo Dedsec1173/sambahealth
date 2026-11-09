@@ -2,13 +2,14 @@
 // (the renewal reminder in `access-reminders.mjs` uses the same providers).
 //
 // Provider selection is env-driven and provider-agnostic:
-//   SMS   → Africa's Talking or Twilio
+//   SMS   → eSMS Africa, Africa's Talking or Twilio
 //   Email → Brevo (default) or Resend
 //
 // Cameroon note: Africa's Talking does not operate locally in Cameroon (it can
-// only reach +237 as an international destination), while Twilio supports CM
-// directly over an international long code. For a Cameroon pilot, set the
-// TWILIO_* variables; see docs/sms-email-setup.md.
+// only reach +237 as an international destination). eSMS Africa has direct MTN,
+// Orange and Nexttel routes and a free test key, so it is the first choice when
+// ESMS_API_KEY is set; Twilio remains the international fallback. See
+// docs/sms-email-setup.md.
 // When no credentials are configured the notifier runs in "log" mode and
 // only prints the message (previous dev behaviour, preserved).
 //
@@ -24,6 +25,8 @@ const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || "Samba Health";
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const RESEND_FROM = process.env.RESEND_FROM || "";
 
+const ESMS_API_KEY = process.env.ESMS_API_KEY || "";
+const ESMS_SENDER_ID = process.env.ESMS_SENDER_ID || "";
 const AT_USERNAME = process.env.AFRICASTALKING_USERNAME || "";
 const AT_API_KEY = process.env.AFRICASTALKING_API_KEY || "";
 const AT_SENDER_ID = process.env.AFRICASTALKING_SENDER_ID || "";
@@ -94,6 +97,7 @@ function firstConfigured(pairs) {
 }
 
 const smsReady = {
+  "esms": () => Boolean(ESMS_API_KEY),
   "africastalking": () => Boolean(AT_USERNAME && AT_API_KEY),
   "twilio": () => Boolean(TWILIO_SID && TWILIO_AUTH_TOKEN && TWILIO_FROM),
 };
@@ -133,7 +137,7 @@ async function postJson(url, headers, body) {
       parsed = null;
     }
     if (!response.ok) {
-      const detail = parsed?.message || parsed?.error || text.slice(0, 200);
+      const detail = parsed?.message || parsed?.error || parsed?.detail || text.slice(0, 200);
       return { ok: false, status: response.status, detail };
     }
     return { ok: true, status: response.status, body: parsed };
@@ -148,6 +152,28 @@ async function postJson(url, headers, body) {
 // ---------------------------------------------------------------------------
 // Channel senders
 // ---------------------------------------------------------------------------
+
+async function sendViaEsms({ toE164: to, message }) {
+  const result = await postJson(
+    "https://sms.esmsafrica.io/api/messages/send",
+    {
+      Authorization: `Bearer ${ESMS_API_KEY}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    {
+      to,
+      text: message,
+      ...(ESMS_SENDER_ID ? { sender_id: ESMS_SENDER_ID } : {}),
+    },
+  );
+  if (result.ok) {
+    const status = String(result.body?.status || "").toLowerCase();
+    const ok = !["failed", "rejected", "undelivered"].includes(status);
+    return { ok, provider: "esms", error: ok ? undefined : `message status: ${status}` };
+  }
+  return { ok: false, provider: "esms", error: result.detail };
+}
 
 async function sendViaAfricastalking({ toE164: to, message }) {
   const params = new URLSearchParams({
@@ -244,7 +270,9 @@ export async function sendSms({ to, message }) {
     return { ok: true, provider: "log" };
   }
   const payload = { toE164: toE164Value, message: text };
-  return provider === "africastalking" ? sendViaAfricastalking(payload) : sendViaTwilio(payload);
+  if (provider === "esms") return sendViaEsms(payload);
+  if (provider === "africastalking") return sendViaAfricastalking(payload);
+  return sendViaTwilio(payload);
 }
 
 /**

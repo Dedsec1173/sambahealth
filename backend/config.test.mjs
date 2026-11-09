@@ -116,3 +116,13 @@ test("providers are detected for both channels", () => {
   });
   assert.deepEqual(providers, { sms: "twilio", email: "resend" });
 });
+
+test("eSMS Africa is the preferred SMS provider when its key is present", () => {
+  const providers = describeProviders({
+    ESMS_API_KEY: "esms_test_key",
+    TWILIO_ACCOUNT_SID: "AC1",
+    TWILIO_AUTH_TOKEN: "token",
+    TWILIO_FROM: "+15551230000",
+  });
+  assert.equal(providers.sms, "esms");
+});

@@ -1350,6 +1350,17 @@ async function persistCriticalNow() {
   await storeSync.flush();
 }
 
+/**
+ * P1-05: commit every pending document in one MongoDB transaction. Used where
+ * a reminder changes several collections at once (care link + thread message +
+ * outbox rows), so a provider-bound row never exists without its audit state.
+ */
+async function persistAtomicNow() {
+  persist();
+  if (typeof storeSync.flushAtomic === "function") await storeSync.flushAtomic();
+  else await storeSync.flush();
+}
+
 async function drainOutbox() {
   if (outboxDraining) return { skipped: true };
   outboxDraining = true;
@@ -1367,7 +1378,7 @@ async function drainOutboxBatch() {
     // Flush the claim to Mongo before the gateway call. A crash leaves a
     // `sending` row with a lease, not a pending row another worker can send
     // immediately behind our back.
-    beforeBatch: () => persistCriticalNow(),
+    beforeBatch: () => persistAtomicNow(),
     send: async (record) => {
       if (record.channel === "sms") {
         return sendSmsLive({ to: record.to, message: record.text });
@@ -2931,7 +2942,7 @@ async function runReminderSweep(now = Date.now()) {
         );
       }
     }
-    if (sent.length) persist();
+    if (sent.length) await persistAtomicNow();
     return { checked: links.length, skipped, sent, busy: false };
   } finally {
     reminderSweepRunning = false;
@@ -3022,7 +3033,7 @@ async function runAppointmentReminderSweep(now = Date.now()) {
       changed = true;
     }
     if (changed) {
-      persist();
+      await persistAtomicNow();
       await drainOutbox();
     }
     return report;
@@ -5912,7 +5923,7 @@ const server = createServer(async (req, res) => {
 
       const grant = grantForCareLink(link, wallet);
       const result = await deliverRenewalReminder({ clinician, link, wallet, grant });
-      persist();
+      await persistAtomicNow();
       send(res, 201, {
         remindedAt: result.remindedAt,
         message: result.message,
