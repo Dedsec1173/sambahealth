@@ -613,10 +613,11 @@ function markVerificationLock(otpKeyString) {
   }
 }
 
-async function deliverOtp({ channel, dest, purpose, code, audience }) {
+async function deliverOtp({ channel, dest, purpose, code, audience, emailDest }) {
   const providers = notifyProviderStatus();
-  const liveCapable =
-    NOTIFY_MODE === "live" && (channel === "email" ? Boolean(providers.email) : Boolean(providers.sms));
+  // Live delivery is possible when either provider exists: deliverOtpCode can
+  // switch a phone request to email when only email is configured.
+  const liveCapable = NOTIFY_MODE === "live" && Boolean(providers.sms || providers.email);
   if (!liveCapable) {
     // Log mode: previous dev behaviour, preserved exactly.
     process.stdout.write(
@@ -630,13 +631,14 @@ async function deliverOtp({ channel, dest, purpose, code, audience }) {
       ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
     };
   }
-  const result = await deliverOtpCodeLive({ channel, dest, purpose, code });
+  const result = await deliverOtpCodeLive({ channel, dest, purpose, code, emailDest });
   if (!result.ok) {
     process.stderr.write(
       `[AUTH_OTP] delivery FAILED audience=${audience} purpose=${purpose} channel=${result.channel} dest=${result.maskedDest} provider=${result.provider} error=${result.error || "unknown"}\n`,
     );
     return {
       channel: result.channel,
+      dest: result.dest || dest,
       maskedDest: result.maskedDest,
       delivered: false,
       provider: result.provider,
@@ -645,6 +647,7 @@ async function deliverOtp({ channel, dest, purpose, code, audience }) {
   }
   return {
     channel: result.channel,
+    dest: result.dest || dest,
     maskedDest: result.maskedDest,
     delivered: true,
     provider: result.provider,
@@ -840,7 +843,7 @@ function chooseOtpChannel(account, preferred) {
   return null;
 }
 
-async function issueOtp({ audience, accountId, purpose, channel, dest }) {
+async function issueOtp({ audience, accountId, purpose, channel, dest, emailDest }) {
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   const code = makeOtpCode();
   const key = otpKey(audience, accountId, purpose);
@@ -856,7 +859,7 @@ async function issueOtp({ audience, accountId, purpose, channel, dest }) {
     createdAt: new Date().toISOString(),
   };
   persist();
-  const delivery = await deliverOtp({ channel, dest, purpose, code, audience });
+  const delivery = await deliverOtp({ channel, dest, purpose, code, audience, emailDest });
   if (!delivery.delivered) {
     // Do not keep an undeliverable code around: the user never received it.
     delete store.otps[key];
@@ -6449,6 +6452,7 @@ const server = createServer(async (req, res) => {
         purpose,
         channel,
         dest,
+        emailDest: normalizeEmail(clinician.email || ""),
       });
       if (!issued.delivery.delivered) {
         send(res, 502, {
@@ -6456,7 +6460,7 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
-      recordOtpSend(dest);
+      recordOtpSend(issued.delivery.dest || dest);
       persist();
       send(res, 200, {
         ok: true,
@@ -7269,6 +7273,7 @@ const server = createServer(async (req, res) => {
         purpose,
         channel: channelPick.channel,
         dest: channelPick.dest,
+        emailDest: account.channels.email,
       });
       if (!issued.delivery.delivered) {
         send(res, 502, {
@@ -7276,14 +7281,14 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
-      recordOtpSend(channelPick.dest);
-      const viaEmergency = channelPick.via === "emergency";
+      recordOtpSend(issued.delivery.dest || channelPick.dest);
+      const viaEmergency = channelPick.via === "emergency" && issued.delivery.channel === "phone";
       send(res, 200, {
         ok: true,
         audience: account.audience,
         purpose,
         channel: issued.delivery.channel,
-        via: channelPick.via || channelPick.channel,
+        via: viaEmergency ? "emergency" : issued.delivery.channel,
         maskedDest: issued.delivery.maskedDest,
         provider: issued.delivery.provider,
         expiresInSec: Math.round(OTP_TTL_MS / 1000),
@@ -7411,6 +7416,7 @@ const server = createServer(async (req, res) => {
         purpose,
         channel,
         dest,
+        emailDest: channels.email,
       });
       if (!issued.delivery.delivered) {
         send(res, 502, {
@@ -7418,7 +7424,7 @@ const server = createServer(async (req, res) => {
         });
         return;
       }
-      recordOtpSend(dest);
+      recordOtpSend(issued.delivery.dest || dest);
       addLog(wallet, wallet.patient.fullName, `Verification code sent to ${issued.delivery.maskedDest} (${channel})`);
       persist();
       send(res, 200, {

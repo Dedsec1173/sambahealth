@@ -322,6 +322,46 @@ test("deliverOtpCode switches email -> phone when only SMS credentials exist", a
   );
 });
 
+test("deliverOtpCode switches phone -> email when only email credentials exist", async () => {
+  await withProviders(
+    { BREVO_API_KEY: "xkeysib-live", BREVO_SENDER_EMAIL: "clinic@samba.health" },
+    () => response(201, { messageId: "<abc@brevo>" }),
+    async (notify, calls) => {
+      const result = await notify.deliverOtpCode({
+        channel: "phone",
+        dest: "677124408",
+        emailDest: "amina@samba.health",
+        purpose: "login",
+        code: "222222",
+      });
+      assert.equal(result.ok, true);
+      assert.equal(result.channel, "email");
+      assert.equal(result.maskedDest, "am***@samba.health");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, "https://api.brevo.com/v3/smtp/email");
+      assert.deepEqual(JSON.parse(calls[0].body).to, [{ email: "amina@samba.health" }]);
+    },
+  );
+});
+
+test("a phone code with no SMS provider and no email on file fails instead of logging", async () => {
+  await withProviders(
+    { BREVO_API_KEY: "xkeysib-live", BREVO_SENDER_EMAIL: "clinic@samba.health" },
+    () => response(201, { messageId: "<abc@brevo>" }),
+    async (notify, calls) => {
+      const result = await notify.deliverOtpCode({
+        channel: "phone",
+        dest: "677124408",
+        purpose: "login",
+        code: "333333",
+      });
+      assert.equal(result.ok, false);
+      assert.match(result.error, /email address/i);
+      assert.equal(calls.length, 0, "nothing is sent to the phone string as an email");
+    },
+  );
+});
+
 test("an invalid destination is rejected locally, without calling the provider", async () => {
   await withProviders(
     { TWILIO_ACCOUNT_SID: "AC_x", TWILIO_AUTH_TOKEN: "t", TWILIO_FROM: "+1555" },
