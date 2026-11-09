@@ -498,6 +498,102 @@ test(
   },
 );
 
+test(
+  "live MongoDB: two writers merge different fields and apply the same-field policy",
+  { skip: TEST_URI ? false : "set MONGODB_TEST_URI to run the live Atlas test" },
+  async () => {
+    const dbName = freshDbName();
+    const { MongoClient } = await import("mongodb");
+    const client = new MongoClient(TEST_URI);
+    await client.connect();
+    const makeBackend = () =>
+      createStoreSync({
+        storePath: "unused.json",
+        mongoUri: TEST_URI,
+        mongoDb: dbName,
+        log: () => {},
+      });
+    const backendA = makeBackend();
+    const backendB = makeBackend();
+    try {
+      await backendA.connect();
+      await backendB.connect();
+
+      const seed = sampleStore();
+      seed.wallets["677124408"].patient.city = "Douala";
+      seed.wallets["677124408"].patient.bloodType = "O+";
+      seed.wallets["677124408"].consents = [
+        {
+          id: "c1",
+          providerName: "Dr. Concurrent",
+          role: "Doctor",
+          status: "active",
+          scope: "Record",
+          grantedAt: "2026-11-09T08:00:00.000Z",
+          expiresAt: "2026-12-09T08:00:00.000Z",
+        },
+      ];
+      backendA.persist(seed);
+      await backendA.flush();
+
+      // Both instances start from the same committed document.
+      const storeA = await backendA.readRaw();
+      const storeB = await backendB.readRaw();
+      assert.ok(storeA && storeB);
+
+      // Same field, both based on "Douala". The applying writer (B) wins, but
+      // the collision is counted instead of disappearing.
+      storeA.wallets["677124408"].patient.city = "Yaoundé";
+      storeB.wallets["677124408"].patient.city = "Bafoussam";
+      backendA.persist(storeA);
+      await backendA.flush();
+      backendB.persist(storeB);
+      await backendB.flush();
+
+      const wallet = await client.db(dbName).collection("wallets").findOne({ _id: "677124408" });
+      assert.equal(wallet.patient.city, "Bafoussam");
+      assert.ok(wallet.__rev >= 2, "the revision advanced on the second write");
+      assert.ok(backendB.describe().fieldConflicts >= 1);
+      assert.equal(backendB.describe().lastFieldConflict.paths.includes("patient.city"), true);
+
+      // Different fields written from the same base both survive the merge.
+      const baseA = await backendA.readRaw();
+      const baseB = await backendB.readRaw();
+      baseA.wallets["677124408"].patient.bloodType = "A+";
+      baseB.wallets["677124408"].patient.fullName = "B Instance";
+      backendA.persist(baseA);
+      await backendA.flush();
+      backendB.persist(baseB);
+      await backendB.flush();
+
+      const merged = await client.db(dbName).collection("wallets").findOne({ _id: "677124408" });
+      assert.equal(merged.patient.bloodType, "A+");
+      assert.equal(merged.patient.fullName, "B Instance");
+
+      // Stale renew vs. revoke: terminal revoked must win, whichever write lands last.
+      const stale = await backendB.readRaw();
+      const revoker = await backendA.readRaw();
+      revoker.wallets["677124408"].consents[0].status = "revoked";
+      stale.wallets["677124408"].consents[0].status = "active";
+      stale.wallets["677124408"].consents[0].expiresAt = "2027-03-09T08:00:00.000Z";
+      backendA.persist(revoker);
+      await backendA.flush();
+      backendB.persist(stale);
+      await backendB.flush();
+
+      const afterRace = await client.db(dbName).collection("wallets").findOne({ _id: "677124408" });
+      assert.equal(afterRace.consents[0].status, "revoked");
+      assert.ok(afterRace.__rev >= 4);
+
+    } finally {
+      await backendA.close().catch(() => {});
+      await backendB.close().catch(() => {});
+      await client.db(dbName).dropDatabase();
+      await client.close();
+    }
+  },
+);
+
 after(() => {
   // Nothing global to tear down; kept so node:test has a deterministic end.
 });

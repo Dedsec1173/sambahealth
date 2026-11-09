@@ -23,6 +23,8 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { deepEqual, mergeDocument } from "./field-conflicts.mjs";
+
 /** Top-level store key that holds the per-destination OTP send-rate state. */
 export const OTP_SEND_STATE_KEY = "otp-sends";
 
@@ -392,7 +394,7 @@ export function mergeCollections(collections, target = {}) {
     const docs = Array.isArray(entry) ? entry : entry instanceof Map ? [...entry.values()] : [];
     if (descriptor.kind === "array") {
       target[descriptor.key] = docs.map((doc) => {
-        const { _id, ...rest } = doc;
+        const { _id, __rev, ...rest } = doc;
         return descriptor.decode ? descriptor.decode(rest) : rest;
       });
       continue;
@@ -400,7 +402,7 @@ export function mergeCollections(collections, target = {}) {
     if (descriptor.kind === "map") {
       const map = {};
       for (const doc of docs) {
-        const { _id, ...rest } = doc;
+        const { _id, __rev, ...rest } = doc;
         const key = _id == null ? fallbackId(rest) : String(_id);
         map[key] = descriptor.decode ? descriptor.decode(rest) : rest;
       }
@@ -412,7 +414,7 @@ export function mergeCollections(collections, target = {}) {
       target[descriptor.key] = {};
       continue;
     }
-    const { _id, ...rest } = doc;
+    const { _id, __rev, ...rest } = doc;
     target[descriptor.key] = descriptor.decode ? descriptor.decode(rest) : rest;
   }
   return target;
@@ -450,7 +452,10 @@ export function hydrateCollectionDefaults(raw, base = {}) {
 export function applyRemoteDocument(store, descriptor, id, operationType, document) {
   if (!descriptor || !store) return null;
   const value = document && typeof document === "object" ? { ...document } : null;
-  if (value) delete value._id;
+  if (value) {
+    delete value._id;
+    delete value.__rev;
+  }
   const decoded = value && descriptor.decode ? descriptor.decode(value) : value;
 
   if (descriptor.kind === "map") {
@@ -491,6 +496,31 @@ export function storeSnapshot(store) {
 
 function fingerprint(doc) {
   return JSON.stringify(doc);
+}
+
+/** Snapshot a document so later in-place cache edits cannot change the diff base. */
+function cloneDocument(doc) {
+  if (doc == null) return doc;
+  if (doc instanceof Date) return new Date(doc.getTime());
+  if (Array.isArray(doc)) return doc.map(cloneDocument);
+  if (typeof doc === "object") {
+    // Do not use structuredClone here: the live store is a mutation-tracking
+    // Proxy, and structuredClone throws "could not be cloned" on its handles.
+    const out = {};
+    for (const key of Object.keys(doc)) out[key] = cloneDocument(doc[key]);
+    return out;
+  }
+  return doc;
+}
+
+function cloneSplitStore(source) {
+  const out = new Map();
+  for (const [name, docs] of source) {
+    const copy = new Map();
+    for (const [id, doc] of docs) copy.set(id, cloneDocument(doc));
+    out.set(name, copy);
+  }
+  return out;
 }
 
 function isPlainRecord(value) {
@@ -669,6 +699,11 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
   // Encoded documents as of the last successful write; used by diffDocument to
   // send only changed paths instead of replacing the whole document.
   let lastDocs = new Map();
+  // P0-06: Mongo documents carry an integer `__rev`. A writer only updates the
+  // revision it last read; a mismatch triggers a three-way field merge.
+  const docRevisions = new Map();
+  let fieldConflicts = 0;
+  let lastFieldConflict = null;
   // Per-document changes produced by the mutation tracker. `fullSync` is only
   // used for a caller that did not provide hints (tests, migrations).
   let pendingChanges = null;
@@ -692,6 +727,14 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
 
   function collectionFor(name) {
     return db.collection(name);
+  }
+
+  function revisionKey(collection, id) {
+    return `${collection}\u0000${id}`;
+  }
+
+  function revisionOf(collection, id) {
+    return docRevisions.get(revisionKey(collection, id)) || 0;
   }
 
   const descriptorByCollection = new Map(
@@ -762,9 +805,23 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       deletions.set(name, diff.deletions.get(name) || []);
     }
 
-    const writes = [];
+    // Snapshot the batch before the first await. The mutation-tracker returns
+    // live nested references, so without this a request that mutates the same
+    // document while the flush is in flight would leak into the "before" image
+    // and turn the actual write into a no-op.
     for (const [name, docs] of upserts) {
-      if (docs.length) writes.push((session) => writeCollection(name, docs, session));
+      if (docs.length) upserts.set(name, docs.map(cloneDocument));
+    }
+
+    const writes = [];
+    const writeResults = new Map();
+    for (const [name, docs] of upserts) {
+      if (docs.length) {
+        writes.push(async (session) => {
+          const result = await writeCollection(name, docs, session);
+          writeResults.set(name, result);
+        });
+      }
     }
     for (const [name, ids] of deletions) {
       if (ids.length) {
@@ -782,6 +839,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     // or none does, so a granted/queued reminder cannot half-exist.
     async function runWrites(useTransaction) {
       if (!writes.length) return;
+      writeResults.clear();
       if (!useTransaction) {
         await Promise.all(writes.map((write) => write(null)));
         return;
@@ -790,6 +848,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       try {
         await session.withTransaction(
           async () => {
+            writeResults.clear();
             for (const write of writes) await write(session);
           },
           { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } },
@@ -821,41 +880,57 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       }
     }
 
-    // Only advance the watermark after every write succeeded.
+    // Only advance the watermark after every write succeeded. A conflict can
+    // resolve to a different document than the local writer proposed (or to a
+    // remote deletion), so the watermarks come from the resolved docs, not from
+    // the local cache.
     for (const name of fullCollections) {
-      const descriptor = descriptorByCollection.get(name);
-      lastDocs.set(name, splitCollection(store, descriptor));
+      if (!writeResults.has(name)) {
+        lastDocs.set(name, new Map());
+        lastSynced.set(name, new Map());
+      }
     }
-    for (const [name, docs] of upserts) {
-      if (fullCollections.has(name)) continue;
-      if (!lastDocs.has(name)) lastDocs.set(name, new Map());
-      const map = lastDocs.get(name);
-      for (const doc of docs) map.set(doc._id, doc);
+    for (const [name, result] of writeResults) {
+      if (fullCollections.has(name)) {
+        const docs = new Map();
+        for (const [id, doc] of result.docs) if (doc) docs.set(id, doc);
+        lastDocs.set(name, docs);
+        const marks = new Map();
+        for (const [id, doc] of docs) marks.set(id, fingerprint(doc));
+        lastSynced.set(name, marks);
+      } else {
+        if (!lastDocs.has(name)) lastDocs.set(name, new Map());
+        if (!lastSynced.has(name)) lastSynced.set(name, new Map());
+        const docs = lastDocs.get(name);
+        const marks = lastSynced.get(name);
+        for (const [id, doc] of result.docs) {
+          if (doc) {
+            docs.set(id, doc);
+            marks.set(id, fingerprint(doc));
+          } else {
+            docs.delete(id);
+            marks.delete(id);
+          }
+        }
+        for (const [id, revision] of result.revisions) {
+          docRevisions.set(revisionKey(name, id), revision);
+        }
+      }
     }
     for (const [name, ids] of deletions) {
-      if (fullCollections.has(name)) continue;
       const map = lastDocs.get(name);
-      if (!map) continue;
-      for (const id of ids) map.delete(id);
-    }
-    for (const name of fullCollections) {
-      const descriptor = descriptorByCollection.get(name);
-      const marks = fingerprintCollections(
-        new Map([[name, splitCollection(store, descriptor)]]),
-      ).get(name);
-      lastSynced.set(name, marks);
-    }
-    for (const [name, docs] of upserts) {
-      if (fullCollections.has(name)) continue;
-      if (!lastSynced.has(name)) lastSynced.set(name, new Map());
+      if (map) for (const id of ids) map.delete(id);
       const marks = lastSynced.get(name);
-      for (const doc of docs) marks.set(doc._id, fingerprint(doc));
+      if (marks) for (const id of ids) marks.delete(id);
+      for (const id of ids) docRevisions.delete(revisionKey(name, id));
     }
-    for (const [name, ids] of deletions) {
-      if (fullCollections.has(name)) continue;
-      const marks = lastSynced.get(name);
-      if (!marks) continue;
-      for (const id of ids) marks.delete(id);
+    // Full-collection results may have resolved docs too; commit their revisions
+    // after the collection replacement above.
+    for (const [name, result] of writeResults) {
+      if (!fullCollections.has(name)) continue;
+      for (const [id, revision] of result.revisions) {
+        docRevisions.set(revisionKey(name, id), revision);
+      }
     }
 
     if (version === startVersion) {
@@ -870,31 +945,175 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     lastError = null;
   }
 
-  function writeCollection(name, docs, session) {
+  function withoutRevision(doc) {
+    const { __rev, ...rest } = doc || {};
+    return rest;
+  }
+
+  function redactConflictPath(path) {
+    return String(path)
+      .replace(/\[([^\]]+)\]/g, "[id]")
+      .split(".")
+      .map((part) => (/^\d{5,}$/.test(part) || /^[0-9a-f]{16,}$/i.test(part) ? ":id" : part))
+      .join(".");
+  }
+
+  function recordFieldConflicts(name, conflicts) {
+    if (!conflicts.length) return;
+    fieldConflicts += conflicts.length;
+    const paths = [...new Set(conflicts.map((item) => redactConflictPath(item.path)))].slice(0, 8);
+    lastFieldConflict = {
+      collection: name,
+      paths,
+      at: new Date().toISOString(),
+    };
+    // Never log document ids, values or phone-keyed path segments.
+    log(`[store] resolved ${conflicts.length} concurrent field write(s) on ${name}: ${paths.join(", ")}`);
+  }
+
+  /**
+   * Write one collection with optimistic document revisions.
+   *
+   * Fast path: one bulkWrite, every document guarded by the `__rev` we read.
+   * If any guard misses, the document is re-read and three-way merged, then
+   * retried at the new revision. The function returns the resolved documents
+   * (which may differ from the local ones) so the watermarks reflect the real
+   * database state.
+   */
+  async function writeCollection(name, docs, session) {
     const previous = lastDocs.get(name) || new Map();
-    const operations = [];
-    for (const doc of docs) {
-      const before = previous.get(doc._id);
-      if (!before) {
-        operations.push({
-          replaceOne: { filter: { _id: doc._id }, replacement: doc, upsert: true },
-        });
-        continue;
-      }
-      const { set, unset } = diffDocument(before, doc);
-      const update = {};
-      if (Object.keys(set).length) update.$set = set;
-      if (Object.keys(unset).length) update.$unset = unset;
-      if (!Object.keys(update).length) continue;
-      operations.push({
-        updateOne: { filter: { _id: doc._id }, update, upsert: true },
-      });
-    }
-    if (!operations.length) return Promise.resolve({ ok: true, skipped: true });
-    return collectionFor(name).bulkWrite(operations, {
-      ordered: false,
-      ...(session ? { session } : {}),
+    const resolved = new Map();
+    const revisions = new Map();
+    const byId = new Map();
+    for (const doc of docs) byId.set(String(doc._id), doc);
+
+    let pending = [...byId.values()].map((local) => {
+      const base = previous.get(local._id) || null;
+      return {
+        local,
+        base,
+        baseRev: base ? revisionOf(name, local._id) : 0,
+      };
     });
+
+    for (let round = 0; round < 4 && pending.length; round += 1) {
+      const operations = [];
+      const noops = [];
+      const noopIds = new Set();
+
+      for (const item of pending) {
+        if (!item.base) {
+          operations.push({
+            replaceOne: {
+              filter: { _id: item.local._id, __rev: { $exists: false } },
+              replacement: { ...item.local, __rev: 1 },
+              upsert: true,
+            },
+          });
+          continue;
+        }
+        const { set, unset } = diffDocument(item.base, item.local);
+        if (!Object.keys(set).length && !Object.keys(unset).length) {
+          noops.push(item);
+          noopIds.add(String(item.local._id));
+          continue;
+        }
+        const update = { $set: { ...set, __rev: item.baseRev + 1 } };
+        if (Object.keys(unset).length) update.$unset = unset;
+        const filter =
+          item.baseRev === 0
+            ? { _id: item.local._id, $or: [{ __rev: 0 }, { __rev: { $exists: false } }] }
+            : { _id: item.local._id, __rev: item.baseRev };
+        operations.push({ updateOne: { filter, update } });
+      }
+
+      for (const item of noops) {
+        resolved.set(String(item.local._id), cloneDocument(item.local));
+        revisions.set(String(item.local._id), item.baseRev);
+      }
+      // No-ops are settled; only documents with an update operation go through
+      // the conflict/retry loop.
+      pending = pending.filter((item) => !noopIds.has(String(item.local._id)));
+      if (!operations.length) break;
+
+      let result;
+      try {
+        result = await collectionFor(name).bulkWrite(operations, {
+          ordered: false,
+          ...(session ? { session } : {}),
+        });
+      } catch (error) {
+        // A duplicate key means another instance inserted the same id first.
+        // Inside a transaction the server has already aborted it, so let the
+        // driver's transaction retry start from a clean snapshot.
+        if (session || (error?.code !== 11000 && !error?.writeErrors?.some((item) => item.code === 11000))) {
+          throw error;
+        }
+        result = { matchedCount: 0, upsertedCount: 0 };
+      }
+
+      const matched = (result.matchedCount || 0) + (result.upsertedCount || 0);
+      if (matched >= operations.length) {
+        for (const item of pending) {
+          resolved.set(String(item.local._id), cloneDocument(item.local));
+          revisions.set(String(item.local._id), item.base ? item.baseRev + 1 : 1);
+        }
+        pending = [];
+        break;
+      }
+
+      // At least one revision guard missed. Re-read just this batch and merge
+      // the local intent over the committed remote document.
+      const ids = pending.map((item) => item.local._id);
+      const currentDocs = await collectionFor(name)
+        .find({ _id: { $in: ids } }, session ? { session } : undefined)
+        .toArray();
+      const currentById = new Map(currentDocs.map((doc) => [String(doc._id), doc]));
+      const next = [];
+
+      for (const item of pending) {
+        const current = currentById.get(String(item.local._id));
+        if (!current) {
+          if (!item.base) {
+            // Insert missed without a duplicate; retry it next round.
+            next.push(item);
+          } else {
+            // Another instance deleted the document, and a remote delete wins.
+            resolved.set(String(item.local._id), null);
+            revisions.delete(String(item.local._id));
+          }
+          continue;
+        }
+
+        const currentRev = Number(current.__rev) || 0;
+        const { document, conflicts } = mergeDocument(
+          item.base || {},
+          item.local,
+          withoutRevision(current),
+        );
+        recordFieldConflicts(name, conflicts);
+        const merged = { ...document, _id: item.local._id };
+
+        if (deepEqual(withoutRevision(current), withoutRevision(merged))) {
+          resolved.set(String(item.local._id), cloneDocument(merged));
+          revisions.set(String(item.local._id), currentRev);
+          continue;
+        }
+        next.push({
+          local: merged,
+          base: withoutRevision(current),
+          baseRev: currentRev,
+        });
+      }
+      pending = next;
+    }
+
+    if (pending.length) {
+      throw new Error(
+        `concurrent writes to ${name} did not settle after 4 attempts; the batch will retry`,
+      );
+    }
+    return { docs: resolved, revisions };
   }
 
   /**
@@ -949,33 +1168,68 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
 
     async connect() {
       const { MongoClient } = await loadMongoDriver(log);
-      client = new MongoClient(uri, {
-        serverSelectionTimeoutMS: 8000,
-        connectTimeoutMS: 8000,
-        retryWrites: true,
-      });
-      await client.connect();
-      db = client.db(dbName);
-      await db.command({ ping: 1 });
-      connected = true;
-      log(`[store] Connected to MongoDB database "${dbName}".`);
-      return true;
+      let lastError = null;
+      // Atlas can time out a single handshake during a cold start or when two
+      // instances boot together. Retry a bounded number of times instead of
+      // turning a transient network blip into a failed deployment.
+      for (let attempt = 1; attempt <= 3; attempt += 1) {
+        client = new MongoClient(uri, {
+          serverSelectionTimeoutMS: 15000,
+          connectTimeoutMS: 15000,
+          retryWrites: true,
+        });
+        try {
+          await client.connect();
+          db = client.db(dbName);
+          await db.command({ ping: 1 });
+          connected = true;
+          log(`[store] Connected to MongoDB database "${dbName}".`);
+          return true;
+        } catch (error) {
+          lastError = error;
+          connected = false;
+          db = null;
+          try {
+            await client.close();
+          } catch {
+            // The failed handle is unusable; the next attempt gets a fresh one.
+          }
+          client = null;
+          if (attempt < 3) {
+            log(
+              `[store] MongoDB connection attempt ${attempt} failed (${error?.message || error}); retrying.`,
+            );
+            await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
+          }
+        }
+      }
+      throw lastError;
     },
 
     async readRaw() {
       const result = new Map();
       let total = 0;
-      for (const name of collectionNames) {
-        const docs = await collectionFor(name).find({}).toArray();
+      docRevisions.clear();
+      // Boot reads every collection. Run them concurrently: on a remote Atlas
+      // cluster a sequential 20-collection read adds up to tens of seconds.
+      const entries = await Promise.all(
+        collectionNames.map(async (name) => [name, await collectionFor(name).find({}).toArray()]),
+      );
+      for (const [name, docs] of entries) {
         total += docs.length;
         result.set(name, docs);
+        for (const doc of docs) {
+          if (doc?._id == null) continue;
+          const revision = Number(doc.__rev);
+          docRevisions.set(revisionKey(name, String(doc._id)), Number.isFinite(revision) ? revision : 0);
+        }
       }
       if (!total) return null; // empty database -> caller seeds / starts empty
       const snapshot = mergeCollections(result);
       // Seed the watermark before the server heals/seeds anything, so the first
       // write only touches the documents that actually changed.
       lastSynced = fingerprintCollections(splitStore(snapshot));
-      lastDocs = splitStore(snapshot);
+      lastDocs = cloneSplitStore(splitStore(snapshot));
       return snapshot;
     },
 
@@ -1003,6 +1257,11 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
           const collection = change?.ns?.coll;
           const id = change?.documentKey?._id;
           if (!collection || id == null) return;
+          // Deliberately do not advance the local revision here. `__rev` must
+          // stay tied to the document in `lastDocs`; advancing it on a remote
+          // change would make the next local write believe it already read the
+          // remote version and skip conflict detection. The next write uses the
+          // old guard, misses, and merges against the current document.
           try {
             changeHandler({
               collection,
@@ -1036,18 +1295,22 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     flushAtomic: () => flush({ atomic: true }),
 
     async createIndexes() {
-      const created = [];
-      for (const spec of STORE_INDEXES) {
-        try {
-          await collectionFor(spec.collection).createIndex(spec.keys, spec.options);
-          created.push(`${spec.collection}.${spec.options.name}`);
-        } catch (error) {
-          // A conflicting index usually means corrupt/duplicate data: surface it
-          // loudly but still boot the API.
-          log(`[store] Index ${spec.options.name} on ${spec.collection} failed: ${error?.message || error}`);
-        }
-      }
-      return created;
+      // Index creation is idempotent, and on a remote Atlas cluster a sequential
+      // list adds seconds per index to every cold start. Build them concurrently.
+      const results = await Promise.all(
+        STORE_INDEXES.map(async (spec) => {
+          try {
+            await collectionFor(spec.collection).createIndex(spec.keys, spec.options);
+            return `${spec.collection}.${spec.options.name}`;
+          } catch (error) {
+            // A conflicting index usually means corrupt/duplicate data: surface
+            // it loudly but still boot the API.
+            log(`[store] Index ${spec.options.name} on ${spec.collection} failed: ${error?.message || error}`);
+            return null;
+          }
+        }),
+      );
+      return results.filter(Boolean);
     },
 
     async close() {
@@ -1077,6 +1340,9 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
         watching,
         pendingWrites: dirty,
         lastError,
+        fieldConflicts,
+        lastFieldConflict,
+        revisionedDocuments: docRevisions.size,
       };
     },
   };

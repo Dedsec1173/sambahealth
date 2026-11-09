@@ -52,11 +52,15 @@ function start(port) {
   children.push(child);
   child.stdout.on("data", (chunk) => process.stdout.write(`[${port}] ${chunk}`));
   child.stderr.on("data", (chunk) => process.stderr.write(`[${port}] ${chunk}`));
+  child.on("error", (error) => process.stderr.write(`[${port}] spawn failed: ${error?.message || error}\n`));
+  child.on("exit", (code, signal) =>
+    process.stderr.write(`[${port}] exited code=${code} signal=${signal}\n`),
+  );
   return child;
 }
 
 async function waitFor(port, path, options = {}, predicate = (response) => response.ok) {
-  const deadline = Date.now() + 20_000;
+  const deadline = Date.now() + Number(process.env.TWO_INSTANCE_READY_MS || 120_000);
   let last = "";
   while (Date.now() < deadline) {
     try {
@@ -71,7 +75,10 @@ async function waitFor(port, path, options = {}, predicate = (response) => respo
   throw new Error(`${port}${path} did not become ready (${last}).`);
 }
 
-const phone = `699${String(Date.now()).slice(-6)}`;
+const stamp = String(Date.now()).slice(-6);
+const phone = `699${stamp}`;
+const username = `twocheck_${stamp}`;
+const email = `two-instance-${stamp}@example.com`;
 const json = (body, token = "") => ({
   method: "POST",
   headers: {
@@ -82,9 +89,11 @@ const json = (body, token = "") => ({
 });
 
 try {
+  // Boot A first so Atlas only has one cold handshake and one index build at a
+  // time; B still runs as a second process against the same database.
   start(portA);
-  start(portB);
   await waitFor(portA, "/health");
+  start(portB);
   await waitFor(portB, "/health");
 
   const register = await waitFor(
@@ -92,10 +101,15 @@ try {
     "/v1/auth/register",
     json({
       fullName: "Two Instance Check",
+      username,
+      email,
       phone,
       pin: "123456",
       birthDate: "1990-01-01",
+      city: "Douala",
       bloodType: "O+",
+      emergencyContactName: "Two Instance Contact",
+      emergencyContactPhone: `677${stamp}`,
     }),
     (response) => response.ok,
   );
