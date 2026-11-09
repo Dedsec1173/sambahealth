@@ -49,6 +49,9 @@ test("security headers include HSTS in production and CSP only for HTML", () => 
 
   const html = securityHeaders({ production: false, html: true });
   assert.match(html["Content-Security-Policy"], /frame-ancestors 'none'/);
+  assert.doesNotMatch(html["Content-Security-Policy"], /'unsafe-eval'/);
+  assert.doesNotMatch(html["Content-Security-Policy"], /script-src[^;]*'unsafe-inline'/);
+  assert.match(html["Content-Security-Policy"], /script-src 'self' 'wasm-unsafe-eval'/);
   assert.equal(html["Strict-Transport-Security"], undefined);
 });
 

@@ -104,6 +104,14 @@ test("/health/details rejects the wrong token", async () => {
   assert.equal(status, 404);
 });
 
+test("/openapi.json is public and returns an OpenAPI 3.1 contract", async () => {
+  const { status, json } = await get("/openapi.json");
+  assert.equal(status, 200);
+  assert.equal(json.openapi, "3.1.0");
+  assert.ok(json.paths["/v1/wallet"]);
+  assert.ok(json.components.securitySchemes.patientAuth);
+});
+
 test("/health/details returns diagnostics to the token holder", async () => {
   const { status, json } = await get("/health/details", TOKEN);
   assert.equal(status, 200);

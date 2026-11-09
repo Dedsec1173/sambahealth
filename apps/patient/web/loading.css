@@ -1,0 +1,157 @@
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('assets/assets/fonts/Manrope-SemiBold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Manrope';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('assets/assets/fonts/Manrope-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Fraunces';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('assets/assets/fonts/Fraunces-SemiBold.ttf') format('truetype');
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: #0D47A1;
+}
+.loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  text-align: center;
+  color: #fff;
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255, 255, 255, 0.18), transparent 42%),
+    linear-gradient(145deg, #42A5F5 0%, #1565C0 48%, #0D47A1 100%);
+  font-family: Manrope, system-ui, sans-serif;
+  overflow: hidden;
+}
+.pulseStage {
+  position: relative;
+  width: 210px;
+  height: 210px;
+  margin: 0 auto 34px;
+  display: grid;
+  place-items: center;
+}
+.halo {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.07);
+  animation: haloBeat 1.28s ease-in-out infinite;
+}
+.halo.soft {
+  inset: 26px;
+  animation-delay: 0.05s;
+}
+.heart {
+  position: relative;
+  width: 108px;
+  height: 108px;
+  animation: heartBeat 1.28s ease-in-out infinite;
+  filter: drop-shadow(0 16px 34px rgba(13, 71, 161, 0.4));
+}
+.heart svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.brand {
+  font-family: Fraunces, Georgia, serif;
+  font-size: 34px;
+  font-weight: 600;
+  letter-spacing: -0.7px;
+  margin: 0 0 10px;
+}
+.caption {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+.ecg {
+  width: 260px;
+  height: 52px;
+  margin: 42px auto 0;
+  overflow: visible;
+}
+.ecg path {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 480;
+  stroke-dashoffset: 480;
+  animation: ecgDraw 2.56s linear infinite;
+  filter: drop-shadow(0 0 10px rgba(129, 212, 250, 0.6));
+}
+.update {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 20;
+  display: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 12px 18px;
+  background: #FFFFFF;
+  color: #0D47A1;
+  font: 700 14px Manrope, system-ui, sans-serif;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+.update.show {
+  display: block;
+}
+@keyframes heartBeat {
+  0%, 100% { transform: scale(1); }
+  11% { transform: scale(1.26); }
+  22% { transform: scale(1); }
+  32% { transform: scale(1.14); }
+  44%, 100% { transform: scale(1); }
+}
+@keyframes haloBeat {
+  0%, 100% {
+    transform: scale(0.94);
+    opacity: 0.5;
+    box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.16);
+  }
+  11% {
+    transform: scale(1.1);
+    opacity: 1;
+    box-shadow: 0 0 42px 12px rgba(129, 212, 250, 0.34);
+  }
+  22% {
+    transform: scale(0.97);
+    opacity: 0.68;
+  }
+  32% {
+    transform: scale(1.05);
+    opacity: 0.92;
+  }
+  44%, 100% {
+    transform: scale(0.94);
+    opacity: 0.5;
+    box-shadow: 0 0 0 0 rgba(129, 212, 250, 0.1);
+  }
+}
+@keyframes ecgDraw {
+  0% { stroke-dashoffset: 480; }
+  70% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: -480; }
+}
