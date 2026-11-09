@@ -1,0 +1,59 @@
+# Render Blueprint for Samba Health.
+#
+# Render builds the root Dockerfile (Flutter web + provider portal + Node API)
+# and runs one web service. Secrets are marked `sync: false`, so Render asks for
+# them when the Blueprint is created and never stores them in git.
+#
+# Atlas: allow Render's outbound traffic (0.0.0.0/0 for the pilot) under
+# Network Access; Render free instances have no fixed egress IP.
+#
+# Free instances sleep after 15 minutes idle. Media needs Cloudflare R2 (S3_*)
+# because the free plan has no persistent disk; without it, avatars live on the
+# container filesystem and disappear on the next deploy.
+
+services:
+  - type: web
+    name: samba-health
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB
+        value: samba
+      - key: PIN_PEPPER
+        sync: false
+      - key: HEALTH_TOKEN
+        sync: false
+      - key: NOTIFY_MODE
+        value: live
+      - key: BREVO_API_KEY
+        sync: false
+      - key: BREVO_SENDER_EMAIL
+        sync: false
+      - key: BREVO_SENDER_NAME
+        value: Samba Health
+      - key: AUTH_OTP_ECHO
+        value: "false"
+      - key: REQUIRE_VERIFIED
+        value: "true"
+      - key: DEMO_CLINICIANS
+        value: "false"
+      - key: SEED_DEMO
+        value: "false"
+      - key: TRUST_PROXY
+        value: "true"
+      - key: FORCE_HTTPS
+        value: "true"
+      - key: RETENTION_SWEEP_MINUTES
+        value: "1440"
+      - key: APPOINTMENT_REMINDER_MINUTES
+        value: "15"
+      - key: MEDIA_ERASURE_SWEEP_MINUTES
+        value: "60"
+      - key: AI_API_KEY
+        sync: false
