@@ -1,9 +1,10 @@
 /* Samba Health patient shell service worker.
  *
  * `__CACHE_VERSION__` is replaced after `flutter build web` by
- * scripts/stamp-pwa.mjs with a hash of main.dart.js. Keeping the version in the
- * cache name makes a deploy atomic: a new worker builds a complete new cache
- * before it can take over, then deletes older Samba caches.
+ * scripts/stamp-pwa.mjs with a hash of the whole web shell (main.dart.js,
+ * bootstrap, boot.js and index.html). Keeping the version in the cache name
+ * makes a deploy atomic: a new worker builds a complete new cache before it can
+ * take over, then deletes older Samba caches.
  */
 'use strict';
 
@@ -17,6 +18,8 @@ var CORE = [
   'flutter_bootstrap.js',
   'main.dart.js',
   'version.json',
+  'flutter-fallbacks/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2',
+  'flutter-fallbacks/notosanssymbols/v43/rP2up3q65FkAtHfwd-eIS2brbDN6gxP34F9jRRCe4W3gfQ8gb_VFRkzrbQ.woff2',
 ];
 
 self.addEventListener('install', function (event) {
