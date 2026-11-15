@@ -14,6 +14,18 @@ function req(headers = {}, socket = { remoteAddress: "127.0.0.1" }) {
   return { headers, socket };
 }
 
+test("development allows the ports the local dev scripts actually use", () => {
+  const dev = parseAllowedOrigins("");
+  for (const origin of [
+    "http://localhost:5173", // provider portal
+    "http://localhost:5174", // patient web
+    "http://localhost:8080", // API itself
+  ]) {
+    assert.equal(isOriginAllowed(req({ origin }), dev), true, origin);
+  }
+  assert.equal(isOriginAllowed(req({ origin: "http://evil.example" }), dev), false);
+});
+
 test("production CORS is same-origin only unless an allowlist is set", () => {
   assert.equal(parseAllowedOrigins("", { production: true }).size, 0);
   const allowed = parseAllowedOrigins("https://app.samba.health, https://providers.samba.health", {
