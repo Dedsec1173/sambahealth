@@ -25,6 +25,46 @@ test("production CORS is same-origin only unless an allowlist is set", () => {
   assert.equal(isOriginAllowed(req({}), allowed), true); // native app / server-to-server
 });
 
+test("a same-origin request carrying an Origin is allowed under the production default", () => {
+  // Empty production allowlist means "same-origin only", not "no origin".
+  const none = parseAllowedOrigins("", { production: true });
+  assert.equal(
+    isOriginAllowed(req({ origin: "https://samba-health.onrender.com", host: "samba-health.onrender.com" }), none),
+    true,
+  );
+
+  // A configured allowlist must not break the deployment's own host either.
+  const external = parseAllowedOrigins("https://app.samba.health", { production: true });
+  assert.equal(
+    isOriginAllowed(
+      req({ origin: "https://samba-health.onrender.com", host: "samba-health.onrender.com" }),
+      external,
+    ),
+    true,
+  );
+});
+
+test("a different origin is still rejected when the request host is known", () => {
+  const none = parseAllowedOrigins("", { production: true });
+  assert.equal(
+    isOriginAllowed(req({ origin: "https://evil.example", host: "samba-health.onrender.com" }), none),
+    false,
+  );
+  // A spoofed forwarding header must not grant access.
+  assert.equal(
+    isOriginAllowed(
+      req({
+        origin: "https://evil.example",
+        host: "samba-health.onrender.com",
+        "x-forwarded-host": "evil.example",
+      }),
+      none,
+    ),
+    false,
+  );
+  assert.equal(isOriginAllowed(req({ origin: "not a url", host: "samba-health.onrender.com" }), none), false);
+});
+
 test("CORS reflects an exact origin and never emits a wildcard", () => {
   const allowed = parseAllowedOrigins("https://app.samba.health", { production: true });
   const headers = corsHeaders(req({ origin: "https://app.samba.health" }), allowed);
