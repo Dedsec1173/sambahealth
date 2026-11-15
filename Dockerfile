@@ -4,12 +4,10 @@
 FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
-COPY scripts/stamp-pwa.mjs ./scripts/stamp-pwa.mjs
 WORKDIR /src/apps/patient
 RUN flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
-  && node /src/scripts/stamp-pwa.mjs build/web \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
   && test -f build/web/main.dart.js \
@@ -18,8 +16,19 @@ RUN flutter config --no-analytics \
   && test -f build/web/boot.js \
   && test -f build/web/index.html \
   && test -d build/web/assets \
-  && ! grep -q '__CACHE_VERSION__' build/web/sw.js \
   && echo "Flutter web bundle OK: $(du -sh build/web | cut -f1)"
+
+# The Flutter SDK image has no Node. Stamp the service worker in a Node stage
+# instead of adding a second runtime to the SDK image.
+FROM node:22-bookworm-slim AS web-stamp
+WORKDIR /src
+COPY --from=web /src/apps/patient/build/web ./build/web
+COPY scripts/stamp-pwa.mjs ./scripts/stamp-pwa.mjs
+RUN node scripts/stamp-pwa.mjs build/web \
+  && test -f build/web/main.dart.js \
+  && test -f build/web/sw.js \
+  && ! grep -q '__CACHE_VERSION__' build/web/sw.js \
+  && echo "PWA cache stamped"
 
 FROM node:22-bookworm-slim AS provider
 WORKDIR /src
@@ -56,7 +65,7 @@ RUN cd backend && npm ci --omit=dev --no-audit --no-fund
 # so the image crashed at boot with ERR_MODULE_NOT_FOUND.
 COPY backend/*.mjs ./backend/
 RUN rm -f backend/*.test.mjs
-COPY --from=web /src/apps/patient/build/web ./apps/patient/build/web
+COPY --from=web-stamp /src/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
 RUN mkdir -p /data \
