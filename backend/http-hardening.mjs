@@ -30,7 +30,26 @@ export function requestOrigin(req) {
 export function isOriginAllowed(req, allowedOrigins) {
   const origin = requestOrigin(req);
   if (!origin) return true; // native apps and same-origin server calls send no Origin
-  return allowedOrigins.has(origin);
+  if (allowedOrigins.has(origin)) return true;
+  return isSameOrigin(origin, req);
+}
+
+/**
+ * True when the Origin is this deployment's own host. Browsers attach an
+ * Origin header to same-origin CORS-mode requests — `<script type="module"
+ * crossorigin>`, dynamically imported engine modules and `crossorigin` font
+ * fetches — so rejecting them breaks the very app the API serves. `Host` is
+ * used rather than `X-Forwarded-Host` because the latter is client-settable
+ * when no proxy overwrites it.
+ */
+function isSameOrigin(origin, req) {
+  const host = String(req?.headers?.host || "").trim().toLowerCase();
+  if (!host) return false;
+  try {
+    return new URL(origin).host.toLowerCase() === host;
+  } catch {
+    return false;
+  }
 }
 
 /**

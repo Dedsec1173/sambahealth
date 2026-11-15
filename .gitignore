@@ -58,3 +58,6 @@ scripts/verify-live/work/
 
 # Synthetic load-test accounts and bearer tokens
 scripts/load/work/
+
+# Playwright traces, screenshots and reports
+e2e/artifacts/

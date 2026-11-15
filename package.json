@@ -9,6 +9,11 @@
     "patient:web": "cd apps/patient && flutter run -d chrome --web-port 5174 --no-web-resources-cdn",
     "patient:web:build": "cd apps/patient && flutter build web --release --no-web-resources-cdn && node ../../scripts/stamp-pwa.mjs build/web",
     "patient:apk": "cd apps/patient && flutter build apk --release",
-    "start:web": "npm run patient:web:build && node backend/server.mjs"
+    "start:web": "npm run patient:web:build && node backend/server.mjs",
+    "e2e:install": "playwright install chromium",
+    "e2e": "playwright test --config e2e/playwright.config.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
   }
 }
