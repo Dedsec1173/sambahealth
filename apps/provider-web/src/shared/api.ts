@@ -1,6 +1,8 @@
 function apiBase() {
   const fromEnv = import.meta.env.VITE_API_URL as string | undefined;
   if (fromEnv) return fromEnv.replace(/\/$/, "");
+  // VITE_PROXY_API makes the dev server proxy `/v1`, so stay same-origin.
+  if (import.meta.env.VITE_PROXY_API) return "";
   if (typeof window === "undefined") return "http://localhost:8080";
   const { protocol, hostname, port } = window.location;
   // Vite provider dev server (5173) talks to the local API on 8080.

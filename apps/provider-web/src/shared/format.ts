@@ -4,6 +4,8 @@
 function apiBase(): string {
   const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
   if (fromEnv) return fromEnv;
+  // Keep media URLs same-origin when the dev server proxies the API.
+  if (import.meta.env.VITE_PROXY_API) return "";
   if (typeof window === "undefined") return "http://localhost:8080";
   const { protocol, hostname, port } = window.location;
   if ((hostname === "localhost" || hostname === "127.0.0.1") && port === "5173") {
