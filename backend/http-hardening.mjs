@@ -5,8 +5,10 @@
  */
 
 const DEFAULT_DEV_ORIGINS = [
-  "http://localhost:5173",
+  "http://localhost:5173", // provider portal (vite dev)
   "http://127.0.0.1:5173",
+  "http://localhost:5174", // patient web (`npm run patient:web`)
+  "http://127.0.0.1:5174",
   "http://localhost:8080",
   "http://127.0.0.1:8080",
 ];
