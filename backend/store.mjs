@@ -480,6 +480,25 @@ export function applyRemoteDocument(store, descriptor, id, operationType, docume
   return descriptor;
 }
 
+/**
+ * True when a document has local mutations that have not been written yet.
+ *
+ * A change-stream event can describe an older state than the one in memory: the
+ * previous flush writes document D, a request then edits D, and the echo of that
+ * earlier write arrives before the next flush collects the edit. Applying it
+ * would roll the document back and the edit would never reach the database, so
+ * callers skip the remote document while it has pending local changes and let the
+ * next flush publish the newer local version.
+ */
+export function hasPendingLocalChange(pending, key, id) {
+  if (!pending || !key || id == null) return false;
+  const dirty = pending.dirty?.get(key);
+  if (dirty === "*") return true;
+  if (dirty && typeof dirty !== "string" && dirty.has(String(id))) return true;
+  const removed = pending.removed?.get(key);
+  return Boolean(removed && typeof removed !== "string" && removed.has(String(id)));
+}
+
 /** Full JSON snapshot in the exact shape the old `persist()` wrote. */
 export function storeSnapshot(store) {
   const out = {};

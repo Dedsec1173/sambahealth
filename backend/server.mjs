@@ -82,6 +82,7 @@ import { checkOtpSendRate as guardCheckOtpSendRate, recordOtpSend as guardRecord
 import {
   applyRemoteDocument,
   createStoreSync,
+  hasPendingLocalChange,
   hydrateCollectionDefaults,
   OTP_SEND_STATE_KEY,
   STORE_COLLECTIONS,
@@ -823,6 +824,12 @@ await storeSync.startWatching?.();
 function applyRemoteChange(change) {
   const descriptor = STORE_COLLECTIONS.find((item) => item.collection === change.collection);
   if (!descriptor) return;
+  // The echo of our own previous flush carries the state from before an edit that
+  // is still waiting to be written. Applying it would roll that document back in
+  // memory, and the edit would then never reach the database (a prescription
+  // written moments after a care link was created used to disappear this way).
+  // Skip it: the pending batch publishes the newer local version on its way out.
+  if (hasPendingLocalChange(mutationTracker.peek(), descriptor.key, change.id)) return;
   mutationTracker.withoutTracking(() => {
     applyRemoteDocument(store, descriptor, change.id, change.operationType, change.document);
   });

@@ -21,6 +21,7 @@ import {
   diffCollections,
   documentId,
   fingerprintCollections,
+  hasPendingLocalChange,
   hydrateCollectionDefaults,
   mergeCollections,
   OTP_SEND_STATE_KEY,
@@ -211,6 +212,51 @@ test("applyRemoteDocument updates maps, arrays and deletions without a full relo
 
   applyRemoteDocument(store, walletDescriptor, "677124408", "delete", null);
   assert.equal(store.wallets["677124408"], undefined);
+});
+
+test("a late change-stream echo cannot roll back an edit that is still pending", () => {
+  // Production symptom this guards against: a doctor links a patient, then
+  // prescribes. The link's flush echo arrived ~20ms later and replaced the wallet
+  // with its pre-prescription state, so the medicine never reached the database.
+  const walletDescriptor = STORE_COLLECTIONS.find((item) => item.key === "wallets");
+  const tracker = createMutationTracker(sampleStore(), STORE_COLLECTIONS);
+  const store = tracker.proxy;
+  const echo = {
+    _id: "677124408",
+    patient: { id: "p1", fullName: "Awa Test" },
+    auth: { phone: "677124408", pinHash: "h", token: "tok-1" },
+    records: [],
+    consents: [],
+    logs: [],
+  };
+
+  store.wallets["677124408"].records.unshift({ id: "rx-1", kind: "prescription", title: "Losartan" });
+
+  // Exactly what server.mjs does when the change stream fires.
+  function applyEcho(change) {
+    if (hasPendingLocalChange(tracker.peek(), walletDescriptor.key, change.id)) return false;
+    tracker.withoutTracking(() =>
+      applyRemoteDocument(store, walletDescriptor, change.id, "update", change.document),
+    );
+    return true;
+  }
+
+  assert.equal(applyEcho({ id: "677124408", document: echo }), false);
+  assert.equal(store.wallets["677124408"].records.length, 1, "pending prescription must survive the echo");
+
+  // Another document is unaffected by this one's pending edit.
+  assert.equal(hasPendingLocalChange(tracker.peek(), walletDescriptor.key, "677124409"), false);
+
+  // Once the flush collected the edit, later remote state applies again.
+  tracker.take();
+  assert.equal(hasPendingLocalChange(tracker.peek(), walletDescriptor.key, "677124408"), false);
+  assert.equal(applyEcho({ id: "677124408", document: echo }), true);
+  assert.equal(store.wallets["677124408"].records.length, 0);
+
+  // A whole-collection reset covers every id; an empty batch covers none.
+  assert.equal(hasPendingLocalChange({ dirty: new Map([["wallets", "*"]]), removed: new Map() }, "wallets", "x"), true);
+  assert.equal(hasPendingLocalChange({ dirty: new Map(), removed: new Map() }, "wallets", "x"), false);
+  assert.equal(hasPendingLocalChange(null, "wallets", "x"), false);
 });
 
 test("hydrateCollectionDefaults preserves every registered collection", () => {
