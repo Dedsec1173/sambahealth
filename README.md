@@ -313,6 +313,9 @@ MONGODB_URI="..." node scripts/migrate-store-to-mongo.mjs --dry-run   # preview 
 Step-by-step Atlas setup (cluster, database user, network access, migration, Railway
 variables, production hardening): [`docs/mongodb-atlas-setup.md`](mongodb-atlas-setup.md).
 
+What to pay for, in what order, and the load-balancer/Redis/CDN architecture past ~1,000
+users, with November 2026 list prices: [`docs/deployment-and-cost-plan.md`](docs/deployment-and-cost-plan.md).
+
 Health endpoints: `GET /health` returns only `{ ok, service }` (liveness). `GET /health/ready` returns `{ ready }` and is the probe to use behind a load balancer. Diagnostics (`store`, wallet count, AI status) are at `GET /health/details`, enabled only when `HEALTH_TOKEN` is set and called with `Authorization: Bearer $HEALTH_TOKEN`.
 
 Before trusting a deployment with real credentials, run the live self-check — it boots the API with

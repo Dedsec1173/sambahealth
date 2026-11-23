@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Samba Health — Deployment &amp; Cost Plan</title>
+    <style>
+      :root {
+        --ink: #1a2b3c;
+        --forest: #1565c0;
+        --deep: #0d47a1;
+        --mint: #e3f2fd;
+        --mint-soft: #f4f8fb;
+        --line: #d8e4ed;
+        --muted: #6b7c8f;
+        --danger: #b42318;
+        --danger-soft: #fff4f2;
+        --ok: #1a7f53;
+        --ok-soft: #eefaf3;
+      }
+      @page {
+        size: A4;
+        margin: 16mm 14mm 18mm;
+      }
+      * { box-sizing: border-box; }
+      html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      body {
+        margin: 0;
+        font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+        color: var(--ink);
+        font-size: 9.6pt;
+        line-height: 1.5;
+      }
+      h1, h2, h3 { line-height: 1.2; margin: 0; }
+      h2 {
+        font-size: 15pt;
+        color: var(--deep);
+        margin: 0 0 6pt;
+        padding-top: 4pt;
+        border-top: 2pt solid var(--forest);
+        page-break-after: avoid;
+      }
+      h3 { font-size: 10.5pt; margin: 10pt 0 4pt; page-break-after: avoid; }
+      p { margin: 0 0 6pt; }
+      ul { margin: 0 0 6pt; padding-left: 14pt; }
+      li { margin-bottom: 2.5pt; }
+      code {
+        font-family: "Cascadia Mono", Consolas, monospace;
+        font-size: 8.6pt;
+        background: var(--mint-soft);
+        border: 0.5pt solid var(--line);
+        border-radius: 2pt;
+        padding: 0 2pt;
+      }
+      .cover {
+        border-bottom: 3pt solid var(--forest);
+        padding-bottom: 12pt;
+        margin-bottom: 14pt;
+      }
+      .cover .brand {
+        display: flex;
+        align-items: center;
+        gap: 8pt;
+        font-weight: 600;
+        color: var(--forest);
+        letter-spacing: 0.4pt;
+        font-size: 9pt;
+        text-transform: uppercase;
+      }
+      .cover .mark {
+        width: 22pt; height: 22pt;
+        border-radius: 50%;
+        background: var(--forest);
+        color: #fff;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 12pt;
+      }
+      .cover h1 { font-size: 25pt; margin: 10pt 0 4pt; letter-spacing: -0.5pt; }
+      .cover .sub { color: var(--muted); font-size: 11pt; margin-bottom: 10pt; }
+      .meta {
+        display: flex;
+        gap: 18pt;
+        font-size: 8.6pt;
+        color: var(--muted);
+        border-top: 0.5pt solid var(--line);
+        padding-top: 6pt;
+      }
+      .meta b { color: var(--ink); font-weight: 600; }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 4pt 0 8pt;
+        font-size: 8.8pt;
+        page-break-inside: avoid;
+      }
+      th {
+        background: var(--mint);
+        text-align: left;
+        font-weight: 600;
+        color: var(--deep);
+        border-bottom: 1pt solid var(--forest);
+        padding: 4pt 5pt;
+      }
+      td { padding: 3.6pt 5pt; border-bottom: 0.5pt solid var(--line); vertical-align: top; }
+      tbody tr:nth-child(even) td { background: #fafcfe; }
+      .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+      tr.total td {
+        font-weight: 700;
+        background: var(--mint) !important;
+        border-top: 1pt solid var(--forest);
+      }
+      .note { font-size: 8.4pt; color: var(--muted); margin: -4pt 0 8pt; }
+      .callout {
+        border-left: 3pt solid var(--forest);
+        background: var(--mint-soft);
+        padding: 7pt 9pt;
+        margin: 6pt 0 9pt;
+        page-break-inside: avoid;
+      }
+      .callout.warn { border-left-color: var(--danger); background: var(--danger-soft); }
+      .callout.ok { border-left-color: var(--ok); background: var(--ok-soft); }
+      .callout .label {
+        display: block;
+        font-size: 7.6pt;
+        font-weight: 700;
+        letter-spacing: 0.6pt;
+        text-transform: uppercase;
+        color: var(--muted);
+        margin-bottom: 2pt;
+      }
+      .callout.warn .label { color: var(--danger); }
+      .callout.ok .label { color: var(--ok); }
+      pre.diagram {
+        font-family: "Cascadia Mono", Consolas, "Courier New", monospace;
+        font-size: 6.9pt;
+        line-height: 1.35;
+        background: var(--mint-soft);
+        border: 0.75pt solid var(--line);
+        border-radius: 3pt;
+        padding: 8pt 9pt;
+        margin: 6pt 0 8pt;
+        white-space: pre;
+        page-break-inside: avoid;
+      }
+      .grid2 { display: flex; gap: 10pt; }
+      .grid2 > div { flex: 1; }
+      .kpi {
+        border: 0.75pt solid var(--line);
+        border-radius: 3pt;
+        padding: 7pt 8pt;
+        background: #fff;
+      }
+      .kpi .k { font-size: 7.6pt; text-transform: uppercase; letter-spacing: 0.5pt; color: var(--muted); }
+      .kpi .v { font-size: 15pt; font-weight: 700; color: var(--deep); }
+      .kpi .d { font-size: 8pt; color: var(--muted); }
+      .page-break { page-break-before: always; }
+      .foot {
+        margin-top: 10pt;
+        border-top: 0.5pt solid var(--line);
+        padding-top: 5pt;
+        font-size: 7.8pt;
+        color: var(--muted);
+      }
+      .tag {
+        display: inline-block;
+        font-size: 7.4pt;
+        font-weight: 700;
+        letter-spacing: 0.4pt;
+        text-transform: uppercase;
+        padding: 1pt 4pt;
+        border-radius: 2pt;
+        background: var(--mint);
+        color: var(--deep);
+        border: 0.5pt solid var(--forest);
+      }
+      .tag.keep { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+    </style>
+  </head>
+  <body>
+    <header class="cover">
+      <div class="brand"><span class="mark">S</span> Samba Health · patient-owned care records</div>
+      <h1>Deployment &amp; Cost Plan</h1>
+      <div class="sub">
+        What the free plan really costs, what to buy first, and the load-balanced
+        architecture for the first thousand users.
+      </div>
+      <div class="meta">
+        <span><b>Date</b> 23 November 2026</span>
+        <span><b>Scope</b> API, patient app, provider panel, hosting, database, messaging</span>
+        <span><b>Prices</b> vendor list prices, USD, before VAT</span>
+      </div>
+    </header>
+
+    <h2>Verdict</h2>
+    <div class="grid2">
+      <div class="kpi">
+        <div class="k">Today · free plan</div>
+        <div class="v">$0</div>
+        <div class="d">Sleeps after 15 min, media lost on every deploy, 100 ops/s</div>
+      </div>
+      <div class="kpi">
+        <div class="k">First real clinic</div>
+        <div class="v">$53 / mo</div>
+        <div class="d">Always on, restorable, own domain, 5,000 emails</div>
+      </div>
+      <div class="kpi">
+        <div class="k">1,000 users</div>
+        <div class="v">$152 / mo</div>
+        <div class="d">Load-balanced, shared counters, 1,500 DB connections</div>
+      </div>
+    </div>
+    <p style="margin-top: 8pt">
+      Three findings drive every number in this plan. First, the free tier is not a
+      production tier: the instance sleeps (≈50 s cold start for the first patient of the
+      morning) and uploaded avatars are erased by the next deploy. Second, the load
+      balancer and extra instances you sketched are real, but MongoDB has no connection
+      pooler to add — the fix is capping the driver pool per instance. Third, and largest:
+      <b>SMS to Cameroon costs $0.374 per message</b>, so one thousand users receiving two
+      codes a month would spend <b>≈$748/month on SMS alone</b> — fourteen times the entire
+      server stack. Email-first OTP is the only sustainable default.
+    </p>
+    <div class="callout ok">
+      <span class="label">Hosting decision</span>
+      <b>Render stays.</b> It is not the cheapest per CPU-second, but it is the cheapest in
+      the currency you have — your own time. The app already deploys from a
+      <code>render.yaml</code> blueprint, the Docker image builds Flutter web in one stage,
+      Frankfurt is the closest cheap region to Cameroon, and Redis, the web service and
+      rollbacks sit in one dashboard. Alternatives are priced in §4; nothing beats Render
+      on total cost of ownership before ~10,000 users.
+    </div>
+
+    <h2 class="page-break">1 · The free plan, honestly</h2>
+    <table>
+      <thead>
+        <tr><th style="width: 22%">Piece</th><th style="width: 40%">What you have today</th><th>The limit that will bite</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><b>API + apps</b></td><td>Render Free web instance, Frankfurt, one Docker image</td><td>Sleeps after 15 min idle, ≈50 s wake-up; 512 MB shared RAM</td></tr>
+        <tr><td><b>Database</b></td><td>MongoDB Atlas M0, Frankfurt</td><td>512 MB, <b>100 ops/sec</b>, 500 connections, no restore, no SLA</td></tr>
+        <tr><td><b>Email</b></td><td>Brevo Free</td><td>300 emails/day (≈150 OTPs) and Brevo's footer on patient mail</td></tr>
+        <tr><td><b>SMS</b></td><td>Brevo SMS — adapter ready, dormant</td><td>$0.374 per message to Cameroon, billed per message</td></tr>
+        <tr><td><b>Media</b></td><td>Container filesystem</td><td><b>Every deploy deletes uploaded avatars and scans</b></td></tr>
+        <tr><td><b>Redis</b></td><td>None</td><td>Throttles are per process; a second instance doubles the limit</td></tr>
+        <tr><td><b>Domain</b></td><td><code>samba-health-bab6.onrender.com</code></td><td>Not a domain you own; no branded email sender</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      Render's free web services also share a 750 instance-hour monthly budget per
+      workspace. Fine for a pilot and a demo; not a place for a real patient record.
+    </p>
+
+    <h2>2 · Stage 1 — paid pilot, one real clinic</h2>
+    <table>
+      <thead>
+        <tr><th style="width: 26%">Item</th><th style="width: 32%">Choice</th><th class="num" style="width: 12%">Monthly</th><th>Why this size</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Web instance</td><td>Render <b>Standard</b> — 1 CPU, 2 GB</td><td class="num">$25.00</td><td>Always on; 2 GB holds the in-memory store with room to grow</td></tr>
+        <tr><td>Render workspace</td><td><b>Hobby</b></td><td class="num">$0.00</td><td>One instance, one seat — Pro buys multi-instance, needed in §3</td></tr>
+        <tr><td>Redis</td><td>Render Key Value, 256 MB</td><td class="num">$10.00</td><td>Shared throttle + OTP cooldown that survive restarts</td></tr>
+        <tr><td>Database</td><td>Atlas <b>Flex</b> — 5 GB, up to 500 ops/s</td><td class="num">$8.00</td><td>5× the ops, 10× the storage of M0; capped at $30</td></tr>
+        <tr><td>Email</td><td>Brevo <b>Starter</b> — 5,000/month</td><td class="num">$9.00</td><td>Removes the 300/day ceiling and the Brevo footer</td></tr>
+        <tr><td>Media</td><td>Cloudflare <b>R2</b> — 10 GB free</td><td class="num">$0.00</td><td>Avatars finally survive deploys; zero egress fees</td></tr>
+        <tr><td>CDN · DNS · WAF</td><td>Cloudflare <b>Free</b></td><td class="num">$0.00</td><td>Caches the Flutter bundle; keeps Render bandwidth tiny</td></tr>
+        <tr><td>Domain</td><td>Cloudflare Registrar, <code>.com</code> at cost</td><td class="num">$0.93</td><td>$11.17/year, no renewal markup</td></tr>
+        <tr><td>Uptime monitor</td><td>Better Stack / UptimeRobot free</td><td class="num">$0.00</td><td>Alert when <code>/health</code> fails</td></tr>
+        <tr class="total"><td colspan="2">Total — before SMS credits and the AI key</td><td class="num">$52.93</td><td>≈ $640 / year</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      Cheaper variant if cash is tight: Starter instance ($7) + Atlas M0 + Brevo Free + R2 +
+      Cloudflare + domain ≈ <b>$8/month</b> — everything except the sleeping instance and the
+      database limits. Not advisable once a real patient exists.
+    </p>
+    <div class="callout warn">
+      <span class="label">The line item that surprises everyone</span>
+      <b>SMS OTP.</b> Infrastructure here is ~$53/month. Two codes per user per month at
+      1,000 users is 2,000 messages × $0.374 = <b>≈$748/month</b>. Keep email OTP as the
+      default for anyone with an address (Brevo Starter covers ~2,500 OTPs), spend SMS only
+      where it is the only channel, and re-quote eSMS or Africa's Talking once volume passes
+      a few hundred messages a month — the $100 one-off Cameroon sender registration only
+      pays off above that.
+    </div>
+    <p>
+      Two more items before real records: a mailbox, because Brevo sends but does not
+      receive (Zoho ≈$1/user/mo, Google Workspace ≈$7/user/mo — verify), and Atlas
+      continuous backup / point-in-time restore, which is an add-on priced as a percentage
+      of the cluster. A medical record you cannot restore is a liability, not a backup.
+    </p>
+
+    <h2 class="page-break">3 · Stage 2 — past 1,000 users</h2>
+    <p>
+      Your sketch is the right shape. Two corrections change what you buy:
+    </p>
+    <ul>
+      <li>
+        <b>There is no PgBouncer for MongoDB.</b> PgBouncer exists because Postgres forks a
+        process per connection. MongoDB's Node driver keeps its own pool per process and
+        Atlas multiplexes internally, so the number you control is
+        <code>instances × maxPoolSize</code>: 3 × 20 = <b>60 of M10's 1,500</b>. The fix for
+        "each backend has its own connection" is <code>maxPoolSize=20</code>, not a proxy.
+      </li>
+      <li>
+        <b>Horizontal scaling has a prerequisite in this codebase.</b> The API holds the
+        whole database in memory and stays coherent through one change stream per process,
+        with a per-process pending-write guard. Three instances means three copies and
+        cross-instance write races the guard does not cover. Scale to two for zero-downtime
+        deploys, and go beyond that only after the mirror is trimmed.
+      </li>
+    </ul>
+    <pre class="diagram">                    patients · clinicians · pharmacy
+                                 │
+                    ┌────────────▼─────────────┐
+                    │ Cloudflare               │  DNS · TLS · WAF
+                    │ CDN + cache rules        │  static assets only, never /v1
+                    └────────────┬─────────────┘
+                    ┌────────────▼─────────────┐
+                    │ Render edge load balancer│  round-robin + /health,
+                    └──┬──────────┬─────────┬──┘  drains during deploys
+             ┌─────────▼──┐  ┌────▼───────┐  ┌──▼─────────┐
+             │  API #1    │  │  API #2    │  │  API #3    │  bearer tokens +
+             │  pool 20   │  │  pool 20   │  │  pool 20   │  Mongo sessions →
+             └─────┬──────┘  └─────┬──────┘  └─────┬──────┘  no sticky needed
+        ┌──────────▼───────────────▼───────────────▼──────────┐
+        │ Redis — signup throttle · OTP cooldown · hot reads   │
+        └──────────────────────────┬──────────────────────────┘
+                    ┌──────────────▼─────────────┐
+                    │ Atlas M10 Frankfurt        │  1,500 conns, replica set,
+                    │ 10 GB · 2 GB RAM           │  change streams, backups
+                    └──────────────┬─────────────┘
+                    ┌──────────────▼─────────────┐
+                    │ Cloudflare R2 — media      │  zero egress
+                    └────────────────────────────┘</pre>
+    <table>
+      <thead>
+        <tr><th style="width: 24%">Box</th><th style="width: 30%">Product</th><th class="num" style="width: 12%">Monthly</th><th>Job</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Load balancer</td><td>Render edge (built in)</td><td class="num">$0</td><td>Round-robin, drains an instance during deploys, drops a dead one via <code>/health</code></td></tr>
+        <tr><td>2 API instances</td><td>Render <b>Standard</b> ×2</td><td class="num">$50.00</td><td>Concurrency and zero-downtime deploys</td></tr>
+        <tr><td>Render workspace</td><td><b>Pro</b></td><td class="num">$25.00</td><td>Hobby has no horizontal autoscaling — this is what makes "2–3 backends" possible</td></tr>
+        <tr><td>Redis</td><td>Render Key Value, 256 MB</td><td class="num">$10.00</td><td>One shared truth for throttles and cooldowns across instances</td></tr>
+        <tr><td>Database</td><td>Atlas <b>M10</b></td><td class="num">$56.94</td><td>1,500 connections, 10 GB, 2 GB RAM, dedicated CPU, daily snapshots</td></tr>
+        <tr><td>CDN</td><td>Cloudflare Free</td><td class="num">$0</td><td>App shell cached near Cameroon, Lagos and Paris</td></tr>
+        <tr><td>Media</td><td>R2, 10 GB</td><td class="num">$0.00</td><td>Avatars and scans that survive deploys</td></tr>
+        <tr><td>Email</td><td>Brevo Starter</td><td class="num">$9.00</td><td>5,000 sends/month</td></tr>
+        <tr><td>Domain</td><td>Cloudflare Registrar</td><td class="num">$0.93</td><td>Owned domain, TLS included</td></tr>
+        <tr><td>Monitoring</td><td>Better Stack / UptimeRobot</td><td class="num">$0</td><td>Alerts on <code>/health</code> and 5xx rate</td></tr>
+        <tr class="total"><td colspan="2">Total — 1,000 users, 2 instances</td><td class="num">$151.87</td><td>3 instances: $176.87</td></tr>
+      </tbody>
+    </table>
+    <h3>Cost by population</h3>
+    <table>
+      <thead>
+        <tr><th style="width: 18%">Users</th><th>Stack</th><th class="num" style="width: 14%">Monthly</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Pilot, 1 clinic</td><td>Hobby workspace + Standard ×1 + Redis 256 MB + Atlas Flex + Brevo Starter + R2 + Cloudflare + domain</td><td class="num">$52.93</td></tr>
+        <tr><td><b>1,000</b></td><td>Pro workspace $25 + Standard ×2 $50 + Redis $10 + Atlas M10 $56.94 + Brevo $9 + R2 $1 + domain $0.93</td><td class="num"><b>$151.87</b></td></tr>
+        <tr><td>1,000, 3 instances</td><td>Same, Standard ×3</td><td class="num">$176.87</td></tr>
+        <tr><td>10,000</td><td>Pro workspace $25 + Pro 4 GB ×3 $255 + Redis 1 GB $20 + Atlas M20 $146 + Brevo $17 + R2 $5</td><td class="num">≈ $468</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      SMS is excluded from every row on purpose: it scales with OTP volume, not with
+      infrastructure, and can exceed the whole stack.
+    </p>
+
+    <h2 class="page-break">4 · Is Render the right host?</h2>
+    <p>
+      Yes, at this size. It is not the cheapest per CPU-second — it is the cheapest in the
+      currency you actually have, which is your own time.
+    </p>
+    <table>
+      <thead>
+        <tr><th style="width: 19%">Host</th><th style="width: 25%">Always-on 1 CPU / 2 GB</th><th style="width: 18%">Managed Redis</th><th style="width: 16%">2–3 instances</th><th>Ops burden</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><b>Render</b> <span class="tag keep">current</span></td>
+          <td><b>$25</b> Standard</td><td><b>$10</b></td><td>Yes — Pro workspace $25</td>
+          <td>Low: Dockerfile, blueprint, rollbacks, TLS in the dashboard</td>
+        </tr>
+        <tr><td>Railway</td><td>≈ $40 at a full vCPU/2 GB; ~$21 for a light footprint (usage-billed)</td><td>Redis template on a volume, usage-billed</td><td>Yes, up to 5 replicas</td><td>Low–medium; the bill follows real usage</td></tr>
+        <tr><td>Fly.io</td><td>$17.55 shared-cpu-8x, 2 GB</td><td>Upstash / Fly Redis from ~$0</td><td>Manual machines + proxy</td><td>Medium: routing, volumes, certs by hand</td></tr>
+        <tr><td>DigitalOcean App Platform</td><td>$25 (2 GB)</td><td>≈ $15</td><td>Yes</td><td>Low — equivalent, no reason to migrate</td></tr>
+        <tr><td>Hetzner VPS</td><td>$4.90 (CX22, 2 GB)</td><td>self-hosted</td><td>DIY</td><td>High: you are the platform team</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Moving to Hetzner would save roughly $45/month at pilot size and cost several evenings
+      a year in TLS, backups, patching and deploy plumbing. That trade is not worth making
+      before 10,000 users.
+    </p>
+    <p>
+      What would change the answer: sustained CPU above ~50% on one instance (Railway's
+      per-second billing wins), a need for long-running workers and cron at volume (Hetzner
+      or Fly), or Render bandwidth overage repeating month after month — which Cloudflare in
+      front should prevent.
+    </p>
+
+    <h2>5 · What to buy, in order</h2>
+    <table>
+      <thead><tr><th style="width: 8%">#</th><th style="width: 30%">When</th><th>Buy / do</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Now</td><td>Domain at Cloudflare Registrar, DNS + TLS on Cloudflare Free, R2 bucket for media, Render Standard instance, Atlas Flex or M10</td></tr>
+        <tr><td>2</td><td>Before a second clinic</td><td>Render Key Value (Redis), <code>REDIS_URL</code> on the service — the API already shares signup limits through it when set, falling back to per-process when it is not</td></tr>
+        <tr><td>3</td><td>≈ 1,000 users</td><td>Pro workspace + 2 instances, Atlas M10, <code>maxPoolSize=20</code> on the URI, Cloudflare cache rules excluding <code>/v1/*</code> and anything with <code>Authorization</code></td></tr>
+        <tr><td>4</td><td>After the store is trimmed</td><td>3+ instances and autoscaling; move hot reads and the OTP cooldown onto the same Redis</td></tr>
+      </tbody>
+    </table>
+    <div class="callout">
+      <span class="label">Do not buy yet</span>
+      Kubernetes, a dedicated cloud load balancer, managed Postgres, a paid CDN/WAF plan,
+      Datadog, or one microservice per feature. None removes today's real bottleneck (one
+      small VM, one shared database, media with nowhere to live) and each adds an
+      operational surface you would maintain alone.
+    </div>
+
+    <h2>6 · Bottom line</h2>
+    <table>
+      <thead><tr><th style="width: 22%">Stage</th><th style="width: 26%">When</th><th class="num" style="width: 14%">Monthly</th><th>The one thing it fixes</th></tr></thead>
+      <tbody>
+        <tr><td>Free</td><td>today</td><td class="num">$0</td><td>Nothing — pilot and demo only</td></tr>
+        <tr><td>Minimum paid</td><td>before any real record</td><td class="num">$8–18</td><td>Sleeping instance, lost media, 300 emails/day</td></tr>
+        <tr><td><b>Paid pilot</b></td><td><b>first real clinic</b></td><td class="num"><b>$53</b></td><td>Always on, restorable, own domain, real inbox</td></tr>
+        <tr><td>1,000 users</td><td>after that</td><td class="num">$152–177</td><td>Concurrency, shared counters, 1,500 connections</td></tr>
+        <tr><td>10,000 users</td><td>later</td><td class="num">≈ $468</td><td>Throughput and dedicated database capacity</td></tr>
+      </tbody>
+    </table>
+    <p>
+      Year one, realistically: <b>≈$640 of infrastructure, ≈$11 for the domain, plus SMS
+      credits</b> — and SMS is the only line that can grow faster than the user base.
+    </p>
+
+    <div class="foot">
+      Prices are vendor list prices in USD, before VAT, read on 23 November 2026 from
+      render.com/pricing, mongodb.com/pricing, brevo.com/pricing, cloudflare.com,
+      developers.cloudflare.com/r2 and the providers named in §4. They move: re-check
+      before purchasing. Figures for 1,000-user operation are arithmetic from published
+      limits, not a load test. Prepared for the Samba Health team.
+    </div>
+  </body>
+</html>
