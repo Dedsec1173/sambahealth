@@ -46,7 +46,7 @@ one-line change in `render.yaml` plus dashboard settings.
 | Email | **Brevo Starter** (5,000/month) | **$9.00** | Removes the 300/day ceiling and the Brevo footer |
 | Media | **Cloudflare R2** (10 GB free) | $0.00 | Zero egress fees; avatars finally survive deploys |
 | CDN / DNS / WAF | **Cloudflare Free** | $0.00 | Caches the Flutter bundle so Render bandwidth stays small |
-| Domain | `.com` at Cloudflare Registrar (at cost) | ≈ **$0.93** | $11.17/year, no renewal markup |
+| Domain | `.com` at Cloudflare Registrar (at cost) | ≈ **$0.93** | **$11.17/year** ÷ 12. No markup, and the same price at renewal. Verisign raised the .com wholesale fee on 1 Nov 2026, so “~$10” is the old figure |
 | Uptime monitor | UptimeRobot / Better Stack free tier | $0.00 | Alert when `/health` fails |
 | **Total** | | **≈ $53/mo (≈ $640/yr)** | before SMS credits and the AI key |
 
@@ -66,6 +66,19 @@ Notes:
 - **Turn on before real records:** Atlas continuous backup / point-in-time restore
   (add-on priced as a percentage of the cluster, available on dedicated tiers), and
   Render log retention. A medical record you cannot restore is a liability, not a backup.
+- **What the $0 rows actually are** (stated so they can be checked, not trusted):
+  Render **Hobby workspace** is genuinely $0 with one instance and one seat — the Pro
+  workspace at $25 is what buys multiple instances, so it appears only in Stage 2.
+  **Cloudflare R2** free tier: 10 GB stored, 1M Class-A writes, 10M Class-B reads per
+  month, and **zero egress** — a clinic will not reach 10 GB of avatars soon; beyond it,
+  $0.015/GB-month. **Cloudflare Free** plan: unlimited DNS, TLS, CDN caching and WAF
+  basics for one domain, at $0. **Uptime monitors**: UptimeRobot free gives 50 monitors
+  at 5-minute checks; Better Stack's free tier does 10 monitors at 3 minutes. All four are
+  $0 because a free tier covers this volume, not because the vendor forgot to bill.
+- **Code work Stage 1 still needs** (money alone does not deliver it): media uploads must
+  actually be written to R2 instead of the container filesystem, otherwise the bucket sits
+  empty and photos still disappear; and the app needs its production API address baked in
+  rather than typed by the user.
 
 ### The line item that will actually surprise you: SMS
 
@@ -265,7 +278,68 @@ per-second billing gets cheaper), or a need for long-running workers and cron at
 (Hetzner or Fly), or Render's bandwidth overage repeating month after month (Cloudflare
 in front should prevent it).
 
-## 5. Summary
+## 5. Getting the patient app onto Google Play
+
+The web app launches this week either way; the Play build is what puts Samba Health on a
+patient's home screen. It is mostly paperwork, not engineering, and two of its gates have
+long lead times — so start them before you need them.
+
+### What it costs
+
+| Item | Price | Notes |
+|---|---|---|
+| Play Console developer account | **$25 once** | Card in your legal name, not prepaid; identity verification follows |
+| D-U-N-S number (organization account) | $0 | Free from Dun & Bradstreet, but **allow up to 30 days** |
+| Upload keystore | $0 | Generated locally; back it up — losing it without Play App Signing means you cannot update the app |
+| Privacy policy page | $0 | Can live on the same domain (Cloudflare Pages) |
+| Store assets | $0 | 512×512 icon, 1024×500 feature graphic, screenshots — made from the app itself |
+| Apple App Store, if iPhones matter later | **$99/year** | Needs a Mac for the build; not part of this stage |
+
+None of this is monthly. Budget **$25 in year one** and nothing after, plus $99/year only
+if you add iOS.
+
+### The two gates that decide the timeline
+
+1. **Health apps must be published from an *organization* account.** That means a
+   D-U-N-S number and a public website — not a personal developer account. It also skips
+   the other trap: personal accounts opened after 13 November 2023 must run a **closed test
+   with 12 testers opted in for 14 continuous days** before they may publish to everyone.
+   With an organization account that wait disappears. Request the D-U-N-S number first;
+   nothing else on this list takes a month.
+2. **New apps must target Android 16 (API level 36)** since 31 August 2026. **This one is
+   already satisfied:** the project uses `flutter.targetSdkVersion`, and the installed
+   Flutter 3.38 SDK defaults `targetSdk` and `compileSdk` to 36.
+
+### What the repo still lacks (verified, not assumed)
+
+- **Release signing.** `android/app/build.gradle.kts` has only a debug signing config; there
+  is no `key.properties` and no keystore in the tree. Play will reject a debug-signed build.
+- **A bundle.** Play takes an `.aab`, not an APK: `flutter build appbundle --release`.
+- **A production API address.** The app currently takes its server URL from local storage,
+  so a fresh install — and therefore a Play reviewer — lands on a setup screen asking for
+  an address. It must default to the real domain.
+- **`android:usesCleartextTraffic="true"`** in `AndroidManifest.xml`. Harmless today, but
+  it is the kind of thing a health-app review asks you to justify. Production is HTTPS.
+- **Version numbers.** `pubspec.yaml` says `0.1.0+1`; every Play upload needs a higher
+  `versionCode`, so set the real starting version before the first upload.
+- **Store and policy content:** privacy policy URL, Data safety form, Health apps
+  declaration (state plainly that this is a patient-owned record app, not a regulated
+  medical device), content rating questionnaire, and **app-access instructions with a
+  working demo account** — the reviewer cannot get past the login otherwise, and that
+  alone is a common rejection.
+
+### Order of work
+
+1. Request the D-U-N-S number and create the organization account ($25) — the long pole.
+2. Release signing + AAB, version bumped, production URL baked in, cleartext off.
+3. Privacy policy + store listing assets + Data safety and Health declarations.
+4. Upload to **internal testing**, install on two real phones, fix what breaks.
+5. Promote to production; later releases are free and only need a version bump.
+
+Review for a health app typically takes days, not hours, and can come back with questions.
+Keep the web app as the iPhone path until an iOS budget exists.
+
+## 6. Summary
 
 | Stage | When | Monthly | The one thing it fixes |
 |---|---|---|---|
@@ -274,6 +348,7 @@ in front should prevent it).
 | **Paid pilot** | **first real clinic** | **≈ $53** | always-on, restorable, real domain, real inbox |
 | 1,000 users | after that | ≈ $152–177 | concurrency, shared throttles, 1,500 connections |
 | 10,000 users | later | ≈ $468 | throughput and dedicated database capacity |
+| Play Store listing | first release | $25 once | the app on a patient's home screen (needs an organization account) |
 
-Year one, realistically: **~$640 of infrastructure + ~$11 domain + SMS credits**, with SMS
-as the only line that can grow faster than the user base.
+Year one, realistically: **~$640 of infrastructure + ~$11 domain + $25 Play registration +
+SMS credits**, with SMS as the only line that can grow faster than the user base.

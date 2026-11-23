@@ -261,7 +261,7 @@
         <tr><td>Email</td><td>Brevo <b>Starter</b> — 5,000/month</td><td class="num">$9.00</td><td>Removes the 300/day ceiling and the Brevo footer</td></tr>
         <tr><td>Media</td><td>Cloudflare <b>R2</b> — 10 GB free</td><td class="num">$0.00</td><td>Avatars finally survive deploys; zero egress fees</td></tr>
         <tr><td>CDN · DNS · WAF</td><td>Cloudflare <b>Free</b></td><td class="num">$0.00</td><td>Caches the Flutter bundle; keeps Render bandwidth tiny</td></tr>
-        <tr><td>Domain</td><td>Cloudflare Registrar, <code>.com</code> at cost</td><td class="num">$0.93</td><td>$11.17/year, no renewal markup</td></tr>
+        <tr><td>Domain</td><td>Cloudflare Registrar, <code>.com</code> at cost</td><td class="num">$0.93</td><td><b>$11.17/year</b> ÷ 12, same price at renewal; Verisign's 1 Nov 2026 rise makes “~$10” the old figure</td></tr>
         <tr><td>Uptime monitor</td><td>Better Stack / UptimeRobot free</td><td class="num">$0.00</td><td>Alert when <code>/health</code> fails</td></tr>
         <tr class="total"><td colspan="2">Total — before SMS credits and the AI key</td><td class="num">$52.93</td><td>≈ $640 / year</td></tr>
       </tbody>
@@ -285,6 +285,22 @@
       receive (Zoho ≈$1/user/mo, Google Workspace ≈$7/user/mo — verify), and Atlas
       continuous backup / point-in-time restore, which is an add-on priced as a percentage
       of the cluster. A medical record you cannot restore is a liability, not a backup.
+    </p>
+    <h3>What the $0 rows actually are</h3>
+    <p>
+      Stated so they can be checked rather than trusted. <b>Render Hobby</b> really is $0
+      with one instance and one seat — the $25 Pro workspace is what buys multiple
+      instances, so it appears only in §3. <b>Cloudflare R2</b> free tier: 10 GB stored,
+      1M writes and 10M reads a month, <b>zero egress</b>, then $0.015/GB-month. <b>Cloudflare
+      Free</b>: DNS, TLS, CDN and basic WAF for one domain, unlimited requests, $0.
+      <b>Uptime monitors</b>: UptimeRobot free gives 50 monitors at 5-minute checks, Better
+      Stack's free tier 10 at 3 minutes. They are $0 because a free tier covers this volume,
+      not because nobody bills.
+    </p>
+    <p>
+      And money alone does not finish Stage 1 — two code changes are part of it: media must
+      actually be written to R2 (otherwise the bucket stays empty and photos still vanish),
+      and the app needs its production API address baked in instead of typed by the user.
     </p>
 
     <h2 class="page-break">3 · Stage 2 — past 1,000 users</h2>
@@ -398,14 +414,80 @@
       front should prevent.
     </p>
 
-    <h2>5 · What to buy, in order</h2>
+    <h2 class="page-break">5 · Getting the patient app onto Google Play</h2>
+    <p>
+      The web app is live either way; the Play build is what puts Samba Health on a patient's
+      home screen. Mostly paperwork, not engineering — but two of its gates have long lead
+      times, so they start before you need them.
+    </p>
+    <table>
+      <thead><tr><th style="width: 38%">Item</th><th class="num" style="width: 16%">Price</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Play Console developer account</td><td class="num"><b>$25</b> once</td><td>Card in your legal name, no prepaid; identity verification follows</td></tr>
+        <tr><td>D-U-N-S number (organization account)</td><td class="num">$0</td><td>Free from Dun &amp; Bradstreet, but allow <b>up to 30 days</b></td></tr>
+        <tr><td>Upload keystore</td><td class="num">$0</td><td>Generated locally; losing it without Play App Signing locks you out of updates</td></tr>
+        <tr><td>Privacy policy page · store assets</td><td class="num">$0</td><td>Policy on the same domain; 512×512 icon, 1024×500 feature graphic, screenshots</td></tr>
+        <tr><td>Apple App Store, if iPhones matter later</td><td class="num">$99 / yr</td><td>Needs a Mac for the build — not part of this stage</td></tr>
+        <tr class="total"><td colspan="2">Year one, Google Play</td><td class="num">$25</td></tr>
+      </tbody>
+    </table>
+    <div class="callout warn">
+      <span class="label">Two gates that decide the timeline</span>
+      <b>1 · Health apps must be published from an organization account.</b> That needs a
+      D-U-N-S number and a public website — not a personal developer account. It also skips
+      the other trap: personal accounts opened after 13 November 2023 must run a
+      <b>closed test with 12 testers opted in for 14 continuous days</b> before publishing to
+      everyone. As an organization, that wait disappears.<br />
+      <b>2 · New apps must target Android 16 (API level 36)</b> since 31 August 2026.
+      Already satisfied here: the project uses <code>flutter.targetSdkVersion</code>, and the
+      installed Flutter 3.38 SDK defaults <code>targetSdk</code> and <code>compileSdk</code> to 36.
+    </div>
+    <h3>What the repo still lacks (verified, not assumed)</h3>
+    <ul>
+      <li><b>Release signing.</b> <code>android/app/build.gradle.kts</code> has only a debug
+        signing config; there is no <code>key.properties</code> and no keystore in the tree.
+        Play rejects a debug-signed build.</li>
+      <li><b>A bundle.</b> Play takes an <code>.aab</code>, not an APK:
+        <code>flutter build appbundle --release</code>.</li>
+      <li><b>A production API address.</b> The app reads its server URL from local storage, so a
+        fresh install — and therefore a Play reviewer — lands on a screen asking for an
+        address. It must default to the real domain.</li>
+      <li><b><code>usesCleartextTraffic="true"</code></b> in the manifest. Production is HTTPS;
+        a health-app review can ask you to justify it.</li>
+      <li><b>Version numbers.</b> <code>pubspec.yaml</code> says <code>0.1.0+1</code>; every
+        upload needs a higher <code>versionCode</code>.</li>
+      <li><b>Policy content:</b> privacy policy URL, Data safety form, Health apps
+        declaration (state plainly that this is a patient-owned record app, not a regulated
+        medical device), content rating, and <b>app-access instructions with a working demo
+        account</b> — reviewers cannot pass the login otherwise, and that alone is a common
+        rejection.</li>
+    </ul>
+    <h3>Order of work</h3>
+    <table>
+      <thead><tr><th style="width: 8%">#</th><th>Step</th></tr></thead>
+      <tbody>
+        <tr><td>1</td><td>Request the D-U-N-S number and open the organization account ($25) — the long pole</td></tr>
+        <tr><td>2</td><td>Release signing + AAB, version bumped, production URL baked in, cleartext off</td></tr>
+        <tr><td>3</td><td>Privacy policy, store listing, Data safety and Health declarations</td></tr>
+        <tr><td>4</td><td>Internal testing track, installed on two real phones, fix what breaks</td></tr>
+        <tr><td>5</td><td>Promote to production; later releases are free and need only a version bump</td></tr>
+      </tbody>
+    </table>
+    <p class="note">
+      Health-app review usually takes days and can come back with questions. Keep the web app
+      as the iPhone path until an iOS budget exists.
+    </p>
+
+    <h2>6 · What to buy, in order</h2>
     <table>
       <thead><tr><th style="width: 8%">#</th><th style="width: 30%">When</th><th>Buy / do</th></tr></thead>
       <tbody>
         <tr><td>1</td><td>Now</td><td>Domain at Cloudflare Registrar, DNS + TLS on Cloudflare Free, R2 bucket for media, Render Standard instance, Atlas Flex or M10</td></tr>
+        <tr><td>1b</td><td>Now, in parallel</td><td>Request the D-U-N-S number — it takes up to 30 days and blocks the Play release, not the launch</td></tr>
         <tr><td>2</td><td>Before a second clinic</td><td>Render Key Value (Redis), <code>REDIS_URL</code> on the service — the API already shares signup limits through it when set, falling back to per-process when it is not</td></tr>
         <tr><td>3</td><td>≈ 1,000 users</td><td>Pro workspace + 2 instances, Atlas M10, <code>maxPoolSize=20</code> on the URI, Cloudflare cache rules excluding <code>/v1/*</code> and anything with <code>Authorization</code></td></tr>
         <tr><td>4</td><td>After the store is trimmed</td><td>3+ instances and autoscaling; move hot reads and the OTP cooldown onto the same Redis</td></tr>
+        <tr><td>5</td><td>For the Play release</td><td>Organization account $25 once, release signing, AAB, privacy policy, demo account for reviewers</td></tr>
       </tbody>
     </table>
     <div class="callout">
@@ -416,7 +498,7 @@
       operational surface you would maintain alone.
     </div>
 
-    <h2>6 · Bottom line</h2>
+    <h2>7 · Bottom line</h2>
     <table>
       <thead><tr><th style="width: 22%">Stage</th><th style="width: 26%">When</th><th class="num" style="width: 14%">Monthly</th><th>The one thing it fixes</th></tr></thead>
       <tbody>
@@ -425,11 +507,12 @@
         <tr><td><b>Paid pilot</b></td><td><b>first real clinic</b></td><td class="num"><b>$53</b></td><td>Always on, restorable, own domain, real inbox</td></tr>
         <tr><td>1,000 users</td><td>after that</td><td class="num">$152–177</td><td>Concurrency, shared counters, 1,500 connections</td></tr>
         <tr><td>10,000 users</td><td>later</td><td class="num">≈ $468</td><td>Throughput and dedicated database capacity</td></tr>
+        <tr><td>Play Store listing</td><td>first release</td><td class="num">$25 once</td><td>The app on a patient's home screen — organization account required</td></tr>
       </tbody>
     </table>
     <p>
-      Year one, realistically: <b>≈$640 of infrastructure, ≈$11 for the domain, plus SMS
-      credits</b> — and SMS is the only line that can grow faster than the user base.
+      Year one, realistically: <b>≈$640 of infrastructure, ≈$11 for the domain, $25 for Play,
+      plus SMS credits</b> — and SMS is the only line that can grow faster than the user base.
     </p>
 
     <div class="foot">

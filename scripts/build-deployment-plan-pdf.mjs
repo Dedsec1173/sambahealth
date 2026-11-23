@@ -38,6 +38,13 @@ try {
 
   await page.screenshot({ path: preview, fullPage: true });
 
+  // A second, readable crop of the section most likely to be questioned.
+  const playHeading = page.getByRole("heading", {
+    name: /Getting the patient app onto Google Play/,
+  });
+  await playHeading.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: preview.replace("page-1", "play") });
+
   const { size } = statSync(target);
   process.stdout.write(`PDF: ${target} (${Math.round(size / 1024)} KB)\n`);
   process.stdout.write(`Preview: ${preview}\n`);
