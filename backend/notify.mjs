@@ -154,14 +154,21 @@ async function postJson(url, headers, body) {
     }
     if (!response.ok) {
       // "sender_not_approved: Sender ID 'SambaHealth' is not approved for Cameroon."
-      // reads in a log and in an API response; raw JSON does not.
-      const providerCode = detailText(parsed?.code);
+      // reads in a log and in an API response; raw JSON does not. Providers nest
+      // the pair either at the top level or under "error", so read both.
+      const nested = parsed?.error && typeof parsed.error === "object" ? parsed.error : null;
+      const nestedMessage =
+        detailText(nested?.message) || detailText(nested?.detail) || detailText(nested?.code);
+      const providerCode = detailText(parsed?.code) || detailText(nested?.code);
       const providerMessage =
-        detailText(parsed?.message) || detailText(parsed?.error) || detailText(parsed?.detail);
+        detailText(parsed?.message) ||
+        detailText(nested?.message) ||
+        nestedMessage ||
+        detailText(parsed?.detail);
       const detail = (
-        providerCode && providerMessage
+        providerCode && providerMessage && !providerMessage.startsWith(providerCode)
           ? `${providerCode}: ${providerMessage}`
-          : providerMessage || providerCode || text
+          : providerMessage || providerCode || detailText(parsed?.error) || text
       ).slice(0, 240);
       return { ok: false, status: response.status, detail };
     }
