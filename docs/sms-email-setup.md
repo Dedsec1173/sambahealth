@@ -47,6 +47,7 @@ Two values:
 | `BREVO_API_KEY` | the key you copied |
 | `BREVO_SENDER_EMAIL` | the **verified** sender address from step 2 |
 | `BREVO_SENDER_NAME` | optional, defaults to `Samba Health` |
+| `BREVO_SMS_SENDER` | optional: the Sender ID registered in Brevo for the SMS destination country (Cameroon allows letters only, no spaces; `SambaHealth` fits). Setting it turns Brevo SMS on. |
 
 ### Prove it works (no key needed first)
 
@@ -104,7 +105,24 @@ eSMS Africa has direct MTN, Orange, Nexttel and Camtel routes and, unlike Africa
 | `ESMS_API_KEY` | `esms_test_...` or `esms_live_...` |
 | `ESMS_SENDER_ID` | approved sender ID; optional in test mode, required for live CM sends |
 
-The adapter posts JSON to `https://sms.esmsafrica.io/api/messages/send` with a Bearer key. It is selected before Africa's Talking and Twilio when `ESMS_API_KEY` is present.
+The adapter posts JSON to `https://sms.esmsafrica.io/api/messages/send` with a Bearer key. It is selected after Brevo SMS and before Africa's Talking and Twilio when `ESMS_API_KEY` is present.
+
+### Brevo SMS (same account as the OTP email)
+
+Brevo the email provider also sends SMS. Cameroon is a supported destination and Sender ID
+registration is free (only UAE, Romania, New Zealand and the USA/Canada charge); messages cost
+roughly 34 credits (~USD 0.37) each in Cameroon.
+
+1. In Brevo: **SMS → Senders → Add a sender**, country **Cameroon**, sender `SambaHealth`
+   (11 characters, letters only — Brevo forbids spaces in a Cameroon Sender ID).
+2. **SMS → Credits**: buy a pack. No credits means every send is rejected.
+3. Check the API key you already use has **SMS** access; Brevo keys are scoped, so if it is
+   email-only create a second key and use it as `BREVO_API_KEY`.
+4. Set `BREVO_SMS_SENDER` (and the key) and restart. Without `BREVO_SMS_SENDER` the adapter is
+   dormant and the phone channel keeps falling back to email.
+
+The adapter posts JSON to `https://api.brevo.com/v3/transactionalSMS/sms` with the `api-key`
+header and `{ sender, recipient, content, type: "transactional" }`.
 
 ### Alternative free real-SMS trial: Tekhook
 
@@ -215,13 +233,14 @@ Do **not** set secrets in Netlify — the API holds them, the patient web build 
 | `NOTIFY_TIMEOUT_MS` | `10000` | outbound provider call timeout |
 | `REMINDER_SWEEP_MINUTES` | `60` | interval of the unattended consent-reminder sweep; `0` disables the timer |
 | `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, `BREVO_SENDER_NAME` | — | email (Brevo) |
+| `BREVO_SMS_SENDER` | — | SMS (Brevo, first choice; needs the key above plus SMS credits) |
 | `RESEND_API_KEY`, `RESEND_FROM` | — | email fallback (Resend) |
 | `ESMS_API_KEY`, `ESMS_SENDER_ID` | — | SMS (eSMS Africa, first choice) |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | — | SMS (Twilio fallback) |
 | `AFRICASTALKING_USERNAME`, `AFRICASTALKING_API_KEY`, `AFRICASTALKING_SENDER_ID` | — | SMS (Africa's Talking) |
 | `S3_BUCKET`, `S3_REGION`, `S3_ENDPOINT`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | — | avatar storage (Backblaze B2 or any S3-compatible store) |
 
-Provider auto-selection: **SMS** tries eSMS Africa, then Africa's Talking, then Twilio. **Email** tries Brevo, then Resend. Whichever credentials are present is used — no other switch to set.
+Provider auto-selection: **SMS** tries Brevo (only when `BREVO_SMS_SENDER` is set), then eSMS Africa, then Africa's Talking, then Twilio. **Email** tries Brevo, then Resend. Whichever credentials are present is used — no other switch to set.
 
 ---
 

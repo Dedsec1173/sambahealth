@@ -22,6 +22,9 @@ const NOTIFY_TIMEOUT_MS = Number(process.env.NOTIFY_TIMEOUT_MS || 10_000);
 const BREVO_API_KEY = process.env.BREVO_API_KEY || "";
 const BREVO_SENDER_EMAIL = process.env.BREVO_SENDER_EMAIL || "";
 const BREVO_SENDER_NAME = process.env.BREVO_SENDER_NAME || "Samba Health";
+// Set this to the Sender ID registered in Brevo for the destination country
+// (Cameroon: letters only, no spaces). Until it exists Brevo SMS stays unused.
+const BREVO_SMS_SENDER = process.env.BREVO_SMS_SENDER || "";
 const RESEND_API_KEY = process.env.RESEND_API_KEY || "";
 const RESEND_FROM = process.env.RESEND_FROM || "";
 
@@ -97,6 +100,9 @@ function firstConfigured(pairs) {
 }
 
 const smsReady = {
+  // First when configured: the same Brevo account already sends the OTP emails,
+  // so a country with a registered Sender ID needs no second vendor.
+  "brevo": () => Boolean(BREVO_API_KEY && BREVO_SMS_SENDER),
   "esms": () => Boolean(ESMS_API_KEY),
   "africastalking": () => Boolean(AT_USERNAME && AT_API_KEY),
   "twilio": () => Boolean(TWILIO_SID && TWILIO_AUTH_TOKEN && TWILIO_FROM),
@@ -187,6 +193,25 @@ async function postJson(url, headers, body) {
 // ---------------------------------------------------------------------------
 // Channel senders
 // ---------------------------------------------------------------------------
+
+async function sendViaBrevoSms({ toE164: to, message }) {
+  const result = await postJson(
+    "https://api.brevo.com/v3/transactionalSMS/sms",
+    {
+      "api-key": BREVO_API_KEY,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    {
+      sender: BREVO_SMS_SENDER,
+      recipient: to,
+      content: message,
+      type: "transactional",
+    },
+  );
+  if (result.ok) return { ok: true, provider: "brevo" };
+  return { ok: false, provider: "brevo", error: result.detail };
+}
 
 async function sendViaEsms({ toE164: to, message }) {
   const result = await postJson(
@@ -305,6 +330,7 @@ export async function sendSms({ to, message }) {
     return { ok: true, provider: "log" };
   }
   const payload = { toE164: toE164Value, message: text };
+  if (provider === "brevo") return sendViaBrevoSms(payload);
   if (provider === "esms") return sendViaEsms(payload);
   if (provider === "africastalking") return sendViaAfricastalking(payload);
   return sendViaTwilio(payload);

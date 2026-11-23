@@ -24,6 +24,7 @@ const PROVIDER_ENV_KEYS = [
   "BREVO_API_KEY",
   "BREVO_SENDER_EMAIL",
   "BREVO_SENDER_NAME",
+  "BREVO_SMS_SENDER",
   "RESEND_API_KEY",
   "RESEND_FROM",
   "ESMS_API_KEY",
@@ -85,7 +86,99 @@ function form(body) {
 }
 
 // ---------------------------------------------------------------------------
-// eSMS Africa (first choice for Cameroon: free test key, direct local routes)
+// Brevo SMS (same account as the OTP email: one vendor for both channels)
+// ---------------------------------------------------------------------------
+
+test("Brevo SMS: live SMS posts the transactional payload with the account api-key", async () => {
+  await withProviders(
+    {
+      BREVO_API_KEY: "brevo_test_key",
+      BREVO_SMS_SENDER: "SambaHealth",
+      NOTIFY_DEFAULT_COUNTRY: "237",
+    },
+    () => response(201, { reference: "ref-1", messageId: 151188 }),
+    async (notify, calls) => {
+      assert.equal(notify.providerStatus().sms, "brevo");
+      const result = await notify.sendSms({ to: "677124408", message: "Samba Health code 123456" });
+
+      assert.equal(result.ok, true);
+      assert.equal(result.provider, "brevo");
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, "https://api.brevo.com/v3/transactionalSMS/sms");
+      assert.equal(calls[0].method, "POST");
+      assert.equal(calls[0].headers["api-key"], "brevo_test_key");
+      assert.equal(calls[0].headers["Content-Type"], "application/json");
+      assert.deepEqual(JSON.parse(calls[0].body), {
+        sender: "SambaHealth",
+        recipient: "+237677124408",
+        content: "Samba Health code 123456",
+        type: "transactional",
+      });
+    },
+  );
+});
+
+test("Brevo SMS stays unused until a sender id is registered, so email still wins", async () => {
+  await withProviders(
+    { BREVO_API_KEY: "brevo_test_key", BREVO_SENDER_EMAIL: "otp@samba.health" },
+    () => response(201, { messageId: 1 }),
+    async (notify, calls) => {
+      assert.equal(notify.providerStatus().sms, null);
+      // Phone channel falls back to the email provider instead of failing.
+      const result = await notify.deliverOtpCode({
+        channel: "phone",
+        dest: "677124408",
+        emailDest: "amina@example.com",
+        purpose: "login",
+        code: "123456",
+      });
+      assert.equal(result.ok, true);
+      assert.equal(result.channel, "email");
+      assert.equal(calls.length, 1);
+      assert.match(calls[0].url, /api\.brevo\.com\/v3\/smtp\/email/);
+    },
+  );
+});
+
+test("Brevo SMS wins the SMS slot over eSMS when both are configured", async () => {
+  await withProviders(
+    {
+      BREVO_API_KEY: "brevo_test_key",
+      BREVO_SMS_SENDER: "SambaHealth",
+      ESMS_API_KEY: "esms_live_key",
+      ESMS_SENDER_ID: "SambaHealth",
+      NOTIFY_DEFAULT_COUNTRY: "237",
+    },
+    () => response(201, { messageId: 2 }),
+    async (notify, calls) => {
+      assert.equal(notify.providerStatus().sms, "brevo");
+      const result = await notify.sendSms({ to: "677124408", message: "hi" });
+      assert.equal(result.ok, true);
+      assert.equal(calls.length, 1, "the eSMS branch must not also be called");
+      assert.match(calls[0].url, /api\.brevo\.com/);
+    },
+  );
+});
+
+test("Brevo SMS: a rejected sender surfaces the provider detail", async () => {
+  await withProviders(
+    { BREVO_API_KEY: "brevo_test_key", BREVO_SMS_SENDER: "SambaHealth" },
+    () =>
+      response(400, {
+        code: "invalid_parameter",
+        message: "Sender not valid for the destination country",
+      }),
+    async (notify) => {
+      const result = await notify.sendSms({ to: "677124408", message: "hi" });
+      assert.equal(result.ok, false);
+      assert.equal(result.provider, "brevo");
+      assert.match(result.error, /Sender not valid/);
+    },
+  );
+});
+
+// ---------------------------------------------------------------------------
+// eSMS Africa (direct local routes)
 // ---------------------------------------------------------------------------
 
 test("eSMS Africa: live SMS posts JSON with Bearer auth and the sender id", async () => {
