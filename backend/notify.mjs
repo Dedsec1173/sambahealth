@@ -114,6 +114,22 @@ export function providerStatus() {
   };
 }
 
+/**
+ * Provider error bodies are not always strings: eSMS answers with an object such
+ * as { code: "country_not_enabled", message: "..." }. Interpolating that gives
+ * "[object Object]", which hides the one word that explains the failure.
+ */
+function detailText(value) {
+  if (value == null) return "";
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return "";
+  }
+}
+
 async function postJson(url, headers, body) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), NOTIFY_TIMEOUT_MS);
@@ -137,7 +153,12 @@ async function postJson(url, headers, body) {
       parsed = null;
     }
     if (!response.ok) {
-      const detail = parsed?.message || parsed?.error || parsed?.detail || text.slice(0, 200);
+      const detail = (
+        detailText(parsed?.message) ||
+        detailText(parsed?.error) ||
+        detailText(parsed?.detail) ||
+        text
+      ).slice(0, 200);
       return { ok: false, status: response.status, detail };
     }
     return { ok: true, status: response.status, body: parsed };
