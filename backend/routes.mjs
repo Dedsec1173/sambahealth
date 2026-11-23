@@ -6,6 +6,20 @@
  * that has already written a response returns; the caller checks headersSent
  * before sending the 404 fallback.
  */
+import { createSignupThrottle } from "./signup-throttle.mjs";
+
+// Account creation had no limit: sign-in was locked after five wrong PINs, but a
+// single client could still create wallets in bulk. Generous on purpose — one
+// address often covers a whole clinic on Cameroonian mobile networks.
+const signupThrottle = createSignupThrottle();
+
+function signupRefusal(gate) {
+  return {
+    error: "Too many new accounts from this connection. Wait a few minutes and try again.",
+    retryAfterSec: gate.retryAfterSec,
+  };
+}
+
 export function createRoutes(deps) {
   // One shape for every failed code send, so the reason travels with the failure
   // instead of collapsing into "try again in a moment".
@@ -1312,6 +1326,13 @@ export function createRoutes(deps) {
     }
 
     if (method === "POST" && path === "/v1/auth/provider/register") {
+      const signupKey = clientIp(req, TRUST_PROXY);
+      const signupGate = signupThrottle.check(signupKey);
+      if (!signupGate.ok) {
+        res.setHeader("Retry-After", String(signupGate.retryAfterSec));
+        send(res, 429, signupRefusal(signupGate));
+        return true;
+      }
       const body = await readBody(req);
       const username = String(body.username || "").trim().toLowerCase();
       const pin = String(body.pin || "").trim();
@@ -1410,6 +1431,7 @@ export function createRoutes(deps) {
         facility: clinician.facility,
         profile: clinicianPublic(clinician),
       });
+      signupThrottle.record(signupKey);
       return true;
     }
 
@@ -2869,6 +2891,13 @@ export function createRoutes(deps) {
     }
 
     if (method === "POST" && path === "/v1/auth/register") {
+      const signupKey = clientIp(req, TRUST_PROXY);
+      const signupGate = signupThrottle.check(signupKey);
+      if (!signupGate.ok) {
+        res.setHeader("Retry-After", String(signupGate.retryAfterSec));
+        send(res, 429, signupRefusal(signupGate));
+        return true;
+      }
       const body = await readBody(req);
       const fullName = String(body.fullName || "").trim();
       const username = normalizeUsername(body.username);
@@ -2975,6 +3004,7 @@ export function createRoutes(deps) {
       addLog(wallet, fullName, "Patient wallet created");
       reindexUsernames();
       persist();
+      signupThrottle.record(signupKey);
       send(res, 201, issuePatientSession(wallet));
       return true;
     }
@@ -3003,7 +3033,9 @@ export function createRoutes(deps) {
       if (!account?.wallet?.auth?.pinHash || !account.wallet.patient) {
         metrics.loginFailures += 1;
         await loginGuard.recordFailure(keys);
-        send(res, 404, { error: "No wallet found. Create one first." });
+        // Same answer as a wrong PIN: a distinct "no wallet" reply told an
+        // attacker which usernames, phones and emails have an account.
+        send(res, 401, { error: "Incorrect sign-in details or PIN." });
         return true;
       }
       const verified = /^\d{6}$/.test(pin)
@@ -3068,8 +3100,36 @@ export function createRoutes(deps) {
       }
       const account = resolveAccount(identifier, audience);
       if (!account) {
-        send(res, 404, {
-          error: "No account matches that username, email, phone or Samba ID.",
+        // Answer exactly like a real send. Deciding by status code would let an
+        // attacker enumerate accounts (and their phone/email) through this
+        // anonymous endpoint; unknown identifiers are throttled like a failed
+        // sign-in so the oracle cannot be swept quickly either.
+        const probeKeys = loginKeys(`otp-${audience}`, tokenFingerprint(identifier), clientIp(req, TRUST_PROXY));
+        const probeGate = await loginGuard.check(probeKeys);
+        if (!probeGate.ok) {
+          res.setHeader("Retry-After", String(probeGate.retryAfterSec));
+          send(res, 429, {
+            error: "Too many code requests. Wait a few minutes and try again.",
+            retryAfterSec: probeGate.retryAfterSec,
+          });
+          return true;
+        }
+        await loginGuard.recordFailure(probeKeys);
+        const requestedChannel = String(body.channel || "").trim().toLowerCase();
+        const maskedChannel = requestedChannel === "email" ? "email" : "phone";
+        send(res, 200, {
+          ok: true,
+          audience,
+          purpose,
+          channel: maskedChannel,
+          via: maskedChannel,
+          maskedDest: "***",
+          provider: null,
+          expiresInSec: Math.round(OTP_TTL_MS / 1000),
+          policy:
+            purpose === "reset"
+              ? "Enter the 6-digit code, then choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts."
+              : "Enter the 6-digit code sent to your phone or email. Codes expire in 10 minutes and allow 5 attempts.",
         });
         return true;
       }
@@ -3148,9 +3208,8 @@ export function createRoutes(deps) {
       }
       const account = resolveAccount(identifier, audience);
       if (!account) {
-        send(res, 404, {
-          error: "No account matches that username, email, phone or Samba ID.",
-        });
+        // A code cannot be valid without an account, so say only that.
+        send(res, 401, { error: "That code is not valid or has expired. Request a new one." });
         return true;
       }
       const otpEntry = store.otps?.[otpKey(account.audience, account.accountId, purpose)];
