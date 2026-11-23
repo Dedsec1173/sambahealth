@@ -99,8 +99,11 @@ export function ProfilePage() {
   }
 
   // Confirms the emailed code and refreshes the badge state.
-  async function onConfirmEmailCode(event: FormEvent) {
-    event.preventDefault();
+  //
+  // Deliberately not a <form>: this block sits inside the profile <form>, and a
+  // nested form made the button a native GET submit, which cleared the page
+  // instead of confirming the code.
+  async function onConfirmEmailCode() {
     if (!/^\d{6}$/.test(verifyCode.trim())) {
       setVerifyError("Enter the 6-digit code you received.");
       return;
@@ -281,7 +284,7 @@ export function ProfilePage() {
               <span className="fieldHint">Sign in with the API to verify your email.</span>
             ) : null}
             {verifyOpen ? (
-              <form className="row" onSubmit={onConfirmEmailCode}>
+              <div className="row">
                 <input
                   className="field"
                   inputMode="numeric"
@@ -290,10 +293,15 @@ export function ProfilePage() {
                   value={verifyCode}
                   onChange={(e) => setVerifyCode(e.target.value)}
                 />
-                <button className="btn btnPrimary" type="submit" disabled={verifyBusy}>
+                <button
+                  className="btn btnPrimary"
+                  type="button"
+                  onClick={() => void onConfirmEmailCode()}
+                  disabled={verifyBusy}
+                >
                   {verifyBusy ? "Checking…" : "Confirm code"}
                 </button>
-              </form>
+              </div>
             ) : null}
             {verifyHint ? <span className="fieldHint">{verifyHint}</span> : null}
             {verifyError ? <span className="chipAlert">{verifyError}</span> : null}
