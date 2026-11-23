@@ -108,7 +108,9 @@ test.describe("doctor panel flows", () => {
     const bio = page.getByLabel("Bio");
     await expect(bio).toBeVisible({ timeout: 90_000 });
     const originalBio = await bio.inputValue();
-    const marker = " [flow-test]";
+    // A clinician with an empty bio would have the leading space trimmed, so the
+    // marker must not start with one.
+    const marker = originalBio ? " [flow-test]" : "[flow-test]";
     await bio.fill(`${originalBio}${marker}`);
     await page.locator('button[type="submit"]:has-text("Save profile")').click();
     await expect(page.locator(".chipInfo:has-text('Profile saved.')")).toBeVisible({

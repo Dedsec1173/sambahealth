@@ -829,7 +829,12 @@ function applyRemoteChange(change) {
   // memory, and the edit would then never reach the database (a prescription
   // written moments after a care link was created used to disappear this way).
   // Skip it: the pending batch publishes the newer local version on its way out.
-  if (hasPendingLocalChange(mutationTracker.peek(), descriptor.key, change.id)) return;
+  // Two sources, because a write spends its life in two places: the tracker while
+  // the request holds it, then the sync batch after persist() takes it away.
+  const pendingLocally =
+    hasPendingLocalChange(mutationTracker.peek(), descriptor.key, change.id) ||
+    storeSync.hasPendingWrite?.(descriptor.collection, change.id) === true;
+  if (pendingLocally) return;
   mutationTracker.withoutTracking(() => {
     applyRemoteDocument(store, descriptor, change.id, change.operationType, change.document);
   });

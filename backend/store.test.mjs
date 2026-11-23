@@ -360,6 +360,27 @@ test("JSON backend treats an unreadable body as nothing stored (previous behavio
   rmSync(dir, { recursive: true, force: true });
 });
 
+test("both backends answer hasPendingWrite, so the echo guard covers a flush in flight", () => {
+  // A write spends its life in two places: the mutation tracker while the
+  // request holds it, then the sync batch after persist() takes it away. The
+  // change-stream guard must consult the second one too, or an echo arriving
+  // during the debounce window rolls the document back.
+  const logs = [];
+  const json = createStoreSync({ storePath: join(tmpdir(), "samba-pending-probe.json"), log: (line) => logs.push(line) });
+  assert.equal(typeof json.hasPendingWrite, "function");
+  assert.equal(json.hasPendingWrite("wallets", "677124408"), false);
+
+  const mongo = createStoreSync({
+    mongoUri: "mongodb://127.0.0.1:1/samba",
+    mongoDb: "samba",
+    log: (line) => logs.push(line),
+  });
+  assert.equal(typeof mongo.hasPendingWrite, "function");
+  // Nothing has been queued yet, and an unknown collection is never pending.
+  assert.equal(mongo.hasPendingWrite("wallets", "677124408"), false);
+  assert.equal(mongo.hasPendingWrite("noSuchCollection", "677124408"), false);
+});
+
 test("Mongo mode is selected when MONGODB_URI is set and never prints the URI", () => {
   const logs = [];
   const backend = createStoreSync({

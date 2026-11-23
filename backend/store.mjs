@@ -695,6 +695,11 @@ function createJsonBackend({ storePath, log }) {
     describe() {
       return { mode: "json", storePath };
     },
+    // The JSON backend writes synchronously inside persist(), so nothing is ever
+    // waiting: there is no window in which an older version could be replayed.
+    hasPendingWrite() {
+      return false;
+    },
   };
 }
 
@@ -781,6 +786,12 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
     }
     return target;
   }
+
+  // Documents whose newest version is inside the batch currently being written.
+  // The pending batch leaves `pendingChanges` when a flush starts, so without
+  // this a change-stream echo arriving mid-flush would look "uncontested" and
+  // roll the document back to the version that flush is replacing.
+  let writingIds = new Map();
 
   function takeBatch() {
     const batch = { changes: pendingChanges, full: fullSync };
@@ -877,6 +888,18 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       }
     }
 
+    // Everything about to be written is "pending" until the write resolves.
+    writingIds = new Map();
+    for (const [name, docs] of upserts) {
+      if (!docs.length) continue;
+      writingIds.set(name, new Set(docs.map((doc) => String(doc._id))));
+    }
+    for (const [name, ids] of deletions) {
+      if (!ids.length) continue;
+      if (!writingIds.has(name)) writingIds.set(name, new Set());
+      for (const id of ids) writingIds.get(name).add(String(id));
+    }
+
     try {
       await runWrites(Boolean(options.atomic));
     } catch (error) {
@@ -952,6 +975,7 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       }
     }
 
+    writingIds = new Map();
     if (version === startVersion) {
       dirty = false;
       dirtySince = 0;
@@ -1349,6 +1373,18 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       await flush();
       if (client) await client.close();
       connected = false;
+    },
+
+    /**
+     * Is a newer version of this document still waiting to be written?
+     * A change-stream event must not be applied while the answer is yes.
+     */
+    hasPendingWrite(collection, id) {
+      const descriptor = descriptorByCollection.get(collection);
+      if (!descriptor) return false;
+      if (hasPendingLocalChange(pendingChanges, descriptor.key, id)) return true;
+      const inFlight = writingIds.get(collection);
+      return Boolean(inFlight && inFlight.has(String(id)));
     },
 
     describe() {
