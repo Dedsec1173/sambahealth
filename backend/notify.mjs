@@ -153,12 +153,16 @@ async function postJson(url, headers, body) {
       parsed = null;
     }
     if (!response.ok) {
+      // "sender_not_approved: Sender ID 'SambaHealth' is not approved for Cameroon."
+      // reads in a log and in an API response; raw JSON does not.
+      const providerCode = detailText(parsed?.code);
+      const providerMessage =
+        detailText(parsed?.message) || detailText(parsed?.error) || detailText(parsed?.detail);
       const detail = (
-        detailText(parsed?.message) ||
-        detailText(parsed?.error) ||
-        detailText(parsed?.detail) ||
-        text
-      ).slice(0, 200);
+        providerCode && providerMessage
+          ? `${providerCode}: ${providerMessage}`
+          : providerMessage || providerCode || text
+      ).slice(0, 240);
       return { ok: false, status: response.status, detail };
     }
     return { ok: true, status: response.status, body: parsed };
