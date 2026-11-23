@@ -30,6 +30,23 @@ function secondsUntil(timestamp, now, windowMs) {
   return Math.max(1, Math.ceil(remaining / 1000));
 }
 
+/**
+ * The window arithmetic, separated from storage so the in-process throttle and
+ * the Redis-backed one behind several instances cannot drift apart.
+ * `times` are the recorded sign-up timestamps for one address, ascending.
+ */
+export function evaluateSignupTimes(times, now, limits) {
+  const inWindow = times.filter((at) => now - at < limits.windowMs);
+  if (inWindow.length >= limits.max) {
+    return { ok: false, retryAfterSec: secondsUntil(inWindow[0], now, limits.windowMs) };
+  }
+  const recent = times.filter((at) => now - at < limits.burstMs);
+  if (recent.length >= limits.burstMax) {
+    return { ok: false, retryAfterSec: secondsUntil(recent[0], now, limits.burstMs) };
+  }
+  return { ok: true, retryAfterSec: 0 };
+}
+
 export function createSignupThrottle({ limits = SIGNUP_LIMITS, maxKeys = 5000 } = {}) {
   const hits = new Map();
 
@@ -44,16 +61,7 @@ export function createSignupThrottle({ limits = SIGNUP_LIMITS, maxKeys = 5000 } 
   return {
     /** May this address create an account now? */
     check(ip, now = Date.now()) {
-      const key = normalizeIp(ip);
-      const list = live(key, now);
-      if (list.length >= limits.max) {
-        return { ok: false, retryAfterSec: secondsUntil(list[0], now, limits.windowMs) };
-      }
-      const recent = list.filter((at) => now - at < limits.burstMs);
-      if (recent.length >= limits.burstMax) {
-        return { ok: false, retryAfterSec: secondsUntil(recent[0], now, limits.burstMs) };
-      }
-      return { ok: true, retryAfterSec: 0 };
+      return evaluateSignupTimes(live(normalizeIp(ip), now), now, limits);
     },
 
     /** Record one successful account creation for this address. */

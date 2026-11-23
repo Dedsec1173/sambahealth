@@ -151,6 +151,7 @@ import {
 } from "./auth.mjs";
 import { loginKeys } from "./login-guard.mjs";
 import { createSharedLoginGuard } from "./login-guard-store.mjs";
+import { closeSharedSignupThrottle } from "./shared-signup-throttle.mjs";
 import {
   acceptsGzip,
   badJsonError,
@@ -1860,6 +1861,11 @@ async function shutdown(signal) {
     process.stdout.write("[shutdown] store flushed.\n");
   } catch (error) {
     process.stderr.write(`[shutdown] store flush failed: ${error?.message || error}\n`);
+  }
+  try {
+    await closeSharedSignupThrottle();
+  } catch {
+    /* a cache connection is not worth delaying exit for */
   }
   process.exit(0);
 }

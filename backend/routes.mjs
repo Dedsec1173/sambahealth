@@ -6,12 +6,15 @@
  * that has already written a response returns; the caller checks headersSent
  * before sending the 404 fallback.
  */
-import { createSignupThrottle } from "./signup-throttle.mjs";
+import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
 
 // Account creation had no limit: sign-in was locked after five wrong PINs, but a
 // single client could still create wallets in bulk. Generous on purpose — one
-// address often covers a whole clinic on Cameroonian mobile networks.
-const signupThrottle = createSignupThrottle();
+// address often covers a whole clinic on Cameroonian mobile networks. Shared
+// through Redis when REDIS_URL is set, so extra instances do not multiply it.
+const signupThrottle = sharedSignupThrottle({
+  log: (line) => process.stdout.write(`${line}\n`),
+});
 
 function signupRefusal(gate) {
   return {
@@ -1327,7 +1330,7 @@ export function createRoutes(deps) {
 
     if (method === "POST" && path === "/v1/auth/provider/register") {
       const signupKey = clientIp(req, TRUST_PROXY);
-      const signupGate = signupThrottle.check(signupKey);
+      const signupGate = await signupThrottle.check(signupKey);
       if (!signupGate.ok) {
         res.setHeader("Retry-After", String(signupGate.retryAfterSec));
         send(res, 429, signupRefusal(signupGate));
@@ -1423,6 +1426,9 @@ export function createRoutes(deps) {
       };
       store.clinicians[username] = clinician;
       const session = issueProviderSession(clinician);
+      // Recorded before the reply so a slow cache cannot leave the response
+      // open; a failure inside record() falls back to the in-process window.
+      await signupThrottle.record(signupKey);
       send(res, 201, {
         token: session.token,
         sessionExpiresAt: session.expiresAt,
@@ -1431,7 +1437,6 @@ export function createRoutes(deps) {
         facility: clinician.facility,
         profile: clinicianPublic(clinician),
       });
-      signupThrottle.record(signupKey);
       return true;
     }
 
@@ -2892,7 +2897,7 @@ export function createRoutes(deps) {
 
     if (method === "POST" && path === "/v1/auth/register") {
       const signupKey = clientIp(req, TRUST_PROXY);
-      const signupGate = signupThrottle.check(signupKey);
+      const signupGate = await signupThrottle.check(signupKey);
       if (!signupGate.ok) {
         res.setHeader("Retry-After", String(signupGate.retryAfterSec));
         send(res, 429, signupRefusal(signupGate));
@@ -3004,7 +3009,7 @@ export function createRoutes(deps) {
       addLog(wallet, fullName, "Patient wallet created");
       reindexUsernames();
       persist();
-      signupThrottle.record(signupKey);
+      await signupThrottle.record(signupKey);
       send(res, 201, issuePatientSession(wallet));
       return true;
     }
