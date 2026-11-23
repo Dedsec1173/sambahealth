@@ -330,11 +330,32 @@ export async function deliverOtpCode({ channel, dest, purpose, code, emailDest }
   }
 
   let result;
+  let smsFailure = null;
   if (effectiveChannel === "email") {
     const { subject, text } = buildOtpEmail({ purpose, code });
     result = await sendEmail({ to: effectiveDest, subject, text });
   } else {
     result = await sendSms({ to: effectiveDest, message: buildOtpMessage({ purpose, code }) });
+    // A dead SMS route (country switched off, no credit, unapproved sender) is an
+    // account setting that takes hours of dashboard work to fix. The person
+    // signing in should still get in, so fall back to the email already on file
+    // and report why the SMS leg failed.
+    if (!result.ok && status.email && isEmail(emailDest)) {
+      smsFailure = { provider: result.provider || status.sms || "sms", error: result.error };
+      const { subject, text } = buildOtpEmail({ purpose, code });
+      const fallback = await sendEmail({ to: emailDest, subject, text });
+      if (fallback.ok) {
+        effectiveChannel = "email";
+        effectiveDest = emailDest;
+        result = fallback;
+      } else {
+        result = {
+          ok: false,
+          provider: fallback.provider || status.email,
+          error: `${smsFailure.provider}: ${smsFailure.error || "failed"} | email: ${fallback.error || "failed"}`,
+        };
+      }
+    }
   }
   return {
     ok: Boolean(result.ok),
@@ -343,5 +364,8 @@ export async function deliverOtpCode({ channel, dest, purpose, code, emailDest }
     dest: effectiveDest,
     maskedDest: maskDestination(effectiveChannel, effectiveDest),
     error: result.error,
+    ...(smsFailure
+      ? { smsError: smsFailure.error || "SMS delivery failed", smsProvider: smsFailure.provider }
+      : {}),
   };
 }

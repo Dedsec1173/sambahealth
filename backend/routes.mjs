@@ -7,6 +7,20 @@
  * before sending the 404 fallback.
  */
 export function createRoutes(deps) {
+  // One shape for every failed code send, so the reason travels with the failure
+  // instead of collapsing into "try again in a moment".
+  function otpDeliveryFailure(delivery) {
+    return {
+      error:
+        delivery?.error || "We could not send the code right now. Please try again in a moment.",
+      code: delivery?.code || "OTP_DELIVERY_FAILED",
+      ...(delivery?.detail ? { detail: delivery.detail } : {}),
+      ...(delivery?.smsError
+        ? { smsError: delivery.smsError, smsProvider: delivery.smsProvider }
+        : {}),
+    };
+  }
+
   const {
     accountBalance,
     activeCareLink,
@@ -2257,9 +2271,7 @@ export function createRoutes(deps) {
         emailDest: normalizeEmail(clinician.email || ""),
       });
       if (!issued.delivery.delivered) {
-        send(res, 502, {
-          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
-        });
+        send(res, 502, otpDeliveryFailure(issued.delivery));
         return true;
       }
       recordOtpSend(issued.delivery.dest || dest);
@@ -3085,9 +3097,7 @@ export function createRoutes(deps) {
         emailDest: account.channels.email,
       });
       if (!issued.delivery.delivered) {
-        send(res, 502, {
-          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
-        });
+        send(res, 502, otpDeliveryFailure(issued.delivery));
         return true;
       }
       recordOtpSend(issued.delivery.dest || channelPick.dest);
@@ -3102,6 +3112,13 @@ export function createRoutes(deps) {
         provider: issued.delivery.provider,
         expiresInSec: Math.round(OTP_TTL_MS / 1000),
         ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
+        ...(issued.delivery.smsError
+          ? {
+              smsError: issued.delivery.smsError,
+              smsProvider: issued.delivery.smsProvider,
+              fallbackFrom: "phone",
+            }
+          : {}),
         policy:
           purpose === "reset"
             ? viaEmergency
@@ -3228,9 +3245,7 @@ export function createRoutes(deps) {
         emailDest: channels.email,
       });
       if (!issued.delivery.delivered) {
-        send(res, 502, {
-          error: issued.delivery.error || "We could not send the code right now. Please try again in a moment.",
-        });
+        send(res, 502, otpDeliveryFailure(issued.delivery));
         return true;
       }
       recordOtpSend(issued.delivery.dest || dest);

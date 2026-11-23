@@ -1,6 +1,46 @@
 'use strict';
 
 /**
+ * Strip anything key-shaped from a provider's error before it leaves the server.
+ * The full text still goes to the delivery log for operators.
+ */
+function scrubDeliveryDetail(raw) {
+  return String(raw || '')
+    .replace(/esms_(live|test)_[A-Za-z0-9_-]+/gi, '[key]')
+    .replace(/xkeysib-[A-Za-z0-9_-]+/gi, '[key]')
+    .replace(/\b(sk|pk|rk)_(live|test)_[A-Za-z0-9_-]+/gi, '[key]')
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [key]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+}
+
+/**
+ * Say what actually went wrong instead of "try again later". A blocked SMS
+ * route is an account setting, not a transient fault, so the person (and the
+ * operator reading the response) must be able to tell the two apart.
+ */
+function otpDeliveryError(raw, channel) {
+  const detail = String(raw || '');
+  if (channel !== 'phone') {
+    return 'We could not send the email code right now. Please try again in a moment.';
+  }
+  if (/country_not_enabled/i.test(detail)) {
+    return 'SMS delivery is not enabled for this country on our messaging account, so the code could not be sent.';
+  }
+  if (/balance|credit|insufficient|no funds/i.test(detail)) {
+    return 'The SMS account has no credit left, so the code could not be sent.';
+  }
+  if (/sender/i.test(detail) && /(approv|regist|invalid|required|forbidden)/i.test(detail)) {
+    return 'The SMS sender ID is not approved for this route, so the code could not be sent.';
+  }
+  if (/timed out|timeout|ETIMEDOUT|ENOTFOUND|ECONNREFUSED/i.test(detail)) {
+    return 'The messaging provider did not answer in time. Try again in a moment.';
+  }
+  return 'We could not send the code right now. Please try again in a moment.';
+}
+
+/**
  * Account discovery, OTP verification and session lifecycle (P1-14).
  * All process state (store, session index, metrics, persistence callbacks) is
  * injected, so this module has no import cycle with the HTTP shell.
@@ -130,7 +170,12 @@ export function createAuthentication({
         maskedDest: result.maskedDest,
         delivered: false,
         provider: result.provider,
-        error: 'We could not send the code right now. Please try again in a moment.',
+        error: otpDeliveryError(result.error, result.channel),
+        code: 'OTP_DELIVERY_FAILED',
+        detail: scrubDeliveryDetail(result.error),
+        ...(result.smsError
+          ? { smsError: scrubDeliveryDetail(result.smsError), smsProvider: result.smsProvider }
+          : {}),
       };
     }
     return {
@@ -139,6 +184,15 @@ export function createAuthentication({
       maskedDest: result.maskedDest,
       delivered: true,
       provider: result.provider,
+      // Delivered, but not over the channel that was asked for: the caller
+      // needs to show why so a broken SMS route is not mistaken for silence.
+      ...(result.smsError
+        ? {
+            smsError: scrubDeliveryDetail(result.smsError),
+            smsProvider: result.smsProvider,
+            fallbackFrom: 'phone',
+          }
+        : {}),
     };
   }
 
