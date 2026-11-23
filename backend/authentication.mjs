@@ -1,18 +1,20 @@
 'use strict';
 
 /**
- * Strip anything key-shaped from a provider's error before it leaves the server.
- * The full text still goes to the delivery log for operators.
+ * Reduce a provider reason to its machine code ("sender_not_approved"), which is
+ * safe to return to an anonymous caller; the full sentence goes to the log.
  */
-function scrubDeliveryDetail(raw) {
-  return String(raw || '')
-    .replace(/esms_(live|test)_[A-Za-z0-9_-]+/gi, '[key]')
-    .replace(/xkeysib-[A-Za-z0-9_-]+/gi, '[key]')
-    .replace(/\b(sk|pk|rk)_(live|test)_[A-Za-z0-9_-]+/gi, '[key]')
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, 'Bearer [key]')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 160);
+function smsIssueCode(raw) {
+  const text = String(raw || '');
+  const leading = text.match(/^\s*([a-z][a-z0-9_]{2,40})\s*:/i);
+  if (leading) return leading[1].toLowerCase();
+  const labelled = text.match(/"code"\s*:\s*"([a-z][a-z0-9_]{2,40})"/i);
+  if (labelled) return labelled[1].toLowerCase();
+  if (/country_not_enabled/i.test(text)) return 'country_not_enabled';
+  if (/sender/i.test(text) && /approv/i.test(text)) return 'sender_not_approved';
+  if (/balance|credit/i.test(text)) return 'insufficient_credit';
+  if (/timed out|timeout/i.test(text)) return 'provider_timeout';
+  return 'sms_delivery_failed';
 }
 
 /**
@@ -172,9 +174,8 @@ export function createAuthentication({
         provider: result.provider,
         error: otpDeliveryError(result.error, result.channel),
         code: 'OTP_DELIVERY_FAILED',
-        detail: scrubDeliveryDetail(result.error),
         ...(result.smsError
-          ? { smsError: scrubDeliveryDetail(result.smsError), smsProvider: result.smsProvider }
+          ? { smsIssue: smsIssueCode(result.smsError), smsProvider: result.smsProvider }
           : {}),
       };
     }
@@ -186,9 +187,11 @@ export function createAuthentication({
       provider: result.provider,
       // Delivered, but not over the channel that was asked for: the caller
       // needs to show why so a broken SMS route is not mistaken for silence.
+      // Only the machine code travels — the provider's sentence can name the
+      // account's own sender ID and stays in the delivery log.
       ...(result.smsError
         ? {
-            smsError: scrubDeliveryDetail(result.smsError),
+            smsIssue: smsIssueCode(result.smsError),
             smsProvider: result.smsProvider,
             fallbackFrom: 'phone',
           }

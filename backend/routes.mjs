@@ -14,9 +14,10 @@ export function createRoutes(deps) {
       error:
         delivery?.error || "We could not send the code right now. Please try again in a moment.",
       code: delivery?.code || "OTP_DELIVERY_FAILED",
-      ...(delivery?.detail ? { detail: delivery.detail } : {}),
-      ...(delivery?.smsError
-        ? { smsError: delivery.smsError, smsProvider: delivery.smsProvider }
+      // Machine code only: this endpoint is anonymous, and the provider's own
+      // sentence can name the account's sender ID.
+      ...(delivery?.smsIssue
+        ? { smsIssue: delivery.smsIssue, smsProvider: delivery.smsProvider }
         : {}),
     };
   }
@@ -3112,9 +3113,9 @@ export function createRoutes(deps) {
         provider: issued.delivery.provider,
         expiresInSec: Math.round(OTP_TTL_MS / 1000),
         ...(issued.delivery.devOtp ? { devOtp: issued.delivery.devOtp } : {}),
-        ...(issued.delivery.smsError
+        ...(issued.delivery.smsIssue
           ? {
-              smsError: issued.delivery.smsError,
+              smsIssue: issued.delivery.smsIssue,
               smsProvider: issued.delivery.smsProvider,
               fallbackFrom: "phone",
             }

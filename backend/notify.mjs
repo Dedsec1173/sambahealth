@@ -159,7 +159,10 @@ async function postJson(url, headers, body) {
       const nested = parsed?.error && typeof parsed.error === "object" ? parsed.error : null;
       const nestedMessage =
         detailText(nested?.message) || detailText(nested?.detail) || detailText(nested?.code);
-      const providerCode = detailText(parsed?.code) || detailText(nested?.code);
+      const rawCode = detailText(parsed?.code) || detailText(nested?.code);
+      // A word like "sender_not_approved" explains the rejection; a number like
+      // Twilio's 21608 is noise in front of an already clear sentence.
+      const providerCode = /^[a-z][a-z0-9_]+$/i.test(rawCode) ? rawCode : "";
       const providerMessage =
         detailText(parsed?.message) ||
         detailText(nested?.message) ||
