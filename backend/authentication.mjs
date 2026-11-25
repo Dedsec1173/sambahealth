@@ -1,5 +1,7 @@
 'use strict';
 
+import { randomInt } from 'node:crypto';
+
 /**
  * Reduce a provider reason to its machine code ("sender_not_approved"), which is
  * safe to return to an anonymous caller; the full sentence goes to the log.
@@ -90,7 +92,7 @@ export function createAuthentication({
   maskDest,
 }) {
   function makeOtpCode() {
-    return String(Math.floor(100000 + Math.random() * 900000));
+    return String(randomInt(100000, 1000000));
   }
 
   function otpKey(audience, accountId, purpose) {

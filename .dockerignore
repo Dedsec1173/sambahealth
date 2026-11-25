@@ -14,3 +14,6 @@ apps/patient/macos
 apps/patient/linux
 apps/patient/windows
 apps/patient/test
+**/.env
+**/.env.*
+!**/.env.example

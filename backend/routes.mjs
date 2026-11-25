@@ -1281,11 +1281,16 @@ export function createRoutes(deps) {
     }
 
     if (method === "GET" && path === "/v1/ops") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      if (clinician.role !== "admin") {
+        send(res, 403, { error: "Admin access required." });
+        return true;
+      }
       send(res, 200, {
         wallets: Object.keys(store.wallets || {}).length,
         clinicians: Object.keys(store.clinicians || {}).length,
         careLinks: (store.careLinks || []).filter((item) => item.status === "active").length,
-        providers: Object.keys(store.clinicians || {}),
       });
       return true;
     }

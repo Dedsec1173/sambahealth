@@ -50,10 +50,18 @@ String resolveApiBaseUrl(String? saved) {
       : value;
   if (cleaned.isEmpty) return defaultApiBaseUrl();
 
+  final savedUri = Uri.tryParse(cleaned);
+
+  // Reject non-HTTPS URLs in production (allow localhost for dev).
+  if (savedUri != null &&
+      savedUri.scheme == 'http' &&
+      !_isLocalHost(savedUri.host)) {
+    return defaultApiBaseUrl();
+  }
+
   // Ignore stale local URLs when the app is opened on the live Railway site.
   if (kIsWeb) {
     final page = Uri.base;
-    final savedUri = Uri.tryParse(cleaned);
     if (!_isLocalHost(page.host) &&
         savedUri != null &&
         _isLocalHost(savedUri.host)) {
@@ -654,8 +662,8 @@ class SambaApi {
   Future<BillingPaymentResult> payBill({
     required String accountId,
     required double amount,
-    String method = 'card',
-    String last4 = '4242',
+    required String method,
+    required String last4,
   }) async {
     final json = await _post('/v1/billing/pay', {
       'accountId': accountId,

@@ -214,9 +214,9 @@ function positiveNumber(value, fallback) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-// Patient sessions last a month; a clinician shift lasts 12 hours by default.
+// Patient sessions last a week; a clinician shift lasts 12 hours by default.
 const PATIENT_SESSION_TTL_MS =
-  positiveNumber(process.env.PATIENT_SESSION_DAYS, 30) * 86400000;
+  positiveNumber(process.env.PATIENT_SESSION_DAYS, 7) * 86400000;
 const PROVIDER_SESSION_TTL_MS =
   positiveNumber(process.env.PROVIDER_SESSION_HOURS, 12) * 3600000;
 const MAX_SESSIONS_PER_ACCOUNT = positiveNumber(

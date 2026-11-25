@@ -643,7 +643,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get connectMobileWebHint =>
-      'Le téléphone et le navigateur doivent utiliser la même URL Railway. Exemple : https://ehealth-production-4d58.up.railway.app';
+      'Le téléphone et le navigateur doivent utiliser la même URL serveur. Elle doit commencer par https://.';
 
   @override
   String get apiBaseUrl => 'URL de base de l’API';

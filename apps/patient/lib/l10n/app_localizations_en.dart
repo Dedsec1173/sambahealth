@@ -633,7 +633,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get connectMobileWebHint =>
-      'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app';
+      'Phone and browser must use the same server URL. It must start with https://.';
 
   @override
   String get apiBaseUrl => 'API base URL';

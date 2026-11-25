@@ -235,6 +235,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               padding: const EdgeInsets.only(right: 8),
               child: Pressable(
                 onTap: () => _send(prompt.label),
+                semanticLabel: prompt.label,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,

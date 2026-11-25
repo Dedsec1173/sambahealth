@@ -177,6 +177,7 @@ class SambaMark extends StatelessWidget {
             height: size,
             fit: BoxFit.cover,
             filterQuality: FilterQuality.high,
+            semanticLabel: 'Samba Health logo',
             errorBuilder: (context, error, stackTrace) => DecoratedBox(
               decoration: BoxDecoration(
                 gradient: AppColors.heroGradient,
@@ -394,17 +395,22 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) {
     if (!widget.live) {
-      return Container(
-        width: 9,
-        height: 9,
-        decoration: BoxDecoration(
-          color: AppColors.muted.withValues(alpha: 0.45),
-          shape: BoxShape.circle,
+      return Semantics(
+        label: 'Offline',
+        child: Container(
+          width: 9,
+          height: 9,
+          decoration: BoxDecoration(
+            color: AppColors.muted.withValues(alpha: 0.45),
+            shape: BoxShape.circle,
+          ),
         ),
       );
     }
 
-    return AnimatedBuilder(
+    return Semantics(
+      label: 'Online',
+      child: AnimatedBuilder(
       animation: _pulse,
       builder: (context, child) {
         final wave = (math.sin(_pulse.value * math.pi * 2) + 1) / 2;
@@ -434,6 +440,7 @@ class _LiveDotState extends State<LiveDot> with SingleTickerProviderStateMixin {
           ),
         );
       },
+    ),
     );
   }
 }
@@ -622,23 +629,29 @@ class IconTile extends StatelessWidget {
     required this.tint,
     required this.color,
     this.size = 44,
+    this.semanticLabel,
   });
 
   final IconData icon;
   final Color tint;
   final Color color;
   final double size;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: tint,
-        borderRadius: BorderRadius.circular(size * 0.34),
+    return Semantics(
+      label: semanticLabel,
+      image: true,
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          color: tint,
+          borderRadius: BorderRadius.circular(size * 0.34),
+        ),
+        child: Icon(icon, color: color, size: size * 0.46, semanticLabel: semanticLabel),
       ),
-      child: Icon(icon, color: color, size: size * 0.46),
     );
   }
 }

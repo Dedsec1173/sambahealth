@@ -48,6 +48,7 @@ RUN npm run build \
   && echo "Provider portal OK: stamp=$PROVIDER_BUILD_STAMP size=$(du -sh dist | cut -f1)"
 
 FROM node:22-bookworm-slim
+RUN groupadd -r samba && useradd -r -g samba -m samba
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=8080
@@ -68,7 +69,7 @@ RUN rm -f backend/*.test.mjs
 COPY --from=web-stamp /src/build/web ./apps/patient/build/web
 COPY --from=provider /src/dist ./apps/provider-web/dist
 
-RUN mkdir -p /data \
+RUN mkdir -p /data && chown samba:samba /data \
   && test -f apps/patient/build/web/main.dart.js \
   && test -f apps/patient/build/web/index.html \
   && test -d apps/provider-web/dist \
@@ -97,5 +98,6 @@ RUN mkdir -p /data \
   && test -d backend/node_modules/mongodb \
   && for f in backend/*.mjs; do node --check "$f" || exit 1; done \
   && echo "Runtime modules and web bundle OK"
+USER samba
 EXPOSE 8080
 CMD ["node", "backend/server.mjs"]

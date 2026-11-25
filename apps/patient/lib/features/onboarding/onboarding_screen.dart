@@ -107,6 +107,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                                   page.image,
                                   fit: BoxFit.cover,
                                   width: double.infinity,
+                                  semanticLabel: page.title,
                                 ),
                               ),
                             ),

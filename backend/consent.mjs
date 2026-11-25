@@ -91,9 +91,13 @@ export function createConsent({
   function fhirAccess(req, res) {
     const wallet = walletByToken(bearerToken(req));
     if (wallet) return { wallet, grant: null };
+    const auth = String(req.headers.authorization || '');
+    const shareCodeHeader = auth.startsWith('ShareCode ')
+      ? auth.slice('ShareCode '.length).trim()
+      : '';
     const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
     const code = String(
-      url.searchParams.get('code') || url.searchParams.get('shareCode') || '',
+      shareCodeHeader || url.searchParams.get('code') || url.searchParams.get('shareCode') || '',
     )
       .trim()
       .toUpperCase()
@@ -101,7 +105,7 @@ export function createConsent({
     if (!code) {
       send(res, 401, {
         error:
-          'Sign in required, or open this export with an active share code (?code=).',
+          'Sign in required, or provide a share code via Authorization: ShareCode <code> header.',
       });
       return null;
     }

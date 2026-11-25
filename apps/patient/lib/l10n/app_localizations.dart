@@ -1253,7 +1253,7 @@ abstract class AppLocalizations {
   /// No description provided for @connectMobileWebHint.
   ///
   /// In en, this message translates to:
-  /// **'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app'**
+  /// **'Phone and browser must use the same server URL. It must start with https://.'**
   String get connectMobileWebHint;
 
   /// No description provided for @apiBaseUrl.

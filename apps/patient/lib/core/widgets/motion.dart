@@ -104,11 +104,13 @@ class Pressable extends StatefulWidget {
     required this.child,
     this.onTap,
     this.scale = 0.955,
+    this.semanticLabel,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final double scale;
+  final String? semanticLabel;
 
   @override
   State<Pressable> createState() => _PressableState();
@@ -135,7 +137,10 @@ class _PressableState extends State<Pressable>
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
+    return Semantics(
+      label: widget.semanticLabel,
+      button: widget.onTap != null,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: widget.onTap,
       onTapDown: (_) => _to(widget.scale),
@@ -152,6 +157,7 @@ class _PressableState extends State<Pressable>
         },
         child: widget.child,
       ),
+    ),
     );
   }
 }

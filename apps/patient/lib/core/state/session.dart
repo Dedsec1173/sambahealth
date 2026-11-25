@@ -1229,8 +1229,8 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   Future<BillingPaymentResult> payBill({
     required String accountId,
     required double amount,
-    String method = 'card',
-    String last4 = '4242',
+    required String method,
+    required String last4,
   }) async {
     final result = await _api.payBill(
       accountId: accountId,

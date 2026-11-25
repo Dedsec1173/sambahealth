@@ -8,6 +8,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/config.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
@@ -828,7 +829,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app',
+                'Phone and browser must use the same server URL. It must start with https://.',
                 style: GoogleFonts.manrope(
                   color: AppColors.muted,
                   height: 1.45,
@@ -840,7 +841,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'API base URL',
-                  hintText: 'https://ehealth-production-4d58.up.railway.app',
+                  hintText: kProductionApiUrl,
                 ),
               ),
               const SizedBox(height: 14),
@@ -864,9 +865,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     child: FilledButton(
                       onPressed: () => Navigator.pop(
                         context,
-                        'https://ehealth-production-4d58.up.railway.app',
+                        kProductionApiUrl,
                       ),
-                      child: const Text('Railway live'),
+                      child: const Text('Production'),
                     ),
                   ),
                 ],
@@ -883,6 +884,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
     controller.dispose();
     if (saved == null || saved.isEmpty || !context.mounted) return;
+    final uri = Uri.tryParse(saved);
+    if (uri != null && uri.scheme == 'http' && uri.host != 'localhost' && uri.host != '10.0.2.2') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Only HTTPS URLs are allowed for security.')),
+      );
+      return;
+    }
     await ref.read(walletProvider.notifier).setApiBaseUrl(saved);
     if (!context.mounted) return;
     ScaffoldMessenger.of(

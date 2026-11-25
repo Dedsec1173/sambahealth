@@ -285,7 +285,7 @@
   "signOutEverywhere": "Every device",
   "signOutCancel": "Cancel",
   "connectMobileWeb": "Connect mobile and web",
-  "connectMobileWebHint": "Phone and browser must use the same Railway URL. Example: https://ehealth-production-4d58.up.railway.app",
+  "connectMobileWebHint": "Phone and browser must use the same server URL. It must start with https://.",
   "apiBaseUrl": "API base URL",
   "useThisSite": "Use this site",
   "railwayLive": "Railway live",

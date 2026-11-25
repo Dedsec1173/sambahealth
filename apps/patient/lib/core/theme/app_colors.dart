@@ -26,6 +26,17 @@ abstract final class AppColors {
   static const Color infoSoft = Color(0xFFE3F2FD);
   static const Color ward = Color(0xFF78909C);
 
+  // --- Dark theme palette ---
+  static const Color darkSurface = Color(0xFF121820);
+  static const Color darkCard = Color(0xFF1A2430);
+  static const Color darkScaffold = Color(0xFF0E141C);
+  static const Color darkInk = Color(0xFFE4EAF0);
+  static const Color darkMuted = Color(0xFF8899AA);
+  static const Color darkLine = Color(0xFF2A3848);
+  static const Color darkMint = Color(0xFF1A3038);
+  static const Color darkMintSoft = Color(0xFF152830);
+  static const Color darkInfoSoft = Color(0xFF142640);
+
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
