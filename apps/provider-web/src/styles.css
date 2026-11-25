@@ -2543,3 +2543,152 @@ label {
   min-height: 220px;
   padding: 28px 0;
 }
+
+/* --- Finance tab --------------------------------------------------------- */
+.financeTab {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.financeHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.financeActions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.financeForm {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.financeForm label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.financeForm input,
+.financeForm select {
+  padding: 10px 14px;
+  border: 1.5px solid var(--line);
+  border-radius: 14px;
+  font-size: 15px;
+  font-family: var(--font-body);
+  background: #fff;
+  color: var(--ink);
+  transition: border-color 0.15s;
+}
+
+.financeForm input:focus,
+.financeForm select:focus {
+  outline: none;
+  border-color: var(--forest);
+}
+
+.formRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+@media (max-width: 600px) {
+  .formRow {
+    grid-template-columns: 1fr;
+  }
+}
+
+.financeCharts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.categoryBars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.categoryRow {
+  display: grid;
+  grid-template-columns: 160px 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+@media (max-width: 600px) {
+  .categoryRow {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+.categoryLabel {
+  color: var(--muted);
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.categoryBarTrack {
+  height: 14px;
+  background: var(--sand);
+  border-radius: 7px;
+  overflow: hidden;
+  min-width: 60px;
+}
+
+.categoryBarFill {
+  height: 100%;
+  border-radius: 7px;
+  transition: width 0.4s ease;
+}
+
+.categoryBarFill.income {
+  background: linear-gradient(90deg, #4caf50, #66bb6a);
+}
+
+.categoryBarFill.expense {
+  background: linear-gradient(90deg, #ef5350, #e57373);
+}
+
+.categoryValue {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.btnDanger {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: 16px;
+  line-height: 1;
+  padding: 4px 8px;
+}
+
+.btnDanger:hover {
+  background: var(--danger);
+  color: #fff;
+}

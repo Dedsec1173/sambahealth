@@ -87,6 +87,7 @@ export function createRoutes(deps) {
     ensureAuditChain,
     ensureBilling,
     ensureClinicianVerification,
+    ensureClinicLedger,
     ensureLabOrders,
     ensureLegalHolds,
     ensureMediaErasures,
@@ -2218,6 +2219,125 @@ export function createRoutes(deps) {
         logs: logs.slice(0, 200),
         ledger: { entries: ledger.slice(0, 200) },
       });
+      return true;
+    }
+
+    // --- Clinic ledger: operational cashbook for the facility ----------------
+
+    if (method === "GET" && path === "/v1/provider/finance") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      const facility = clinician.facility || "";
+      const entries = ensureClinicLedger().filter(
+        (e) => e.facility === facility || clinician.role === "admin",
+      );
+      entries.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+      const income = entries.reduce((s, e) => s + (Number(e.income) || 0), 0);
+      const expense = entries.reduce((s, e) => s + (Number(e.expense) || 0), 0);
+      send(res, 200, {
+        generatedAt: new Date().toISOString(),
+        facility,
+        entries: entries.slice(0, 500),
+        totals: { income, expense, net: income - expense, count: entries.length },
+      });
+      return true;
+    }
+
+    if (method === "POST" && path === "/v1/provider/finance") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      const body = await readBody(req);
+      const date = String(body.date || "").trim();
+      const type = String(body.type || "").trim();
+      const category = String(body.category || "").trim();
+      const description = String(body.description || "").trim();
+      const method_ = String(body.method || "Cash").trim();
+      const counterparty = String(body.counterparty || "").trim();
+      const income = Math.max(0, Number(body.income) || 0);
+      const expense = Math.max(0, Number(body.expense) || 0);
+      if (!date || !type || !category || !description) {
+        send(res, 400, { error: "date, type, category and description are required." });
+        return true;
+      }
+      if (income === 0 && expense === 0) {
+        send(res, 400, { error: "Either income or expense must be greater than zero." });
+        return true;
+      }
+      const entry = {
+        id: randomUUID(),
+        facility: clinician.facility || "",
+        date,
+        type,
+        category,
+        description,
+        method: method_,
+        counterparty,
+        income,
+        expense,
+        createdBy: clinician.username,
+        createdAt: new Date().toISOString(),
+      };
+      ensureClinicLedger().push(entry);
+      persist();
+      send(res, 201, { entry });
+      return true;
+    }
+
+    if (method === "DELETE" && path.startsWith("/v1/provider/finance/")) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      const entryId = path.slice("/v1/provider/finance/".length);
+      const ledger = ensureClinicLedger();
+      const idx = ledger.findIndex((e) => e.id === entryId);
+      if (idx === -1) {
+        send(res, 404, { error: "Ledger entry not found." });
+        return true;
+      }
+      const entry = ledger[idx];
+      if (entry.facility !== clinician.facility && clinician.role !== "admin") {
+        send(res, 403, { error: "You can only delete entries from your facility." });
+        return true;
+      }
+      ledger.splice(idx, 1);
+      persist();
+      send(res, 200, { deleted: entryId });
+      return true;
+    }
+
+    if (method === "POST" && path === "/v1/provider/finance/import") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      const body = await readBody(req);
+      const rows = Array.isArray(body.rows) ? body.rows : [];
+      if (rows.length === 0) {
+        send(res, 400, { error: "rows array is required and must not be empty." });
+        return true;
+      }
+      const ledger = ensureClinicLedger();
+      const created = [];
+      for (const row of rows.slice(0, 500)) {
+        const income = Math.max(0, Number(row.income || row.Income) || 0);
+        const expense = Math.max(0, Number(row.expense || row.Expense) || 0);
+        if (income === 0 && expense === 0) continue;
+        const entry = {
+          id: randomUUID(),
+          facility: clinician.facility || "",
+          date: String(row.date || row.Date || "").trim(),
+          type: String(row.type || row.Type || "").trim(),
+          category: String(row.category || row.Category || "").trim(),
+          description: String(row.description || row.Description || "").trim(),
+          method: String(row.method || row.Method || "Cash").trim(),
+          counterparty: String(row.counterparty || row.Counterparty || "").trim(),
+          income,
+          expense,
+          createdBy: clinician.username,
+          createdAt: new Date().toISOString(),
+        };
+        ledger.push(entry);
+        created.push(entry);
+      }
+      persist();
+      send(res, 201, { imported: created.length, entries: created.slice(0, 50) });
       return true;
     }
 
