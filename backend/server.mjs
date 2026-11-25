@@ -896,6 +896,95 @@ function seedDemoStore(empty) {
       decidedAt: "2026-08-20T11:00:00.000Z",
     },
   ];
+  empty.clinicLedger = seedClinicLedger();
+}
+
+function seedClinicLedger() {
+  const rows = [
+    ["2026-01-05","Income","Consultation fees","General consultation x3","Cash","Walk-in patients",15000,0],
+    ["2026-01-05","Income","Laboratory tests","Blood panel + malaria RDT","Cash","Patient Nkembi",8000,0],
+    ["2026-01-06","Income","Pharmacy / medicines","Amoxicillin + Paracetamol","Cash","Patient Fotsing",4500,0],
+    ["2026-01-06","Expense","Medicines / drugs purchase","Restock antimalarials","MTN MoMo","CENAME Bamenda",0,35000],
+    ["2026-01-07","Income","Consultation fees","General consultation x5","Cash","Walk-in patients",25000,0],
+    ["2026-01-07","Income","Injections / procedures","IM injections x4","Cash","Various patients",6000,0],
+    ["2026-01-08","Income","Dressings / wound care","Wound dressing x2","Cash","Walk-in patients",3000,0],
+    ["2026-01-08","Expense","Medical consumables","Gloves + cotton wool + gauze","Cash","Pharmacy Ndop",0,12000],
+    ["2026-01-10","Income","Maternity / antenatal","ANC visit x2","Cash","Walk-in patients",10000,0],
+    ["2026-01-10","Income","Laboratory tests","Urine analysis x3","Cash","Various patients",6000,0],
+    ["2026-01-12","Expense","Staff salaries / wages","Nurse salary January","Bank","Nurse Mbah",0,85000],
+    ["2026-01-12","Expense","Staff salaries / wages","Lab tech salary January","Bank","Lab tech Fon",0,75000],
+    ["2026-01-15","Income","Consultation fees","General consultation x8","Cash","Walk-in patients",40000,0],
+    ["2026-01-15","Income","Ultrasound / imaging","Obstetric ultrasound","Cash","Patient Ndi",15000,0],
+    ["2026-01-18","Income","Laboratory tests","Full blood count x2","Cash","Various patients",12000,0],
+    ["2026-01-18","Expense","Electricity / water","ENEO bill January","MTN MoMo","ENEO",0,18000],
+    ["2026-01-20","Income","Pharmacy / medicines","Medication dispensing x6","Cash","Various patients",9000,0],
+    ["2026-01-20","Income","Minor surgery","Abscess drainage","Cash","Patient Tita",20000,0],
+    ["2026-01-22","Expense","Generator fuel","Diesel 40L","Cash","Station Total Ndop",0,28000],
+    ["2026-01-25","Income","Consultation fees","General consultation x6","Cash","Walk-in patients",30000,0],
+    ["2026-01-25","Income","Vaccination / immunisation","Childhood vaccines x4","Cash","Walk-in patients",8000,0],
+    ["2026-01-28","Expense","Cleaning / waste disposal","Monthly waste collection","Cash","Hysacam agent",0,10000],
+    ["2026-01-30","Income","Admissions / observation","24h observation x1","Cash","Patient Wirba",25000,0],
+    ["2026-01-30","Expense","Internet / telephone","Internet + phone bundle","MTN MoMo","MTN",0,8000],
+    ["2026-02-03","Income","Consultation fees","General consultation x4","Cash","Walk-in patients",20000,0],
+    ["2026-02-03","Income","Laboratory tests","Malaria RDT x5","Cash","Various patients",10000,0],
+    ["2026-02-05","Income","Pharmacy / medicines","Medication dispensing x4","Cash","Various patients",6000,0],
+    ["2026-02-05","Expense","Medicines / drugs purchase","Restock antibiotics","MTN MoMo","CENAME Bamenda",0,42000],
+    ["2026-02-07","Income","Injections / procedures","IV infusion x2","Cash","Walk-in patients",8000,0],
+    ["2026-02-07","Income","Dressings / wound care","Wound dressing x3","Cash","Walk-in patients",4500,0],
+    ["2026-02-10","Income","Consultation fees","General consultation x7","Cash","Walk-in patients",35000,0],
+    ["2026-02-10","Income","Maternity / antenatal","ANC + delivery","Cash","Patient Che",45000,0],
+    ["2026-02-12","Expense","Staff salaries / wages","Nurse salary February","Bank","Nurse Mbah",0,85000],
+    ["2026-02-12","Expense","Staff salaries / wages","Lab tech salary February","Bank","Lab tech Fon",0,75000],
+    ["2026-02-15","Income","Laboratory tests","Blood panel x3","Cash","Various patients",12000,0],
+    ["2026-02-15","Income","Ultrasound / imaging","Pelvic ultrasound","Cash","Patient Ngwa",15000,0],
+    ["2026-02-18","Expense","Electricity / water","ENEO bill February","MTN MoMo","ENEO",0,18000],
+    ["2026-02-20","Income","Consultation fees","General consultation x5","Cash","Walk-in patients",25000,0],
+    ["2026-02-20","Income","Minor surgery","Wound suturing","Cash","Patient Bih",15000,0],
+    ["2026-02-22","Expense","Generator fuel","Diesel 35L","Cash","Station Total Ndop",0,24500],
+    ["2026-02-25","Income","Pharmacy / medicines","Medication dispensing x8","Cash","Various patients",12000,0],
+    ["2026-02-25","Income","Vaccination / immunisation","Childhood vaccines x3","Cash","Walk-in patients",6000,0],
+    ["2026-02-28","Expense","Cleaning / waste disposal","Monthly waste collection","Cash","Hysacam agent",0,10000],
+    ["2026-02-28","Income","Admissions / observation","48h observation x1","Cash","Patient Tanyi",35000,0],
+    ["2026-02-28","Expense","Internet / telephone","Internet + phone bundle","MTN MoMo","MTN",0,8000],
+    ["2026-03-02","Income","Consultation fees","General consultation x6","Cash","Walk-in patients",30000,0],
+    ["2026-03-02","Income","Laboratory tests","Widal test + blood panel","Cash","Patient Suh",10000,0],
+    ["2026-03-04","Expense","Medicines / drugs purchase","Restock IV fluids + ORS","Cash","CENAME Bamenda",0,28000],
+    ["2026-03-05","Income","Dressings / wound care","Burn dressing x2","Cash","Walk-in patients",5000,0],
+    ["2026-03-05","Income","Injections / procedures","IM injections x6","Cash","Various patients",9000,0],
+    ["2026-03-08","Income","Maternity / antenatal","ANC visit x3","Cash","Walk-in patients",15000,0],
+    ["2026-03-08","Income","Pharmacy / medicines","Medication dispensing x5","Cash","Various patients",7500,0],
+    ["2026-03-10","Expense","Staff salaries / wages","Nurse salary March","Bank","Nurse Mbah",0,85000],
+    ["2026-03-10","Expense","Staff salaries / wages","Lab tech salary March","Bank","Lab tech Fon",0,75000],
+    ["2026-03-12","Income","Consultation fees","General consultation x9","Cash","Walk-in patients",45000,0],
+    ["2026-03-12","Income","Laboratory tests","Full panel x4","Cash","Various patients",16000,0],
+    ["2026-03-15","Income","Ultrasound / imaging","Obstetric ultrasound x2","Cash","Various patients",30000,0],
+    ["2026-03-15","Expense","Electricity / water","ENEO bill March","MTN MoMo","ENEO",0,20000],
+    ["2026-03-18","Income","Minor surgery","Circumcision","Cash","Patient Nfor",25000,0],
+    ["2026-03-18","Expense","Equipment maintenance","Autoclave repair","Cash","Technician Bamenda",0,35000],
+    ["2026-03-20","Income","Consultation fees","General consultation x5","Cash","Walk-in patients",25000,0],
+    ["2026-03-20","Income","Vaccination / immunisation","Vaccines x5","Cash","Walk-in patients",10000,0],
+    ["2026-03-22","Expense","Generator fuel","Diesel 45L","Cash","Station Total Ndop",0,31500],
+    ["2026-03-25","Income","Pharmacy / medicines","Medication dispensing x7","Cash","Various patients",10500,0],
+    ["2026-03-25","Income","Admissions / observation","24h observation x2","Cash","Walk-in patients",50000,0],
+    ["2026-03-28","Expense","Cleaning / waste disposal","Monthly waste collection","Cash","Hysacam agent",0,10000],
+    ["2026-03-28","Expense","Internet / telephone","Internet + phone bundle","MTN MoMo","MTN",0,8000],
+    ["2026-03-30","Income","Donations / grants","NGO health grant Q1","Bank","Health Africa NGO",150000,0],
+    ["2026-03-30","Income","Other clinical services","Medical certificates x4","Cash","Various patients",8000,0],
+  ];
+  return rows.map(([date, type, category, description, method, counterparty, income, expense], i) => ({
+    id: `ledger-${String(i + 1).padStart(3, "0")}`,
+    facility: "Bamunka Ndop Clinic",
+    date,
+    type,
+    category,
+    description,
+    method,
+    counterparty,
+    income,
+    expense,
+    createdBy: "admin",
+    createdAt: new Date(date + "T08:00:00Z").toISOString(),
+  }));
 }
 
 /** Normalize a raw store snapshot (JSON file or MongoDB) into the in-memory shape. */
@@ -984,6 +1073,7 @@ function persist() {
   if (!Array.isArray(store.refillRequests)) store.refillRequests = [];
   if (!Array.isArray(store.labOrders)) store.labOrders = [];
   if (!Array.isArray(store.referrals)) store.referrals = [];
+  if (!Array.isArray(store.clinicLedger)) store.clinicLedger = [];
   if (!Array.isArray(store.outbox)) store.outbox = [];
   if (!store.otps || typeof store.otps !== "object") store.otps = {};
   ensureBilling();
@@ -1008,6 +1098,11 @@ function persistCritical() {
 function ensureMediaErasures() {
   if (!Array.isArray(store.mediaErasures)) store.mediaErasures = [];
   return store.mediaErasures;
+}
+
+function ensureClinicLedger() {
+  if (!Array.isArray(store.clinicLedger)) store.clinicLedger = [];
+  return store.clinicLedger;
 }
 
 /**
@@ -1604,6 +1699,7 @@ const routeRequest = createRoutes({
   ensureAuditChain,
   ensureBilling,
   ensureClinicianVerification,
+  ensureClinicLedger,
   ensureLabOrders,
   ensureLegalHolds,
   ensureMediaErasures,

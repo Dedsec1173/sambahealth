@@ -134,6 +134,8 @@ export const STORE_COLLECTIONS = [
   { key: "loginCounters", collection: "loginCounters", kind: "map", idOf: (value, mapKey) => mapKey },
   // L-26: avatar objects whose erase failed, retried with backoff.
   { key: "mediaErasures", collection: "mediaErasures", kind: "array", idOf: (value) => value?.id },
+  // Clinic-side operational cashbook: revenue and expense entries per facility.
+  { key: "clinicLedger", collection: "clinicLedger", kind: "array", idOf: (value) => value?.id },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */

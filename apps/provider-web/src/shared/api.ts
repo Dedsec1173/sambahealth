@@ -266,6 +266,28 @@ export const api = {
       { method: "PUT", body: JSON.stringify(availability) },
     ),
   ops: () => requestTyped<OpsSnapshot>("/v1/admin/ops"),
+  clinicFinance: () => requestTyped<ClinicFinanceSnapshot>("/v1/provider/finance"),
+  addLedgerEntry: (payload: {
+    date: string;
+    type: string;
+    category: string;
+    description: string;
+    method?: string;
+    counterparty?: string;
+    income?: number;
+    expense?: number;
+  }) =>
+    requestTyped<{ entry: ClinicLedgerEntry }>("/v1/provider/finance", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+  deleteLedgerEntry: (id: string) =>
+    request(`/v1/provider/finance/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  importLedger: (rows: Record<string, unknown>[]) =>
+    requestTyped<{ imported: number; entries: ClinicLedgerEntry[] }>("/v1/provider/finance/import", {
+      method: "POST",
+      body: JSON.stringify({ rows }),
+    }),
 
   // --- doctor workspace: consent + access ---------------------------------
   providerAccess: () =>
@@ -646,4 +668,26 @@ export type OpsSnapshot = {
   consents: OpsConsent[];
   logs: OpsLog[];
   ledger: { entries: OpsLedgerEntry[] };
+};
+
+export type ClinicLedgerEntry = {
+  id: string;
+  facility: string;
+  date: string;
+  type: string;
+  category: string;
+  description: string;
+  method: string;
+  counterparty: string;
+  income: number;
+  expense: number;
+  createdBy: string;
+  createdAt: string;
+};
+
+export type ClinicFinanceSnapshot = {
+  generatedAt: string;
+  facility: string;
+  entries: ClinicLedgerEntry[];
+  totals: { income: number; expense: number; net: number; count: number };
 };
