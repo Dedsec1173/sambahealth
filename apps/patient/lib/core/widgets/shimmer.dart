@@ -90,19 +90,19 @@ class ShimmerCard extends StatelessWidget {
         ),
       ),
       padding: const EdgeInsets.all(18),
-      child: Column(
+      child: const Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          const ShimmerBlock(width: 140, height: 14),
-          const SizedBox(height: 10),
-          const ShimmerBlock(height: 12),
-          const Spacer(),
+          ShimmerBlock(width: 140, height: 14),
+          SizedBox(height: 10),
+          ShimmerBlock(height: 12),
+          Spacer(),
           Row(
             children: [
-              const ShimmerBlock(width: 60, height: 12),
-              const SizedBox(width: 12),
-              const ShimmerBlock(width: 80, height: 12),
+              ShimmerBlock(width: 60, height: 12),
+              SizedBox(width: 12),
+              ShimmerBlock(width: 80, height: 12),
             ],
           ),
         ],
@@ -116,30 +116,30 @@ class WalletLoadingSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(20, 10, 20, 110),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const ShimmerBlock(width: 200, height: 28, borderRadius: 12),
-          const SizedBox(height: 6),
-          const ShimmerBlock(width: 120, height: 14),
-          const SizedBox(height: 20),
-          const ShimmerCard(height: 140),
-          const SizedBox(height: 14),
-          const ShimmerCard(height: 100),
-          const SizedBox(height: 14),
+          ShimmerBlock(width: 200, height: 28, borderRadius: 12),
+          SizedBox(height: 6),
+          ShimmerBlock(width: 120, height: 14),
+          SizedBox(height: 20),
+          ShimmerCard(height: 140),
+          SizedBox(height: 14),
+          ShimmerCard(height: 100),
+          SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: const ShimmerCard(height: 80)),
-              const SizedBox(width: 10),
-              Expanded(child: const ShimmerCard(height: 80)),
-              const SizedBox(width: 10),
-              Expanded(child: const ShimmerCard(height: 80)),
+              Expanded(child: ShimmerCard(height: 80)),
+              SizedBox(width: 10),
+              Expanded(child: ShimmerCard(height: 80)),
+              SizedBox(width: 10),
+              Expanded(child: ShimmerCard(height: 80)),
             ],
           ),
-          const SizedBox(height: 14),
-          const ShimmerCard(height: 120),
+          SizedBox(height: 14),
+          ShimmerCard(height: 120),
         ],
       ),
     );
