@@ -1423,6 +1423,10 @@ function send(res, status, body, extraHeaders = {}) {
   const headers = {
     ...securityHeaders({ production: PRODUCTION }),
     ...corsHeaders(req, ALLOWED_ORIGINS),
+    // Report D8: without an explicit charset a conforming client may decode
+    // these UTF-8 bytes as Latin-1, so every non-ASCII character in a message
+    // arrives mangled. Say what the body actually is.
+    "Content-Type": "application/json; charset=utf-8",
     // Every API response can contain PHI or a credential; shared caches must not keep it.
     "Cache-Control": "no-store",
     ...extraHeaders,

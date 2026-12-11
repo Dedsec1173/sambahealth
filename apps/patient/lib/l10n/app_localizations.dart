@@ -1640,6 +1640,48 @@ abstract class AppLocalizations {
   /// **'No lab results yet. When a laboratory posts a result with your consent, it shows here.'**
   String get resultsEmpty;
 
+  /// No description provided for @resultsOrdersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tests ordered for you'**
+  String get resultsOrdersTitle;
+
+  /// No description provided for @resultsOrdersSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open a test here to see who ordered it and why; the result appears below once the laboratory posts it.'**
+  String get resultsOrdersSubtitle;
+
+  /// No description provided for @labOrderPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the sample'**
+  String get labOrderPending;
+
+  /// No description provided for @labOrderCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get labOrderCompleted;
+
+  /// No description provided for @labOrderCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get labOrderCancelled;
+
+  /// No description provided for @labOrderUrgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent'**
+  String get labOrderUrgent;
+
+  /// No description provided for @labOrderOrderedBy.
+  ///
+  /// In en, this message translates to:
+  /// **'Ordered by'**
+  String get labOrderOrderedBy;
+
   /// No description provided for @hubCareTeamSubtitle.
   ///
   /// In en, this message translates to:
@@ -2293,6 +2335,498 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Something went wrong while handling that request. Please try again.'**
   String get genericRequestFailed;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @consentGrantAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant access'**
+  String get consentGrantAccess;
+
+  /// No description provided for @consentShareWithDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Share with doctor'**
+  String get consentShareWithDoctor;
+
+  /// No description provided for @consentCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Consent & share codes'**
+  String get consentCardTitle;
+
+  /// No description provided for @consentCardBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant access to a doctor, pharmacist or laboratory. Every consent creates a share code you can show or copy.'**
+  String get consentCardBody;
+
+  /// No description provided for @consentPhoneOnFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone on file: {phone}'**
+  String consentPhoneOnFile(String phone);
+
+  /// No description provided for @consentQuickShare.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick share with doctor'**
+  String get consentQuickShare;
+
+  /// No description provided for @consentEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No active consents yet. Tap Grant access to choose a provider role, or Quick share with doctor for a clinic code.'**
+  String get consentEmpty;
+
+  /// No description provided for @consentActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active consents'**
+  String get consentActive;
+
+  /// No description provided for @consentAccessLog.
+  ///
+  /// In en, this message translates to:
+  /// **'Access log'**
+  String get consentAccessLog;
+
+  /// No description provided for @consentLogEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Access events will appear here when a clinician uses your code.'**
+  String get consentLogEmpty;
+
+  /// No description provided for @consentStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get consentStatusActive;
+
+  /// No description provided for @consentStatusExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get consentStatusExpired;
+
+  /// No description provided for @consentStatusRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked'**
+  String get consentStatusRevoked;
+
+  /// No description provided for @consentValidUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Valid until {date}'**
+  String consentValidUntil(String date);
+
+  /// No description provided for @consentShareCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'SHARE CODE'**
+  String get consentShareCodeLabel;
+
+  /// No description provided for @consentShowCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Show QR / share code'**
+  String get consentShowCode;
+
+  /// No description provided for @consentCopyCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy share code'**
+  String get consentCopyCode;
+
+  /// No description provided for @consentCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Copied: {code}'**
+  String consentCopied(String code);
+
+  /// No description provided for @consentRevokeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke access for {name}?'**
+  String consentRevokeTitle(String name);
+
+  /// No description provided for @consentRevokeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'{name} will lose access to your health record immediately. You can grant access again later.'**
+  String consentRevokeBody(String name);
+
+  /// No description provided for @consentKeepAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep access'**
+  String get consentKeepAccess;
+
+  /// No description provided for @consentRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get consentRevoke;
+
+  /// No description provided for @consentRevokeAccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke access'**
+  String get consentRevokeAccess;
+
+  /// No description provided for @consentRenew.
+  ///
+  /// In en, this message translates to:
+  /// **'Renew for 90 days'**
+  String get consentRenew;
+
+  /// No description provided for @consentQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get consentQueued;
+
+  /// No description provided for @consentGrantTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant access'**
+  String get consentGrantTitle;
+
+  /// No description provided for @consentGrantIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose who can open your wallet, for how long, and for what scope.'**
+  String get consentGrantIntro;
+
+  /// No description provided for @consentProviderName.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider name'**
+  String get consentProviderName;
+
+  /// No description provided for @consentRole.
+  ///
+  /// In en, this message translates to:
+  /// **'Role'**
+  String get consentRole;
+
+  /// No description provided for @consentDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Duration'**
+  String get consentDuration;
+
+  /// No description provided for @consentDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} days'**
+  String consentDays(int count);
+
+  /// No description provided for @consentScope.
+  ///
+  /// In en, this message translates to:
+  /// **'Scope'**
+  String get consentScope;
+
+  /// No description provided for @consentCreating.
+  ///
+  /// In en, this message translates to:
+  /// **'Creating consent…'**
+  String get consentCreating;
+
+  /// No description provided for @consentGenerate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate access code'**
+  String get consentGenerate;
+
+  /// No description provided for @roleDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Doctor'**
+  String get roleDoctor;
+
+  /// No description provided for @rolePharmacist.
+  ///
+  /// In en, this message translates to:
+  /// **'Pharmacist'**
+  String get rolePharmacist;
+
+  /// No description provided for @roleLaboratory.
+  ///
+  /// In en, this message translates to:
+  /// **'Laboratory'**
+  String get roleLaboratory;
+
+  /// No description provided for @roleProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get roleProvider;
+
+  /// No description provided for @shareTitleDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this with your doctor'**
+  String get shareTitleDoctor;
+
+  /// No description provided for @shareTitlePharmacist.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this with your pharmacist'**
+  String get shareTitlePharmacist;
+
+  /// No description provided for @shareTitleLaboratory.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this with the laboratory'**
+  String get shareTitleLaboratory;
+
+  /// No description provided for @shareTitleProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Share this with your provider'**
+  String get shareTitleProvider;
+
+  /// No description provided for @shareAccessLine.
+  ///
+  /// In en, this message translates to:
+  /// **'{role} access · {name}'**
+  String shareAccessLine(String role, String name);
+
+  /// No description provided for @sharePhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone: {phone}'**
+  String sharePhone(String phone);
+
+  /// No description provided for @shareHintDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Your doctor pastes this code in the provider portal to link your wallet.'**
+  String get shareHintDoctor;
+
+  /// No description provided for @shareHintPharmacist.
+  ///
+  /// In en, this message translates to:
+  /// **'Your pharmacist pastes this code to open your prescription.'**
+  String get shareHintPharmacist;
+
+  /// No description provided for @shareHintLaboratory.
+  ///
+  /// In en, this message translates to:
+  /// **'The laboratory pastes this code to open your lab request.'**
+  String get shareHintLaboratory;
+
+  /// No description provided for @shareHintProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Your provider pastes this code to open the access you granted.'**
+  String get shareHintProvider;
+
+  /// No description provided for @shareDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get shareDone;
+
+  /// No description provided for @profileEditTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit profile'**
+  String get profileEditTitle;
+
+  /// No description provided for @profileEditSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Update your name, details and profile picture.'**
+  String get profileEditSubtitle;
+
+  /// No description provided for @profileChangePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Change photo'**
+  String get profileChangePhoto;
+
+  /// No description provided for @profileRemovePhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove photo'**
+  String get profileRemovePhoto;
+
+  /// No description provided for @profilePhotoTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a photo under 900 KB.'**
+  String get profilePhotoTooLarge;
+
+  /// No description provided for @profileFullName.
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
+  String get profileFullName;
+
+  /// No description provided for @profilePhoneLocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone is your sign-in id and cannot change here.'**
+  String get profilePhoneLocked;
+
+  /// No description provided for @profileSelectBirthDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Select date of birth'**
+  String get profileSelectBirthDate;
+
+  /// No description provided for @profileUsername.
+  ///
+  /// In en, this message translates to:
+  /// **'Username'**
+  String get profileUsername;
+
+  /// No description provided for @profileEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Email'**
+  String get profileEmail;
+
+  /// No description provided for @profileKnownAllergies.
+  ///
+  /// In en, this message translates to:
+  /// **'Known allergies'**
+  String get profileKnownAllergies;
+
+  /// No description provided for @profileAllergiesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Penicillin, peanuts'**
+  String get profileAllergiesHint;
+
+  /// No description provided for @profileChronicConditions.
+  ///
+  /// In en, this message translates to:
+  /// **'Chronic conditions'**
+  String get profileChronicConditions;
+
+  /// No description provided for @profileConditionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Hypertension'**
+  String get profileConditionsHint;
+
+  /// No description provided for @profileEmergencyContactName.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency contact name'**
+  String get profileEmergencyContactName;
+
+  /// No description provided for @profileSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save profile'**
+  String get profileSave;
+
+  /// No description provided for @profileSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get profileSaving;
+
+  /// No description provided for @profileSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile saved.'**
+  String get profileSaved;
+
+  /// No description provided for @profileSavedOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Profile saved offline. It will sync when the API is reachable.'**
+  String get profileSavedOffline;
+
+  /// No description provided for @profileEnterFullName.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your full name.'**
+  String get profileEnterFullName;
+
+  /// No description provided for @profileEnterCity.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your city.'**
+  String get profileEnterCity;
+
+  /// No description provided for @profileSelectBirthDateError.
+  ///
+  /// In en, this message translates to:
+  /// **'Select your date of birth.'**
+  String get profileSelectBirthDateError;
+
+  /// No description provided for @profileEmergencyPhoneLogin.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency phone (login codes)'**
+  String get profileEmergencyPhoneLogin;
+
+  /// No description provided for @profileNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get profileNotSet;
+
+  /// No description provided for @connectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect mobile and web'**
+  String get connectTitle;
+
+  /// No description provided for @connectBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone and browser must use the same server URL. It must start with https://.'**
+  String get connectBody;
+
+  /// No description provided for @connectApiBase.
+  ///
+  /// In en, this message translates to:
+  /// **'API base URL'**
+  String get connectApiBase;
+
+  /// No description provided for @connectUseSite.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this site'**
+  String get connectUseSite;
+
+  /// No description provided for @connectProduction.
+  ///
+  /// In en, this message translates to:
+  /// **'Production'**
+  String get connectProduction;
+
+  /// No description provided for @connectSaveSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Save and sync'**
+  String get connectSaveSync;
+
+  /// No description provided for @connectHttpsOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Only HTTPS URLs are allowed for security.'**
+  String get connectHttpsOnly;
+
+  /// No description provided for @connectApiSet.
+  ///
+  /// In en, this message translates to:
+  /// **'API set to {url}'**
+  String connectApiSet(String url);
 }
 
 class _AppLocalizationsDelegate

@@ -436,13 +436,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                   boxShadow:
                       mine ? AppColors.forestShadow : AppColors.softShadow,
                 ),
-                child: Text(
-                  message.text,
-                  style: GoogleFonts.manrope(
-                    color: mine ? Colors.white : AppColors.ink,
-                    height: 1.5,
-                    fontSize: 14.5,
-                  ),
+                child: _CompanionMarkdown(
+                  text: message.text,
+                  color: mine ? Colors.white : AppColors.ink,
                 ),
               ),
             ),
@@ -496,5 +492,143 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         ),
       ),
     );
+  }
+}
+
+/// Report D13: companion answers arrived with `**asterisks**`, `-` bullets and
+/// `#` headings. This renders the small markdown subset the model actually
+/// emits as real rich text, without pulling in a markdown dependency.
+class _CompanionMarkdown extends StatelessWidget {
+  const _CompanionMarkdown({required this.text, required this.color});
+
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final lines = text.replaceAll('\r\n', '\n').split('\n');
+    final blocks = <Widget>[];
+    for (final raw in lines) {
+      final line = raw.trim();
+      if (line.isEmpty) {
+        if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
+        continue;
+      }
+      final heading = RegExp(r'^#{1,6}\s+').firstMatch(line);
+      if (heading != null) {
+        blocks.add(
+          Padding(
+            padding: EdgeInsets.only(top: blocks.isEmpty ? 0 : 4, bottom: 2),
+            child: Text(
+              line.substring(heading.end),
+              style: GoogleFonts.manrope(
+                color: color,
+                height: 1.35,
+                fontSize: 15.5,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ),
+        );
+        continue;
+      }
+      final bullet = RegExp(r'^[-*•]\s+').firstMatch(line);
+      final numbered = RegExp(r'^(\d+)[.)]\s+').firstMatch(line);
+      final marker = bullet != null
+          ? '•'
+          : (numbered != null ? '${numbered.group(1)}.' : null);
+      final content = bullet != null
+          ? line.substring(bullet.end)
+          : (numbered != null ? line.substring(numbered.end) : line);
+      final body = Text.rich(
+        TextSpan(children: _inline(content)),
+        style: GoogleFonts.manrope(
+          color: color,
+          height: 1.5,
+          fontSize: 14.5,
+        ),
+      );
+      if (marker == null) {
+        blocks.add(Padding(padding: const EdgeInsets.only(bottom: 6), child: body));
+        continue;
+      }
+      blocks.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 18,
+                child: Text(
+                  marker,
+                  style: GoogleFonts.manrope(
+                    color: color,
+                    height: 1.5,
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Expanded(child: body),
+            ],
+          ),
+        ),
+      );
+    }
+    while (blocks.isNotEmpty && blocks.last is SizedBox) {
+      blocks.removeLast();
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: blocks,
+    );
+  }
+
+  List<InlineSpan> _inline(String line) {
+    final pattern = RegExp(
+      r'\*\*(.+?)\*\*|__(.+?)__|`([^`]+)`|\*(.+?)\*|_(.+?)_',
+    );
+    final spans = <InlineSpan>[];
+    var last = 0;
+    for (final match in pattern.allMatches(line)) {
+      if (match.start > last) {
+        spans.add(TextSpan(text: line.substring(last, match.start)));
+      }
+      final bold = match.group(1) ?? match.group(2);
+      final code = match.group(3);
+      final italic = match.group(4) ?? match.group(5);
+      if (bold != null) {
+        spans.add(
+          TextSpan(
+            text: bold,
+            style: const TextStyle(fontWeight: FontWeight.w800),
+          ),
+        );
+      } else if (code != null) {
+        spans.add(
+          TextSpan(
+            text: code,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              backgroundColor: color.withValues(alpha: 0.08),
+            ),
+          ),
+        );
+      } else if (italic != null) {
+        spans.add(
+          TextSpan(
+            text: italic,
+            style: const TextStyle(fontStyle: FontStyle.italic),
+          ),
+        );
+      }
+      last = match.end;
+    }
+    if (last < line.length) {
+      spans.add(TextSpan(text: line.substring(last)));
+    }
+    return spans;
   }
 }

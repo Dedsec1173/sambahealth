@@ -52,6 +52,9 @@ export function MessagesPanel({
   const [templates, setTemplates] = useState<SurveyTemplate[]>([]);
   const [selectedFormId, setSelectedFormId] = useState("");
   const [surveyNote, setSurveyNote] = useState("");
+  // Report D11: the form used to send on the first click; this preview is the
+  // one-step review before anything reaches the patient.
+  const [reviewingSurvey, setReviewingSurvey] = useState(false);
   const [draft, setDraft] = useState("");
   const [proposeWhen, setProposeWhen] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -158,6 +161,7 @@ export function MessagesPanel({
         note: surveyNote.trim() || undefined,
       });
       setSurveyNote("");
+      setReviewingSurvey(false);
       await openThread(selected.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("messages.surveySendError"));
@@ -355,6 +359,53 @@ export function MessagesPanel({
                 <strong>{t("messages.sendSurvey")}</strong>
                 <p className="muted">{t("messages.sendSurveyHint")}</p>
               </div>
+              {reviewingSurvey && selectedTemplate ? (
+                <div className="surveyReview">
+                  <strong>{t("messages.surveyReviewTitle")}</strong>
+                  <p className="muted">{t("messages.surveyReviewHint")}</p>
+                  <p className="surveyTitle">
+                    {fr && selectedTemplate.titleFr
+                      ? selectedTemplate.titleFr
+                      : selectedTemplate.title}
+                  </p>
+                  <p className="muted surveyDesc">
+                    {fr && selectedTemplate.descriptionFr
+                      ? selectedTemplate.descriptionFr
+                      : selectedTemplate.description}
+                  </p>
+                  <ul className="surveyAnswers">
+                    {selectedTemplate.questions.map((question) => (
+                      <li key={question.id}>
+                        {fr && question.labelFr ? question.labelFr : question.label}
+                      </li>
+                    ))}
+                  </ul>
+                  {surveyNote.trim() ? (
+                    <p className="muted">
+                      {t("messages.surveyNote")}: {surveyNote.trim()}
+                    </p>
+                  ) : null}
+                  <div className="surveyReviewActions">
+                    <button
+                      className="btn btnSecondary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setReviewingSurvey(false)}
+                    >
+                      {t("common.cancel")}
+                    </button>
+                    <button
+                      className="btn btnPrimary"
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void onSendSurvey()}
+                    >
+                      {busy ? t("messages.sending") : t("messages.surveySendNow")}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
               <label className="fieldLabel">
                 {t("messages.surveyForm")}
                 <select
@@ -389,10 +440,12 @@ export function MessagesPanel({
                 className="btn btnSecondary"
                 type="button"
                 disabled={busy || !selectedFormId}
-                onClick={() => void onSendSurvey()}
+                onClick={() => setReviewingSurvey(true)}
               >
-                {busy ? t("messages.sending") : t("messages.sendSurveyAction")}
+                {t("messages.sendSurveyAction")}
               </button>
+                </>
+              )}
             </div>
 
             <form className="composer" onSubmit={onSend}>

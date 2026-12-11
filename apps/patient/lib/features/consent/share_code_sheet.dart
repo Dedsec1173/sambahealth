@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/widgets.dart';
@@ -29,6 +30,22 @@ class ShareCodeSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = ref.watch(patientProvider).phone;
+    final l10n = context.l10n;
+    // Report D10: the sheet said "your doctor" for every role, even when the
+    // patient had granted a pharmacist or laboratory.
+    final role = grant.role.trim().toLowerCase();
+    final title = switch (role) {
+      'doctor' => l10n.shareTitleDoctor,
+      'pharmacist' => l10n.shareTitlePharmacist,
+      'laboratory' => l10n.shareTitleLaboratory,
+      _ => l10n.shareTitleProvider,
+    };
+    final hint = switch (role) {
+      'doctor' => l10n.shareHintDoctor,
+      'pharmacist' => l10n.shareHintPharmacist,
+      'laboratory' => l10n.shareHintLaboratory,
+      _ => l10n.shareHintProvider,
+    };
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -52,7 +69,7 @@ class ShareCodeSheet extends ConsumerWidget {
           const SambaMark(size: 56, ring: true),
           const SizedBox(height: 16),
           Text(
-            'Share this with your doctor',
+            title,
             textAlign: TextAlign.center,
             style: GoogleFonts.fraunces(
               fontSize: 24,
@@ -62,7 +79,7 @@ class ShareCodeSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            '${grant.role} access · ${grant.providerName}',
+            l10n.shareAccessLine(l10n.roleLabel(grant.role), grant.providerName),
             textAlign: TextAlign.center,
             style: GoogleFonts.manrope(
               color: AppColors.muted,
@@ -80,7 +97,7 @@ class ShareCodeSheet extends ConsumerWidget {
             child: Column(
               children: [
                 Text(
-                  'SHARE CODE',
+                  l10n.consentShareCodeLabel,
                   style: GoogleFonts.manrope(
                     fontSize: 11,
                     fontWeight: FontWeight.w800,
@@ -101,7 +118,7 @@ class ShareCodeSheet extends ConsumerWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Phone: $phone',
+                  l10n.sharePhone(phone),
                   style: GoogleFonts.manrope(
                     fontWeight: FontWeight.w700,
                     color: AppColors.ink,
@@ -136,7 +153,7 @@ class ShareCodeSheet extends ConsumerWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            'Your doctor pastes this code in the provider portal to link your wallet.',
+            hint,
             textAlign: TextAlign.center,
             style: GoogleFonts.manrope(color: AppColors.muted, height: 1.45),
           ),
@@ -145,15 +162,15 @@ class ShareCodeSheet extends ConsumerWidget {
             onPressed: () {
               Clipboard.setData(ClipboardData(text: grant.shareCode));
               ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text('Copied: ${grant.shareCode}')),
+                SnackBar(content: Text(l10n.consentCopied(grant.shareCode))),
               );
             },
-            child: const Text('Copy share code'),
+            child: Text(l10n.consentCopyCode),
           ),
           const SizedBox(height: 8),
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Done'),
+            child: Text(l10n.shareDone),
           ),
         ],
       ),

@@ -195,6 +195,7 @@ export const OPENAPI_DOCUMENT = {
       delete: { tags: ["Wallet"], summary: "Remove a push token", security: patient, requestBody: jsonBody({ type: "object", required: ["token"], properties: { token: { type: "string" } } }), responses: { 204: { description: "Removed" }, ...errors } },
     },
     "/v1/consents": {
+      get: { tags: ["Consent"], summary: "List the patient's consent grants", security: patient, responses: { 200: ok(), ...errors } },
       post: {
         tags: ["Consent"],
         summary: "Create a consent grant",
@@ -202,6 +203,9 @@ export const OPENAPI_DOCUMENT = {
         requestBody: jsonBody({ type: "object", required: ["clinicianId"], properties: { clinicianId: { type: "string" }, scope: { type: "string" }, expiresAt: { type: "string", format: "date-time" } } }),
         responses: { 201: ok("Consent grant"), ...errors },
       },
+    },
+    "/v1/consents/{id}": {
+      delete: { tags: ["Consent"], summary: "Revoke a grant", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
     },
     "/v1/consents/{id}/revoke": {
       post: { tags: ["Consent"], summary: "Revoke a grant", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
@@ -216,6 +220,7 @@ export const OPENAPI_DOCUMENT = {
       get: { tags: ["Care"], summary: "Search public clinician directory", security: [], parameters: [{ name: "q", in: "query", schema: { type: "string" } }], responses: { 200: ok() } },
     },
     "/v1/appointments": {
+      get: { tags: ["Appointments"], summary: "List the patient's appointments", security: patient, parameters: [{ name: "status", in: "query", schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
       post: { tags: ["Appointments"], summary: "Book an appointment", security: patient, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
     },
     "/v1/messages/threads": {

@@ -280,6 +280,13 @@
 
   "hubResultsSubtitle": "Rapports de laboratoire de votre réseau de soins",
   "resultsEmpty": "Aucun résultat pour le moment. Lorsqu’un laboratoire publie un résultat avec votre consentement, il s’affiche ici.",
+  "resultsOrdersTitle": "Analyses prescrites",
+  "resultsOrdersSubtitle": "Ouvrez une analyse pour voir qui l’a prescrite et pourquoi ; le résultat apparaît ci-dessous dès que le laboratoire le publie.",
+  "labOrderPending": "En attente du prélèvement",
+  "labOrderCompleted": "Terminée",
+  "labOrderCancelled": "Annulée",
+  "labOrderUrgent": "Urgent",
+  "labOrderOrderedBy": "Prescrite par",
 
   "hubCareTeamSubtitle": "Cliniciens liés par consentement ou réservation",
   "noCareTeamYet": "Aucun membre de l’équipe de soins pour le moment.",
@@ -407,5 +414,117 @@
   "dataDeleteSuccess": "Votre compte a été supprimé.",
   "dataWorking": "Traitement…",
 
-  "genericRequestFailed": "Une erreur est survenue lors de cette demande. Veuillez réessayer."
+  "genericRequestFailed": "Une erreur est survenue lors de cette demande. Veuillez réessayer.",
+
+  "cancel": "Annuler",
+  "consentGrantAccess": "Accorder l'accès",
+  "consentShareWithDoctor": "Partager avec un médecin",
+  "consentCardTitle": "Consentements et codes de partage",
+  "consentCardBody": "Accordez l'accès à un médecin, un pharmacien ou un laboratoire. Chaque consentement crée un code de partage que vous pouvez montrer ou copier.",
+  "consentPhoneOnFile": "Votre téléphone enregistré : {phone}",
+  "@consentPhoneOnFile": {
+    "placeholders": { "phone": { "type": "String" } }
+  },
+  "consentQuickShare": "Partage rapide avec un médecin",
+  "consentEmpty": "Aucun consentement actif. Touchez Accorder l'accès pour choisir un rôle, ou Partage rapide avec un médecin pour un code de clinique.",
+  "consentActive": "Consentements actifs",
+  "consentAccessLog": "Journal d'accès",
+  "consentLogEmpty": "Les accès apparaîtront ici lorsqu'un soignant utilisera votre code.",
+  "consentStatusActive": "Actif",
+  "consentStatusExpired": "Expiré",
+  "consentStatusRevoked": "Révoqué",
+  "consentValidUntil": "Valable jusqu'au {date}",
+  "@consentValidUntil": {
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "consentShareCodeLabel": "CODE DE PARTAGE",
+  "consentShowCode": "Afficher le QR / code de partage",
+  "consentCopyCode": "Copier le code de partage",
+  "consentCopied": "Copié : {code}",
+  "@consentCopied": {
+    "placeholders": { "code": { "type": "String" } }
+  },
+  "consentRevokeTitle": "Révoquer l'accès de {name} ?",
+  "@consentRevokeTitle": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "consentRevokeBody": "{name} perdra immédiatement l'accès à votre dossier de santé. Vous pourrez lui accorder de nouveau l'accès plus tard.",
+  "@consentRevokeBody": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "consentKeepAccess": "Garder l'accès",
+  "consentRevoke": "Révoquer",
+  "consentRevokeAccess": "Révoquer l'accès",
+  "consentRenew": "Renouveler pour 90 jours",
+  "consentQueued": "En attente",
+  "consentGrantTitle": "Accorder l'accès",
+  "consentGrantIntro": "Choisissez qui peut ouvrir votre portefeuille, pour combien de temps et pour quel périmètre.",
+  "consentProviderName": "Nom du prestataire",
+  "consentRole": "Rôle",
+  "consentDuration": "Durée",
+  "consentDays": "{count} jours",
+  "@consentDays": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "consentScope": "Périmètre",
+  "consentCreating": "Création du consentement…",
+  "consentGenerate": "Générer le code d'accès",
+  "roleDoctor": "Médecin",
+  "rolePharmacist": "Pharmacien",
+  "roleLaboratory": "Laboratoire",
+  "roleProvider": "Prestataire",
+
+  "shareTitleDoctor": "Partagez ceci avec votre médecin",
+  "shareTitlePharmacist": "Partagez ceci avec votre pharmacien",
+  "shareTitleLaboratory": "Partagez ceci avec le laboratoire",
+  "shareTitleProvider": "Partagez ceci avec votre prestataire",
+  "shareAccessLine": "Accès {role} · {name}",
+  "@shareAccessLine": {
+    "placeholders": { "role": { "type": "String" }, "name": { "type": "String" } }
+  },
+  "sharePhone": "Téléphone : {phone}",
+  "@sharePhone": {
+    "placeholders": { "phone": { "type": "String" } }
+  },
+  "shareHintDoctor": "Votre médecin colle ce code dans le portail soignant pour lier votre portefeuille.",
+  "shareHintPharmacist": "Votre pharmacien colle ce code pour ouvrir votre ordonnance.",
+  "shareHintLaboratory": "Le laboratoire colle ce code pour ouvrir votre demande d'analyse.",
+  "shareHintProvider": "Votre prestataire colle ce code pour ouvrir l'accès que vous avez accordé.",
+  "shareDone": "Terminé",
+
+  "profileEditTitle": "Modifier le profil",
+  "profileEditSubtitle": "Mettez à jour votre nom, vos informations et votre photo.",
+  "profileChangePhoto": "Changer la photo",
+  "profileRemovePhoto": "Supprimer la photo",
+  "profilePhotoTooLarge": "Choisissez une photo de moins de 900 Ko.",
+  "profileFullName": "Nom complet",
+  "profilePhoneLocked": "Le téléphone sert d'identifiant de connexion et ne peut pas être modifié ici.",
+  "profileSelectBirthDate": "Choisir la date de naissance",
+  "profileUsername": "Nom d'utilisateur",
+  "profileEmail": "E-mail",
+  "profileKnownAllergies": "Allergies connues",
+  "profileAllergiesHint": "Pénicilline, arachides",
+  "profileChronicConditions": "Maladies chroniques",
+  "profileConditionsHint": "Hypertension",
+  "profileEmergencyContactName": "Nom du contact d'urgence",
+  "profileSave": "Enregistrer le profil",
+  "profileSaving": "Enregistrement…",
+  "profileSaved": "Profil enregistré.",
+  "profileSavedOffline": "Profil enregistré hors ligne. Il se synchronisera dès que l'API sera joignable.",
+  "profileEnterFullName": "Saisissez votre nom complet.",
+  "profileEnterCity": "Saisissez votre ville.",
+  "profileSelectBirthDateError": "Choisissez votre date de naissance.",
+  "profileEmergencyPhoneLogin": "Téléphone d'urgence (codes de connexion)",
+  "profileNotSet": "Non renseigné",
+  "connectTitle": "Connecter mobile et web",
+  "connectBody": "Le téléphone et le navigateur doivent utiliser la même URL de serveur. Elle doit commencer par https://.",
+  "connectApiBase": "URL de base de l'API",
+  "connectUseSite": "Utiliser ce site",
+  "connectProduction": "Production",
+  "connectSaveSync": "Enregistrer et synchroniser",
+  "connectHttpsOnly": "Seules les URL HTTPS sont autorisées pour des raisons de sécurité.",
+  "connectApiSet": "API définie sur {url}",
+  "@connectApiSet": {
+    "placeholders": { "url": { "type": "String" } }
+  }
 }

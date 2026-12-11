@@ -372,6 +372,13 @@
 
   "hubResultsSubtitle": "Laboratory reports from your care network",
   "resultsEmpty": "No lab results yet. When a laboratory posts a result with your consent, it shows here.",
+  "resultsOrdersTitle": "Tests ordered for you",
+  "resultsOrdersSubtitle": "Open a test here to see who ordered it and why; the result appears below once the laboratory posts it.",
+  "labOrderPending": "Waiting for the sample",
+  "labOrderCompleted": "Completed",
+  "labOrderCancelled": "Cancelled",
+  "labOrderUrgent": "Urgent",
+  "labOrderOrderedBy": "Ordered by",
 
   "hubCareTeamSubtitle": "Clinicians connected through consent or booking",
   "noCareTeamYet": "No care team members yet.",
@@ -509,5 +516,117 @@
   "dataDeleteSuccess": "Your account was deleted.",
   "dataWorking": "Working…",
 
-  "genericRequestFailed": "Something went wrong while handling that request. Please try again."
+  "genericRequestFailed": "Something went wrong while handling that request. Please try again.",
+
+  "cancel": "Cancel",
+  "consentGrantAccess": "Grant access",
+  "consentShareWithDoctor": "Share with doctor",
+  "consentCardTitle": "Consent & share codes",
+  "consentCardBody": "Grant access to a doctor, pharmacist or laboratory. Every consent creates a share code you can show or copy.",
+  "consentPhoneOnFile": "Your phone on file: {phone}",
+  "@consentPhoneOnFile": {
+    "placeholders": { "phone": { "type": "String" } }
+  },
+  "consentQuickShare": "Quick share with doctor",
+  "consentEmpty": "No active consents yet. Tap Grant access to choose a provider role, or Quick share with doctor for a clinic code.",
+  "consentActive": "Active consents",
+  "consentAccessLog": "Access log",
+  "consentLogEmpty": "Access events will appear here when a clinician uses your code.",
+  "consentStatusActive": "Active",
+  "consentStatusExpired": "Expired",
+  "consentStatusRevoked": "Revoked",
+  "consentValidUntil": "Valid until {date}",
+  "@consentValidUntil": {
+    "placeholders": { "date": { "type": "String" } }
+  },
+  "consentShareCodeLabel": "SHARE CODE",
+  "consentShowCode": "Show QR / share code",
+  "consentCopyCode": "Copy share code",
+  "consentCopied": "Copied: {code}",
+  "@consentCopied": {
+    "placeholders": { "code": { "type": "String" } }
+  },
+  "consentRevokeTitle": "Revoke access for {name}?",
+  "@consentRevokeTitle": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "consentRevokeBody": "{name} will lose access to your health record immediately. You can grant access again later.",
+  "@consentRevokeBody": {
+    "placeholders": { "name": { "type": "String" } }
+  },
+  "consentKeepAccess": "Keep access",
+  "consentRevoke": "Revoke",
+  "consentRevokeAccess": "Revoke access",
+  "consentRenew": "Renew for 90 days",
+  "consentQueued": "Queued",
+  "consentGrantTitle": "Grant access",
+  "consentGrantIntro": "Choose who can open your wallet, for how long, and for what scope.",
+  "consentProviderName": "Provider name",
+  "consentRole": "Role",
+  "consentDuration": "Duration",
+  "consentDays": "{count} days",
+  "@consentDays": {
+    "placeholders": { "count": { "type": "int" } }
+  },
+  "consentScope": "Scope",
+  "consentCreating": "Creating consent…",
+  "consentGenerate": "Generate access code",
+  "roleDoctor": "Doctor",
+  "rolePharmacist": "Pharmacist",
+  "roleLaboratory": "Laboratory",
+  "roleProvider": "Provider",
+
+  "shareTitleDoctor": "Share this with your doctor",
+  "shareTitlePharmacist": "Share this with your pharmacist",
+  "shareTitleLaboratory": "Share this with the laboratory",
+  "shareTitleProvider": "Share this with your provider",
+  "shareAccessLine": "{role} access · {name}",
+  "@shareAccessLine": {
+    "placeholders": { "role": { "type": "String" }, "name": { "type": "String" } }
+  },
+  "sharePhone": "Phone: {phone}",
+  "@sharePhone": {
+    "placeholders": { "phone": { "type": "String" } }
+  },
+  "shareHintDoctor": "Your doctor pastes this code in the provider portal to link your wallet.",
+  "shareHintPharmacist": "Your pharmacist pastes this code to open your prescription.",
+  "shareHintLaboratory": "The laboratory pastes this code to open your lab request.",
+  "shareHintProvider": "Your provider pastes this code to open the access you granted.",
+  "shareDone": "Done",
+
+  "profileEditTitle": "Edit profile",
+  "profileEditSubtitle": "Update your name, details and profile picture.",
+  "profileChangePhoto": "Change photo",
+  "profileRemovePhoto": "Remove photo",
+  "profilePhotoTooLarge": "Choose a photo under 900 KB.",
+  "profileFullName": "Full name",
+  "profilePhoneLocked": "Phone is your sign-in id and cannot change here.",
+  "profileSelectBirthDate": "Select date of birth",
+  "profileUsername": "Username",
+  "profileEmail": "Email",
+  "profileKnownAllergies": "Known allergies",
+  "profileAllergiesHint": "Penicillin, peanuts",
+  "profileChronicConditions": "Chronic conditions",
+  "profileConditionsHint": "Hypertension",
+  "profileEmergencyContactName": "Emergency contact name",
+  "profileSave": "Save profile",
+  "profileSaving": "Saving…",
+  "profileSaved": "Profile saved.",
+  "profileSavedOffline": "Profile saved offline. It will sync when the API is reachable.",
+  "profileEnterFullName": "Enter your full name.",
+  "profileEnterCity": "Enter your city.",
+  "profileSelectBirthDateError": "Select your date of birth.",
+  "profileEmergencyPhoneLogin": "Emergency phone (login codes)",
+  "profileNotSet": "Not set",
+  "connectTitle": "Connect mobile and web",
+  "connectBody": "Phone and browser must use the same server URL. It must start with https://.",
+  "connectApiBase": "API base URL",
+  "connectUseSite": "Use this site",
+  "connectProduction": "Production",
+  "connectSaveSync": "Save and sync",
+  "connectHttpsOnly": "Only HTTPS URLs are allowed for security.",
+  "connectApiSet": "API set to {url}",
+  "@connectApiSet": {
+    "placeholders": { "url": { "type": "String" } }
+  }
 }

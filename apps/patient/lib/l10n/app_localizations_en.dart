@@ -841,6 +841,28 @@ class AppLocalizationsEn extends AppLocalizations {
       'No lab results yet. When a laboratory posts a result with your consent, it shows here.';
 
   @override
+  String get resultsOrdersTitle => 'Tests ordered for you';
+
+  @override
+  String get resultsOrdersSubtitle =>
+      'Open a test here to see who ordered it and why; the result appears below once the laboratory posts it.';
+
+  @override
+  String get labOrderPending => 'Waiting for the sample';
+
+  @override
+  String get labOrderCompleted => 'Completed';
+
+  @override
+  String get labOrderCancelled => 'Cancelled';
+
+  @override
+  String get labOrderUrgent => 'Urgent';
+
+  @override
+  String get labOrderOrderedBy => 'Ordered by';
+
+  @override
   String get hubCareTeamSubtitle =>
       'Clinicians connected through consent or booking';
 
@@ -1201,4 +1223,280 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get genericRequestFailed =>
       'Something went wrong while handling that request. Please try again.';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get consentGrantAccess => 'Grant access';
+
+  @override
+  String get consentShareWithDoctor => 'Share with doctor';
+
+  @override
+  String get consentCardTitle => 'Consent & share codes';
+
+  @override
+  String get consentCardBody =>
+      'Grant access to a doctor, pharmacist or laboratory. Every consent creates a share code you can show or copy.';
+
+  @override
+  String consentPhoneOnFile(String phone) {
+    return 'Your phone on file: $phone';
+  }
+
+  @override
+  String get consentQuickShare => 'Quick share with doctor';
+
+  @override
+  String get consentEmpty =>
+      'No active consents yet. Tap Grant access to choose a provider role, or Quick share with doctor for a clinic code.';
+
+  @override
+  String get consentActive => 'Active consents';
+
+  @override
+  String get consentAccessLog => 'Access log';
+
+  @override
+  String get consentLogEmpty =>
+      'Access events will appear here when a clinician uses your code.';
+
+  @override
+  String get consentStatusActive => 'Active';
+
+  @override
+  String get consentStatusExpired => 'Expired';
+
+  @override
+  String get consentStatusRevoked => 'Revoked';
+
+  @override
+  String consentValidUntil(String date) {
+    return 'Valid until $date';
+  }
+
+  @override
+  String get consentShareCodeLabel => 'SHARE CODE';
+
+  @override
+  String get consentShowCode => 'Show QR / share code';
+
+  @override
+  String get consentCopyCode => 'Copy share code';
+
+  @override
+  String consentCopied(String code) {
+    return 'Copied: $code';
+  }
+
+  @override
+  String consentRevokeTitle(String name) {
+    return 'Revoke access for $name?';
+  }
+
+  @override
+  String consentRevokeBody(String name) {
+    return '$name will lose access to your health record immediately. You can grant access again later.';
+  }
+
+  @override
+  String get consentKeepAccess => 'Keep access';
+
+  @override
+  String get consentRevoke => 'Revoke';
+
+  @override
+  String get consentRevokeAccess => 'Revoke access';
+
+  @override
+  String get consentRenew => 'Renew for 90 days';
+
+  @override
+  String get consentQueued => 'Queued';
+
+  @override
+  String get consentGrantTitle => 'Grant access';
+
+  @override
+  String get consentGrantIntro =>
+      'Choose who can open your wallet, for how long, and for what scope.';
+
+  @override
+  String get consentProviderName => 'Provider name';
+
+  @override
+  String get consentRole => 'Role';
+
+  @override
+  String get consentDuration => 'Duration';
+
+  @override
+  String consentDays(int count) {
+    return '$count days';
+  }
+
+  @override
+  String get consentScope => 'Scope';
+
+  @override
+  String get consentCreating => 'Creating consent…';
+
+  @override
+  String get consentGenerate => 'Generate access code';
+
+  @override
+  String get roleDoctor => 'Doctor';
+
+  @override
+  String get rolePharmacist => 'Pharmacist';
+
+  @override
+  String get roleLaboratory => 'Laboratory';
+
+  @override
+  String get roleProvider => 'Provider';
+
+  @override
+  String get shareTitleDoctor => 'Share this with your doctor';
+
+  @override
+  String get shareTitlePharmacist => 'Share this with your pharmacist';
+
+  @override
+  String get shareTitleLaboratory => 'Share this with the laboratory';
+
+  @override
+  String get shareTitleProvider => 'Share this with your provider';
+
+  @override
+  String shareAccessLine(String role, String name) {
+    return '$role access · $name';
+  }
+
+  @override
+  String sharePhone(String phone) {
+    return 'Phone: $phone';
+  }
+
+  @override
+  String get shareHintDoctor =>
+      'Your doctor pastes this code in the provider portal to link your wallet.';
+
+  @override
+  String get shareHintPharmacist =>
+      'Your pharmacist pastes this code to open your prescription.';
+
+  @override
+  String get shareHintLaboratory =>
+      'The laboratory pastes this code to open your lab request.';
+
+  @override
+  String get shareHintProvider =>
+      'Your provider pastes this code to open the access you granted.';
+
+  @override
+  String get shareDone => 'Done';
+
+  @override
+  String get profileEditTitle => 'Edit profile';
+
+  @override
+  String get profileEditSubtitle =>
+      'Update your name, details and profile picture.';
+
+  @override
+  String get profileChangePhoto => 'Change photo';
+
+  @override
+  String get profileRemovePhoto => 'Remove photo';
+
+  @override
+  String get profilePhotoTooLarge => 'Choose a photo under 900 KB.';
+
+  @override
+  String get profileFullName => 'Full name';
+
+  @override
+  String get profilePhoneLocked =>
+      'Phone is your sign-in id and cannot change here.';
+
+  @override
+  String get profileSelectBirthDate => 'Select date of birth';
+
+  @override
+  String get profileUsername => 'Username';
+
+  @override
+  String get profileEmail => 'Email';
+
+  @override
+  String get profileKnownAllergies => 'Known allergies';
+
+  @override
+  String get profileAllergiesHint => 'Penicillin, peanuts';
+
+  @override
+  String get profileChronicConditions => 'Chronic conditions';
+
+  @override
+  String get profileConditionsHint => 'Hypertension';
+
+  @override
+  String get profileEmergencyContactName => 'Emergency contact name';
+
+  @override
+  String get profileSave => 'Save profile';
+
+  @override
+  String get profileSaving => 'Saving…';
+
+  @override
+  String get profileSaved => 'Profile saved.';
+
+  @override
+  String get profileSavedOffline =>
+      'Profile saved offline. It will sync when the API is reachable.';
+
+  @override
+  String get profileEnterFullName => 'Enter your full name.';
+
+  @override
+  String get profileEnterCity => 'Enter your city.';
+
+  @override
+  String get profileSelectBirthDateError => 'Select your date of birth.';
+
+  @override
+  String get profileEmergencyPhoneLogin => 'Emergency phone (login codes)';
+
+  @override
+  String get profileNotSet => 'Not set';
+
+  @override
+  String get connectTitle => 'Connect mobile and web';
+
+  @override
+  String get connectBody =>
+      'Phone and browser must use the same server URL. It must start with https://.';
+
+  @override
+  String get connectApiBase => 'API base URL';
+
+  @override
+  String get connectUseSite => 'Use this site';
+
+  @override
+  String get connectProduction => 'Production';
+
+  @override
+  String get connectSaveSync => 'Save and sync';
+
+  @override
+  String get connectHttpsOnly => 'Only HTTPS URLs are allowed for security.';
+
+  @override
+  String connectApiSet(String url) {
+    return 'API set to $url';
+  }
 }

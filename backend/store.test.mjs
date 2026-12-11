@@ -171,6 +171,7 @@ test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus the 
     "pushTokens",
     "loginCounters",
     "mediaErasures",
+    "clinicLedger",
   ]);
 });
 

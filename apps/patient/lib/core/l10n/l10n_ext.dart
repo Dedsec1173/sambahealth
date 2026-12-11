@@ -32,6 +32,21 @@ extension SambaL10nHelpers on AppLocalizations {
     }
   }
 
+  /// "Doctor" / "Pharmacist" / "Laboratory" arrive from stored grants in
+  /// English; show them in the language the patient is reading.
+  String roleLabel(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'doctor':
+        return roleDoctor;
+      case 'pharmacist':
+        return rolePharmacist;
+      case 'laboratory':
+        return roleLaboratory;
+      default:
+        return raw.trim().isEmpty ? roleProvider : raw;
+    }
+  }
+
   String friendlyError(Object error) {
     final raw = '$error'.replaceFirst('Exception: ', '').trim();
     final lower = raw.toLowerCase();

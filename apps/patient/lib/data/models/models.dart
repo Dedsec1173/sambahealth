@@ -495,6 +495,35 @@ class RefillRequest {
   bool get isPending => status == 'pending';
 }
 
+/// A test a clinician ordered from the provider portal. The patient only sees
+/// orders addressed to their own wallet; pending ones come first.
+class LabOrder {
+  const LabOrder({
+    required this.id,
+    required this.test,
+    required this.status,
+    required this.createdAt,
+    this.reason = '',
+    this.priority = 'routine',
+    this.clinicianName = '',
+    this.facility = '',
+    this.closedAt,
+  });
+
+  final String id;
+  final String test;
+  final String reason;
+  final String priority;
+  final String status;
+  final String clinicianName;
+  final String facility;
+  final DateTime createdAt;
+  final DateTime? closedAt;
+
+  bool get isOpen => status == 'pending';
+  bool get isUrgent => priority == 'urgent';
+}
+
 class CareFacility {
   const CareFacility({
     required this.id,

@@ -129,7 +129,12 @@ before(async () => {
 
   const grant = await call("POST", "/v1/consents", {
     token: patientToken,
-    body: { providerName: "Dr. Samuel Nkomo", role: "Doctor", days: 7 },
+    body: {
+      providerName: "Dr. Samuel Nkomo",
+      role: "Doctor",
+      scope: "Record",
+      days: 7,
+    },
   });
   assert.equal(grant.status, 201, `consent failed: ${JSON.stringify(grant.json)}`);
   shareCode = grant.json.shareCode;
@@ -211,6 +216,121 @@ test("GET /v1/provider/overview returns the aggregate shape", async () => {
   assert.ok(Array.isArray(overview.today));
   assert.ok(Array.isArray(overview.pendingRequests));
   assert.ok(Array.isArray(overview.recentThreads));
+});
+
+test("consent creation rejects an unknown clinician id and a missing scope", async () => {
+  const before = await call("GET", "/v1/wallet", { token: patientToken });
+  const countBefore = before.json.consents.length;
+
+  const phantom = await call("POST", "/v1/consents", {
+    token: patientToken,
+    body: {
+      clinicianId: "clin-ghost",
+      providerName: "Provider",
+      role: "Doctor",
+      scope: "Record",
+      days: 7,
+    },
+  });
+  assert.equal(phantom.status, 404, JSON.stringify(phantom.json));
+
+  const unscoped = await call("POST", "/v1/consents", {
+    token: patientToken,
+    body: { providerName: "Dr. Nobody", role: "Doctor", days: 7 },
+  });
+  assert.equal(unscoped.status, 400, JSON.stringify(unscoped.json));
+
+  const after1 = await call("GET", "/v1/wallet", { token: patientToken });
+  assert.equal(after1.json.consents.length, countBefore, "a rejected consent must not be stored");
+
+  const real = await call("POST", "/v1/consents", {
+    token: patientToken,
+    body: { clinicianId: "clin-nkomo", scope: "Record", days: 7 },
+  });
+  assert.equal(real.status, 201, JSON.stringify(real.json));
+  assert.equal(real.json.clinicianId, "clin-nkomo");
+  assert.equal(real.json.providerName, "Dr. Samuel Nkomo");
+  assert.equal(real.json.scope, "Record");
+
+  // Leave the wallet as this suite found it, so the later access tests still
+  // see exactly one live grant.
+  const cleaned = await call("POST", `/v1/consents/${real.json.id}/revoke`, {
+    token: patientToken,
+  });
+  assert.equal(cleaned.status, 200, JSON.stringify(cleaned.json));
+});
+
+test("consent and appointment collections answer JSON, and DELETE revokes a grant", async () => {
+  // Report D3: both documented GETs used to fall through to the SPA index.
+  const consents = await call("GET", "/v1/consents", { token: patientToken });
+  assert.equal(consents.status, 200, JSON.stringify(consents.json));
+  assert.match(
+    consents.headers.get("content-type") || "",
+    /charset=utf-8/i,
+    "JSON responses must declare UTF-8 or clients decode accents as Latin-1",
+  );
+  assert.ok(Array.isArray(consents.json.consents), "consents must be a JSON array");
+  assert.ok(consents.json.consents.length >= 1);
+
+  const appointments = await call("GET", "/v1/appointments", { token: patientToken });
+  assert.equal(appointments.status, 200, JSON.stringify(appointments.json));
+  assert.ok(Array.isArray(appointments.json.appointments), "appointments must be a JSON array");
+
+  // The collections are patient-only, like the rest of the wallet.
+  const anonymous = await call("GET", "/v1/consents");
+  assert.equal(anonymous.status, 401);
+
+  // Report D4: DELETE on the grant itself must revoke, not 404.
+  const created = await call("POST", "/v1/consents", {
+    token: patientToken,
+    body: { clinicianId: "clin-nkomo", scope: "Record", days: 7 },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const revoked = await call("DELETE", `/v1/consents/${created.json.id}`, { token: patientToken });
+  assert.equal(revoked.status, 200, JSON.stringify(revoked.json));
+  assert.equal(revoked.json.status, "revoked");
+
+  const missing = await call("DELETE", "/v1/consents/does-not-exist", { token: patientToken });
+  assert.equal(missing.status, 404, JSON.stringify(missing.json));
+});
+
+test("registration names the field that is wrong, including duplicates", async () => {
+  // Report D9: one aggregate "required fields" sentence used to cover every
+  // failure, so a duplicate username looked like a missing field.
+  const base = {
+    fullName: "Error Case Patient",
+    username: "error.case.one",
+    phone: "677900501",
+    email: "error.case.one@example.com",
+    pin: "135790",
+    city: "Douala",
+    birthDate: "1992-02-02",
+    bloodType: "A+",
+    emergencyContactName: "Ada Case",
+    emergencyContactPhone: "677900502",
+  };
+
+  const shortPin = await call("POST", "/v1/auth/register", { body: { ...base, pin: "123" } });
+  assert.equal(shortPin.status, 400);
+  assert.match(shortPin.json.error, /PIN/i, shortPin.json.error);
+
+  const badEmail = await call("POST", "/v1/auth/register", {
+    body: { ...base, email: "not-an-email" },
+  });
+  assert.equal(badEmail.status, 400);
+  assert.match(badEmail.json.error, /email/i, badEmail.json.error);
+
+  const duplicateUsername = await call("POST", "/v1/auth/register", {
+    body: { ...base, username: "ngwa.test", phone: "677900503" },
+  });
+  assert.equal(duplicateUsername.status, 409);
+  assert.match(duplicateUsername.json.error, /username/i, duplicateUsername.json.error);
+
+  const duplicateEmail = await call("POST", "/v1/auth/register", {
+    body: { ...base, username: "error.case.two", email: "ngwa.test@example.com" },
+  });
+  assert.equal(duplicateEmail.status, 409);
+  assert.match(duplicateEmail.json.error, /email/i, duplicateEmail.json.error);
 });
 
 test("availability round-trips and honours an explicitly empty week", async () => {
@@ -522,6 +642,45 @@ test("a doctor only works refills for patients on their own roster", async () =>
   assert.equal(fulfilled.json.refillRequest.status, "fulfilled");
 });
 
+test("a lab order a doctor places is visible in the patient's own wallet", async () => {
+  const created = await call("POST", "/v1/provider/lab-orders", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      test: "Complete blood count",
+      reason: "Fatigue for two weeks",
+      priority: "urgent",
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const orderId = created.json.order.id;
+
+  const wallet = await call("GET", "/v1/wallet", { token: patientToken });
+  assert.equal(wallet.status, 200, JSON.stringify(wallet.json));
+  const listed = (wallet.json.labOrders || []).find((item) => item.id === orderId);
+  assert.ok(listed, "an open order must reach the patient wallet, not only the doctor queue");
+  assert.equal(listed.status, "pending");
+  assert.equal(listed.test, "Complete blood count");
+  assert.equal(listed.priority, "urgent");
+  assert.equal(listed.clinicianName, "Dr. Samuel Nkomo");
+
+  const other = (wallet.json.labOrders || []).filter((item) => item.id !== orderId);
+  assert.ok(
+    other.every((item) => item.patientPhone === undefined),
+    "the patient view exposes only their own order fields",
+  );
+
+  const closed = await call("POST", `/v1/provider/lab-orders/${orderId}/close`, {
+    token: doctorToken,
+    body: { status: "completed" },
+  });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+
+  const after = await call("GET", "/v1/wallet", { token: patientToken });
+  const updated = (after.json.labOrders || []).find((item) => item.id === orderId);
+  assert.equal(updated.status, "completed", "closing the order updates what the patient sees");
+});
+
 test("GET /v1/provider/access reports the scope, the expiry and the audit trail", async () => {
   const res = await call("GET", "/v1/provider/access", { token: doctorToken });
   assert.equal(res.status, 200);
@@ -739,7 +898,12 @@ test("the unattended sweep chases an expiring grant once, in the patient's langu
 
   const grant = await call("POST", "/v1/consents", {
     token: registered.json.token,
-    body: { providerName: "Dr. Samuel Nkomo", role: "Doctor", days: 1 },
+    body: {
+      providerName: "Dr. Samuel Nkomo",
+      role: "Doctor",
+      scope: "Record",
+      days: 1,
+    },
   });
   assert.equal(grant.status, 201, JSON.stringify(grant.json));
   const linked = await call("POST", "/v1/care/link", {
