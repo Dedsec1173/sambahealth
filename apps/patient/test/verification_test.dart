@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -12,6 +13,10 @@ import 'package:samba_health/data/local/local_store.dart';
 import 'package:samba_health/features/auth/verify_sheet.dart';
 
 void main() {
+  // LocalStore.open() reads secure storage; inside testWidgets the plugin
+  // channel never replies, so give it an in-memory implementation.
+  FlutterSecureStorage.setMockInitialValues({});
+
   group('VerificationStatus.fromJson', () {
     test('parses verified phone and email with timestamps', () {
       final status = VerificationStatus.fromJson({

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,6 +15,9 @@ void main() {
   testWidgets('shows Samba Health on launch', (tester) async {
     GoogleFonts.config.allowRuntimeFetching = false;
     SharedPreferences.setMockInitialValues({});
+    // The secure-storage channel never answers inside testWidgets' fake clock,
+    // so LocalStore.open() used to wait forever. In-memory mock fixes that.
+    FlutterSecureStorage.setMockInitialValues({});
     await initializeDateFormatting('en');
     final store = await LocalStore.open();
     await tester.pumpWidget(
