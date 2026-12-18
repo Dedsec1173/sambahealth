@@ -104,7 +104,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       initialDate: _birthDate ?? DateTime(now.year - 25, 1, 1),
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Date of birth',
+      helpText: context.l10n.profileBirthDate,
     );
     if (picked != null && mounted) {
       setState(() => _birthDate = picked);
@@ -122,7 +122,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (file == null) return;
     final bytes = await file.readAsBytes();
     if (bytes.length > 900 * 1024) {
-      setState(() => _error = 'Choose a photo under 900 KB.');
+      setState(() => _error = context.l10n.profilePhotoTooLarge);
       return;
     }
     final mime =
@@ -158,15 +158,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final city = _city.text.trim();
     final birth = _birthDate;
     if (name.length < 3) {
-      setState(() => _error = 'Enter your full name.');
+      setState(() => _error = context.l10n.profileEnterFullName);
       return;
     }
     if (city.length < 2) {
-      setState(() => _error = 'Enter your city.');
+      setState(() => _error = context.l10n.profileEnterCity);
       return;
     }
     if (birth == null) {
-      setState(() => _error = 'Select your date of birth.');
+      setState(() => _error = context.l10n.profileSelectBirthDateError);
       return;
     }
     setState(() {
@@ -198,8 +198,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _photoBase64 = null;
         _clearPhoto = false;
         _hint = queued
-            ? 'Profile saved offline. It will sync when the API is reachable.'
-            : 'Profile saved.';
+            ? context.l10n.profileSavedOffline
+            : context.l10n.profileSaved;
         _seeded = false;
       });
     } catch (error) {
@@ -284,7 +284,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Edit profile',
+                              l10n.profileEditTitle,
                               style: GoogleFonts.fraunces(
                                 fontSize: 22,
                                 fontWeight: FontWeight.w600,
@@ -293,7 +293,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Update your name, details and profile picture.',
+                              l10n.profileEditSubtitle,
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 height: 1.45,
@@ -318,7 +318,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                           Icons.photo_camera_rounded,
                                           size: 18,
                                         ),
-                                        label: const Text('Change photo'),
+                                        label: Text(l10n.profileChangePhoto),
                                       ),
                                       TextButton(
                                         onPressed: _busy
@@ -327,7 +327,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                                 _photoBase64 = null;
                                                 _clearPhoto = true;
                                               }),
-                                        child: const Text('Remove photo'),
+                                        child: Text(l10n.profileRemovePhoto),
                                       ),
                                     ],
                                   ),
@@ -338,9 +338,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             TextField(
                               controller: _name,
                               textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'Full name',
-                                prefixIcon: Icon(Icons.person_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileFullName,
+                                prefixIcon: const Icon(Icons.person_rounded),
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -349,11 +349,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               controller: TextEditingController(
                                 text: patient.phone,
                               ),
-                              decoration: const InputDecoration(
-                                labelText: 'Phone',
-                                prefixIcon: Icon(Icons.smartphone_rounded),
-                                helperText:
-                                    'Phone is your sign-in id and cannot change here.',
+                              decoration: InputDecoration(
+                                labelText: l10n.profilePhone,
+                                prefixIcon: const Icon(Icons.smartphone_rounded),
+                                helperText: l10n.profilePhoneLocked,
                               ),
                             ),
                             const SizedBox(height: 12),
@@ -361,13 +360,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               onTap: _busy ? null : _pickBirthDate,
                               borderRadius: BorderRadius.circular(16),
                               child: InputDecorator(
-                                decoration: const InputDecoration(
-                                  labelText: 'Date of birth',
-                                  prefixIcon: Icon(Icons.cake_rounded),
+                                decoration: InputDecoration(
+                                  labelText: l10n.profileBirthDate,
+                                  prefixIcon: const Icon(Icons.cake_rounded),
                                 ),
                                 child: Text(
                                   _birthDate == null
-                                      ? 'Select date of birth'
+                                      ? l10n.profileSelectBirthDate
                                       : DateFormat(
                                           'd MMMM yyyy',
                                         ).format(_birthDate!),
@@ -381,15 +380,22 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               initialValue: _sex,
-                              decoration: const InputDecoration(
-                                labelText: 'Sex',
-                                prefixIcon: Icon(Icons.wc_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileSex,
+                                prefixIcon: const Icon(Icons.wc_rounded),
                               ),
                               items: [
                                 for (final item in _sexOptions)
                                   DropdownMenuItem(
                                     value: item.$1,
-                                    child: Text(item.$2),
+                                    child: Text(
+                                      switch (item.$1) {
+                                        'female' => l10n.sexFemale,
+                                        'male' => l10n.sexMale,
+                                        'other' => l10n.sexOther,
+                                        _ => l10n.sexUnspecified,
+                                      },
+                                    ),
                                   ),
                               ],
                               onChanged: _busy
@@ -404,17 +410,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             TextField(
                               controller: _city,
                               textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'City',
-                                prefixIcon: Icon(Icons.location_city_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileCity,
+                                prefixIcon: const Icon(
+                                  Icons.location_city_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               initialValue: _bloodType,
-                              decoration: const InputDecoration(
-                                labelText: 'Blood group',
-                                prefixIcon: Icon(Icons.water_drop_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileBloodGroup,
+                                prefixIcon: const Icon(Icons.water_drop_rounded),
                               ),
                               items: [
                                 for (final item in _bloodGroups)
@@ -434,28 +442,32 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             const SizedBox(height: 12),
                             TextField(
                               controller: _allergies,
-                              decoration: const InputDecoration(
-                                labelText: 'Known allergies',
-                                hintText: 'Penicillin, peanuts',
-                                prefixIcon: Icon(Icons.warning_amber_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileKnownAllergies,
+                                hintText: l10n.profileAllergiesHint,
+                                prefixIcon: const Icon(
+                                  Icons.warning_amber_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
                             TextField(
                               controller: _conditions,
-                              decoration: const InputDecoration(
-                                labelText: 'Chronic conditions',
-                                hintText: 'Hypertension',
-                                prefixIcon: Icon(Icons.monitor_heart_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileChronicConditions,
+                                hintText: l10n.profileConditionsHint,
+                                prefixIcon: const Icon(
+                                  Icons.monitor_heart_rounded,
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),
                             TextField(
                               controller: _emergencyName,
                               textCapitalization: TextCapitalization.words,
-                              decoration: const InputDecoration(
-                                labelText: 'Emergency contact name',
-                                prefixIcon: Icon(
+                              decoration: InputDecoration(
+                                labelText: l10n.profileEmergencyContactName,
+                                prefixIcon: const Icon(
                                   Icons.contact_emergency_rounded,
                                 ),
                               ),
@@ -464,9 +476,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             TextField(
                               controller: _emergencyPhone,
                               keyboardType: TextInputType.phone,
-                              decoration: const InputDecoration(
-                                labelText: 'Emergency contact phone',
-                                prefixIcon: Icon(Icons.phone_rounded),
+                              decoration: InputDecoration(
+                                labelText: l10n.profileEmergencyPhone,
+                                prefixIcon: const Icon(Icons.phone_rounded),
                               ),
                             ),
                             if (_error != null) ...[
@@ -491,7 +503,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                     )
                                   : const Icon(Icons.save_rounded, size: 20),
-                              label: Text(_busy ? 'Saving…' : 'Save profile'),
+                              label: Text(
+                                _busy ? l10n.profileSaving : l10n.profileSave,
+                              ),
                             ),
                             TextButton(
                               onPressed: _busy
@@ -503,7 +517,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       _photoBase64 = null;
                                       _clearPhoto = false;
                                     }),
-                              child: const Text('Cancel'),
+                              child: Text(l10n.cancel),
                             ),
                           ],
                         )
@@ -519,19 +533,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   _error = null;
                                 }),
                                 icon: const Icon(Icons.edit_rounded, size: 18),
-                                label: const Text('Edit profile'),
+                                label: Text(l10n.profileEditTitle),
                               ),
                             ),
                             _Line(
-                              label: 'Username',
+                              label: l10n.profileUsername,
                               value: patient.username.isEmpty
-                                  ? 'Not set'
+                                  ? l10n.profileNotSet
                                   : patient.username,
                             ),
                             _Line(
-                              label: 'Email',
+                              label: l10n.profileEmail,
                               value: patient.email.isEmpty
-                                  ? 'Not set'
+                                  ? l10n.profileNotSet
                                   : patient.email,
                             ),
                             _Line(
@@ -596,7 +610,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   : patient.emergencyContactName,
                             ),
                             _Line(
-                              label: 'Emergency phone (login codes)',
+                              label: l10n.profileEmergencyPhoneLogin,
                               value: patient.emergencyContactPhone.isEmpty
                                   ? l10n.notSet
                                   : patient.emergencyContactPhone,
@@ -808,6 +822,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
+        final l10n = context.l10n;
         return Padding(
           padding: EdgeInsets.fromLTRB(
             22,
@@ -820,7 +835,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Connect mobile and web',
+                l10n.connectTitle,
                 style: GoogleFonts.fraunces(
                   fontSize: 22,
                   fontWeight: FontWeight.w600,
@@ -829,7 +844,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Phone and browser must use the same server URL. It must start with https://.',
+                l10n.connectBody,
                 style: GoogleFonts.manrope(
                   color: AppColors.muted,
                   height: 1.45,
@@ -839,8 +854,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               TextField(
                 controller: controller,
                 keyboardType: TextInputType.url,
-                decoration: const InputDecoration(
-                  labelText: 'API base URL',
+                decoration: InputDecoration(
+                  labelText: l10n.connectApiBase,
                   hintText: kProductionApiUrl,
                 ),
               ),
@@ -857,7 +872,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             : '${base.scheme}://${base.host}';
                         Navigator.pop(context, host);
                       },
-                      child: const Text('Use this site'),
+                      child: Text(l10n.connectUseSite),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -867,7 +882,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         context,
                         kProductionApiUrl,
                       ),
-                      child: const Text('Production'),
+                      child: Text(l10n.connectProduction),
                     ),
                   ),
                 ],
@@ -875,7 +890,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               const SizedBox(height: 10),
               FilledButton(
                 onPressed: () => Navigator.pop(context, controller.text.trim()),
-                child: const Text('Save and sync'),
+                child: Text(l10n.connectSaveSync),
               ),
             ],
           ),
@@ -887,7 +902,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     final uri = Uri.tryParse(saved);
     if (uri != null && uri.scheme == 'http' && uri.host != 'localhost' && uri.host != '10.0.2.2') {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Only HTTPS URLs are allowed for security.')),
+        SnackBar(content: Text(context.l10n.connectHttpsOnly)),
       );
       return;
     }
@@ -895,7 +910,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (!context.mounted) return;
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(SnackBar(content: Text('API set to $saved')));
+    ).showSnackBar(
+      SnackBar(content: Text(context.l10n.connectApiSet(saved))),
+    );
   }
 }
 

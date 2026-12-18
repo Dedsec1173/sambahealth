@@ -949,10 +949,9 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
       if (id.isEmpty) continue;
       if (type == 'multi') {
         _answers[id] = <String>[];
-      } else if (type == 'scale') {
-        final min = (question['min'] as num?)?.toDouble() ?? 0;
-        _answers[id] = min.round();
       } else if (type == 'text') {
+        // Report D12: a scale stays unanswered until the patient moves it, so
+        // an untouched slider is never submitted as a real symptom score.
         _textControllers[id] = TextEditingController();
       }
     }
@@ -1015,6 +1014,17 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
       } else if (type == 'single') {
         final value = _answers[id] as String?;
         if (required && (value == null || value.isEmpty)) {
+          setState(() {
+            _error = widget.french
+                ? 'Réponse requise : ${_label(question)}'
+                : 'Answer required: ${_label(question)}';
+          });
+          return;
+        }
+        payload[id] = value;
+      } else if (type == 'scale') {
+        final value = _answers[id] as num?;
+        if (required && value == null) {
           setState(() {
             _error = widget.french
                 ? 'Réponse requise : ${_label(question)}'
@@ -1151,7 +1161,10 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
     if (type == 'scale') {
       final min = (question['min'] as num?)?.toDouble() ?? 0;
       final max = (question['max'] as num?)?.toDouble() ?? 10;
-      final value = (_answers[id] as num?)?.toDouble() ?? min;
+      final answered = _answers[id] is num;
+      final value = answered
+          ? (_answers[id] as num).toDouble()
+          : min;
       return Column(
         children: [
           Slider(
@@ -1159,12 +1172,17 @@ class _SurveyFillSheetState extends State<_SurveyFillSheet> {
             min: min,
             max: max,
             divisions: (max - min).round().clamp(1, 20),
-            label: value.round().toString(),
+            label: answered ? value.round().toString() : null,
             onChanged: (next) => setState(() => _answers[id] = next.round()),
           ),
           Text(
-            '${value.round()}',
-            style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+            answered
+                ? '${value.round()}'
+                : (widget.french ? 'Non répondu' : 'Not answered'),
+            style: GoogleFonts.manrope(
+              fontWeight: FontWeight.w800,
+              color: answered ? null : AppColors.muted,
+            ),
           ),
         ],
       );

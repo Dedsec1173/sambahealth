@@ -708,6 +708,36 @@ export function createRoutes(deps) {
       return true;
     }
 
+    if (method === "GET" && path === "/v1/appointments") {
+      // Report D3: this collection endpoint is documented, so it must answer
+      // with JSON instead of falling through to the SPA's index page.
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      ensureAppointments();
+      const phone = wallet.auth.phone;
+      const status = String(url.searchParams.get("status") || "").trim().toLowerCase();
+      const items = store.appointments
+        .filter((item) => item.patientPhone === phone)
+        .filter((item) => (status ? item.status === status : true))
+        .sort((a, b) => String(a.when).localeCompare(String(b.when)))
+        .map((item) => ({
+          id: item.id,
+          clinicianId: item.clinicianId,
+          clinician: item.clinician,
+          facility: item.facility || "",
+          specialty: item.specialty || "",
+          city: item.city || "",
+          when: item.when,
+          reason: item.reason || "Consultation",
+          status: item.status,
+          bookedAt: item.bookedAt || "",
+          decidedAt: item.decidedAt || null,
+          threadId: item.threadId || threadIdFor(phone, item.clinicianId),
+        }));
+      send(res, 200, { appointments: items });
+      return true;
+    }
+
     if (method === "POST" && path === "/v1/appointments") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return true;
@@ -3036,17 +3066,30 @@ export function createRoutes(deps) {
       // patient actually reads, not the clinician's screen.
       const language = normalizeLanguage(body.language);
       const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
-      if (
-        fullName.length < 3 ||
-        phone.length < 8 ||
-        !/^\d{6}$/.test(pin) ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
-        city.length < 2 ||
-        !allowedBlood.has(bloodType)
-      ) {
-        send(res, 400, {
-          error: "Full name, phone, date of birth, city, blood group and a 6-digit PIN are required.",
-        });
+      // Report D9: one aggregate "required fields" sentence hid which field was
+      // wrong. Each check now names its own field.
+      if (fullName.length < 3) {
+        send(res, 400, { error: "Enter your full name (at least 3 characters)." });
+        return true;
+      }
+      if (phone.length < 8) {
+        send(res, 400, { error: "Enter a valid phone number." });
+        return true;
+      }
+      if (!/^\d{6}$/.test(pin)) {
+        send(res, 400, { error: "Choose a 6-digit PIN made of numbers only." });
+        return true;
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
+        send(res, 400, { error: "Enter your date of birth as YYYY-MM-DD." });
+        return true;
+      }
+      if (city.length < 2) {
+        send(res, 400, { error: "Enter your city." });
+        return true;
+      }
+      if (!allowedBlood.has(bloodType)) {
+        send(res, 400, { error: "Select a valid blood group." });
         return true;
       }
       if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
@@ -3549,24 +3592,64 @@ export function createRoutes(deps) {
       return true;
     }
 
+    if (method === "GET" && path === "/v1/consents") {
+      // Report D3: documented collection endpoint; answer with the patient's
+      // own grants rather than letting the static fallback serve HTML.
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      const consents = (wallet.consents || []).slice().sort((a, b) =>
+        String(b.grantedAt).localeCompare(String(a.grantedAt)),
+      );
+      send(res, 200, { consents });
+      return true;
+    }
+
     if (method === "POST" && path === "/v1/consents") {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return true;
       const body = await readBody(req);
       const now = new Date();
       const days = Number(body.days || 7);
-      const token = String(body.providerName || "PROV").replaceAll(" ", "").toUpperCase();
+      // Report D1: a consent may only name a provider that really exists, and
+      // the patient must say what it opens. Neither default may be invented
+      // server-side, or an unnamed "Provider" entry can enter the wallet.
+      const scope = String(body.scope || "").trim();
+      if (!scope) {
+        send(res, 400, { error: "Say what this provider may open (scope is required)." });
+        return true;
+      }
+      const requestedClinicianId = String(body.clinicianId || "").trim();
+      let clinician = null;
+      if (requestedClinicianId) {
+        clinician = findClinicianById(requestedClinicianId);
+        if (!clinician) {
+          send(res, 404, { error: "No registered clinician has that ID." });
+          return true;
+        }
+      }
+      const providerName = String(clinician?.fullName || body.providerName || "").trim();
+      if (!providerName) {
+        send(res, 400, { error: "Name the provider this access is for." });
+        return true;
+      }
+      const role = String(
+        clinician?.role
+          ? clinician.role.charAt(0).toUpperCase() + clinician.role.slice(1)
+          : body.role || "Doctor",
+      ).trim();
+      const token = providerName.replaceAll(" ", "").toUpperCase();
       const prefix = (token.slice(0, 4) || "CARE").replace(/[^A-Z0-9]/g, "X");
       const suffix = randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase();
       const grant = {
         id: randomUUID(),
-        providerName: body.providerName || "Provider",
-        role: body.role || "Doctor",
+        providerName,
+        role,
         status: "active",
-        scope: body.scope || "Record",
+        scope,
         grantedAt: now.toISOString(),
         expiresAt: new Date(now.getTime() + days * 86400000).toISOString(),
         shareCode: `SH-${prefix}-${suffix}`,
+        ...(clinician ? { clinicianId: clinician.id } : {}),
       };
       if (!Array.isArray(wallet.consents)) wallet.consents = [];
       wallet.consents.unshift(grant);
@@ -3578,10 +3661,14 @@ export function createRoutes(deps) {
     }
 
     const revoke = path.match(/^\/v1\/consents\/([^/]+)\/revoke$/);
-    if (method === "POST" && revoke) {
+    // Report D4: DELETE on the grant itself is the REST-shaped call the API
+    // documents, so it does the same thing as the portal's /revoke call.
+    const deleteConsent = method === "DELETE" ? path.match(/^\/v1\/consents\/([^/]+)$/) : null;
+    if ((method === "POST" && revoke) || deleteConsent) {
+      const grantId = revoke ? revoke[1] : deleteConsent[1];
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return true;
-      const grant = (wallet.consents || []).find((item) => item.id === revoke[1]);
+      const grant = (wallet.consents || []).find((item) => item.id === grantId);
       if (!grant) {
         send(res, 404, { error: "Consent not found." });
         return true;

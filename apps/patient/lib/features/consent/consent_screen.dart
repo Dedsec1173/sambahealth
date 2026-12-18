@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -16,6 +17,7 @@ class ConsentScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final wallet = ref.watch(walletProvider);
     final patient = ref.watch(patientProvider);
     final activeGrants =
@@ -33,7 +35,7 @@ class ConsentScreen extends ConsumerWidget {
               heroTag: 'grant-access',
               onPressed: () => _openGrantSheet(context, ref),
               icon: const Icon(Icons.add_rounded),
-              label: const Text('Grant access'),
+              label: Text(l10n.consentGrantAccess),
             ),
             const SizedBox(height: 10),
             FloatingActionButton.extended(
@@ -42,7 +44,7 @@ class ConsentScreen extends ConsumerWidget {
               foregroundColor: AppColors.forest,
               onPressed: () => _shareWithDoctor(context, ref),
               icon: const Icon(Icons.qr_code_2_rounded),
-              label: const Text('Share with doctor'),
+              label: Text(l10n.consentShareWithDoctor),
             ),
           ],
         ),
@@ -58,11 +60,10 @@ class ConsentScreen extends ConsumerWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 190),
               children: [
-                const FadeSlideIn(
+                FadeSlideIn(
                   child: ScreenTitle(
-                    title: 'Consent',
-                    subtitle:
-                        'You control who reads your record, for what purpose, and until when.',
+                    title: l10n.consentTitle,
+                    subtitle: l10n.consentSubtitle,
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -74,7 +75,7 @@ class ConsentScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Consent & share codes',
+                          l10n.consentCardTitle,
                           style: GoogleFonts.fraunces(
                             fontSize: 22,
                             fontWeight: FontWeight.w600,
@@ -83,7 +84,7 @@ class ConsentScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Grant access to a doctor, pharmacist or laboratory. Every consent creates a share code you can show or copy.',
+                          l10n.consentCardBody,
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.45,
@@ -92,7 +93,7 @@ class ConsentScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 10),
                         Text(
-                          'Your phone on file: ${patient.phone}',
+                          l10n.consentPhoneOnFile(patient.phone),
                           style: GoogleFonts.manrope(
                             color: AppColors.forest,
                             fontWeight: FontWeight.w800,
@@ -102,13 +103,13 @@ class ConsentScreen extends ConsumerWidget {
                         FilledButton.icon(
                           onPressed: () => _openGrantSheet(context, ref),
                           icon: const Icon(Icons.key_rounded, size: 20),
-                          label: const Text('Grant access'),
+                          label: Text(l10n.consentGrantAccess),
                         ),
                         const SizedBox(height: 8),
                         OutlinedButton.icon(
                           onPressed: () => _shareWithDoctor(context, ref),
                           icon: const Icon(Icons.medical_services_rounded, size: 20),
-                          label: const Text('Quick share with doctor'),
+                          label: Text(l10n.consentQuickShare),
                         ),
                       ],
                     ),
@@ -120,7 +121,7 @@ class ConsentScreen extends ConsumerWidget {
                     order: 2,
                     child: SambaCard(
                       child: Text(
-                        'No active consents yet. Tap Grant access to choose a provider role, or Quick share with doctor for a clinic code.',
+                        l10n.consentEmpty,
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.5,
@@ -130,7 +131,7 @@ class ConsentScreen extends ConsumerWidget {
                     ),
                   )
                 else
-                  const SectionLabel('Active consents'),
+                  SectionLabel(l10n.consentActive),
                 const SizedBox(height: 10),
                 for (var i = 0; i < wallet.grants.length; i++)
                   Padding(
@@ -141,11 +142,11 @@ class ConsentScreen extends ConsumerWidget {
                     ),
                   ),
                 const SizedBox(height: 10),
-                const SectionLabel('Access log'),
+                SectionLabel(l10n.consentAccessLog),
                 const SizedBox(height: 10),
                 if (wallet.logs.isEmpty)
                   Text(
-                    'Access events will appear here when a clinician uses your code.',
+                    l10n.consentLogEmpty,
                     style: GoogleFonts.manrope(color: AppColors.muted),
                   ),
                 for (final log in wallet.logs)
@@ -169,24 +170,25 @@ class _ConsentCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
     final until = DateFormat('d MMM yyyy').format(grant.expiresAt);
     final offline = ref.watch(sessionProvider).offline;
     final active = grant.status == ConsentStatus.active;
     final (label, color, bg, icon) = switch (grant.status) {
       ConsentStatus.active => (
-          'Active',
+          l10n.consentStatusActive,
           AppColors.forest,
           AppColors.mintSoft,
           Icons.check_circle_rounded
         ),
       ConsentStatus.expired => (
-          'Expired',
+          l10n.consentStatusExpired,
           AppColors.clay,
           AppColors.claySoft,
           Icons.hourglass_bottom_rounded
         ),
       ConsentStatus.revoked => (
-          'Revoked',
+          l10n.consentStatusRevoked,
           AppColors.danger,
           AppColors.dangerSoft,
           Icons.block_rounded
@@ -222,7 +224,7 @@ class _ConsentCard extends ConsumerWidget {
                       ),
                     ),
                     Text(
-                      grant.role,
+                      l10n.roleLabel(grant.role),
                       style: GoogleFonts.manrope(
                         color: AppColors.muted,
                         fontWeight: FontWeight.w600,
@@ -275,7 +277,7 @@ class _ConsentCard extends ConsumerWidget {
               ),
               const SizedBox(width: 6),
               Text(
-                'Valid until $until',
+                l10n.consentValidUntil(until),
                 style: GoogleFonts.manrope(
                   color: AppColors.muted,
                   fontWeight: FontWeight.w700,
@@ -298,7 +300,7 @@ class _ConsentCard extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'SHARE CODE',
+                    l10n.consentShareCodeLabel,
                     style: GoogleFonts.manrope(
                       fontSize: 11,
                       fontWeight: FontWeight.w800,
@@ -323,37 +325,57 @@ class _ConsentCard extends ConsumerWidget {
             FilledButton.icon(
               onPressed: () => showShareCodeSheet(context, grant),
               icon: const Icon(Icons.qr_code_2_rounded, size: 20),
-              label: const Text('Show QR / share code'),
+              label: Text(l10n.consentShowCode),
             ),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: grant.shareCode));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Copied: ${grant.shareCode}')),
+                  SnackBar(content: Text(l10n.consentCopied(grant.shareCode))),
                 );
               },
               icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('Copy share code'),
+              label: Text(l10n.consentCopyCode),
             ),
           ],
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
             child: TextButton.icon(
-              onPressed: () {
+              onPressed: () async {
                 final notifier = ref.read(walletProvider.notifier);
-                if (active) {
-                  notifier.revoke(grant.id, offline: offline);
-                } else {
+                if (!active) {
                   notifier.renew(grant.id, offline: offline);
+                  return;
                 }
+                // Report D7: revoking is destructive and one mis-tap used to
+                // close a clinician's access, so name the provider first.
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder: (dialogContext) => AlertDialog(
+                    title: Text(l10n.consentRevokeTitle(grant.providerName)),
+                    content: Text(l10n.consentRevokeBody(grant.providerName)),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
+                        child: Text(l10n.consentKeepAccess),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.of(dialogContext).pop(true),
+                        child: Text(l10n.consentRevoke),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !context.mounted) return;
+                notifier.revoke(grant.id, offline: offline);
               },
               icon: Icon(
                 active ? Icons.block_rounded : Icons.refresh_rounded,
                 size: 19,
               ),
-              label: Text(active ? 'Revoke access' : 'Renew for 90 days'),
+              label: Text(active ? l10n.consentRevokeAccess : l10n.consentRenew),
             ),
           ),
         ],
@@ -369,6 +391,7 @@ class _LogTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final when = DateFormat('d MMM HH:mm').format(log.at);
     return SambaCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
@@ -408,7 +431,7 @@ class _LogTile extends StatelessWidget {
           ),
           if (log.pending)
             Text(
-              'Queued',
+              l10n.consentQueued,
               style: GoogleFonts.manrope(
                 color: AppColors.clay,
                 fontWeight: FontWeight.w800,
@@ -511,6 +534,7 @@ class _GrantSheetState extends State<_GrantSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     return Padding(
       padding: EdgeInsets.only(
         left: 20,
@@ -531,7 +555,7 @@ class _GrantSheetState extends State<_GrantSheet> {
               ),
               const SizedBox(width: 12),
               Text(
-                'Grant access',
+                l10n.consentGrantTitle,
                 style: GoogleFonts.fraunces(
                   fontSize: 23,
                   fontWeight: FontWeight.w600,
@@ -542,7 +566,7 @@ class _GrantSheetState extends State<_GrantSheet> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Choose who can open your wallet, for how long, and for what scope.',
+            l10n.consentGrantIntro,
             style: GoogleFonts.manrope(
               color: AppColors.muted,
               height: 1.45,
@@ -552,34 +576,34 @@ class _GrantSheetState extends State<_GrantSheet> {
           const SizedBox(height: 18),
           TextField(
             controller: _name,
-            decoration: const InputDecoration(
-              labelText: 'Provider name',
-              prefixIcon: Icon(Icons.storefront_rounded),
+            decoration: InputDecoration(
+              labelText: l10n.consentProviderName,
+              prefixIcon: const Icon(Icons.storefront_rounded),
             ),
           ),
           const SizedBox(height: 14),
-          const SectionLabel('Role'),
+          SectionLabel(l10n.consentRole),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             children: [
               for (final item in const ['Doctor', 'Pharmacist', 'Laboratory'])
                 ChoiceChip(
-                  label: Text(item),
+                  label: Text(l10n.roleLabel(item)),
                   selected: _role == item,
                   onSelected: (_) => setState(() => _role = item),
                 ),
             ],
           ),
           const SizedBox(height: 14),
-          const SectionLabel('Duration'),
+          SectionLabel(l10n.consentDuration),
           const SizedBox(height: 8),
           Wrap(
             spacing: 8,
             children: [
               for (final item in const [7, 30, 90])
                 ChoiceChip(
-                  label: Text('$item days'),
+                  label: Text(l10n.consentDays(item)),
                   selected: _days == item,
                   onSelected: (_) => setState(() => _days = item),
                 ),
@@ -588,9 +612,9 @@ class _GrantSheetState extends State<_GrantSheet> {
           const SizedBox(height: 14),
           TextField(
             controller: _scope,
-            decoration: const InputDecoration(
-              labelText: 'Scope',
-              prefixIcon: Icon(Icons.visibility_rounded),
+            decoration: InputDecoration(
+              labelText: l10n.consentScope,
+              prefixIcon: const Icon(Icons.visibility_rounded),
             ),
           ),
           const SizedBox(height: 18),
@@ -603,7 +627,7 @@ class _GrantSheetState extends State<_GrantSheet> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.qr_code_2_rounded, size: 20),
-            label: Text(_busy ? 'Creating consent…' : 'Generate access code'),
+            label: Text(_busy ? l10n.consentCreating : l10n.consentGenerate),
           ),
         ],
       ),

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:samba_health/core/state/session.dart';
@@ -32,11 +32,13 @@ class _RecordingApi extends SambaApi {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // LocalStore keeps the token in secure storage; without a mock the plugin
+  // channel has no implementation in a plain Dart test.
+  FlutterSecureStorage.setMockInitialValues({});
 
   Future<(LocalStore, _RecordingApi, WalletController)> buildWallet({
     bool signedIn = false,
   }) async {
-    FlutterSecureStorage.setMockInitialValues({});
     SharedPreferences.setMockInitialValues({
       LocalStore.tokenKey: 'tok-123',
       if (signedIn)

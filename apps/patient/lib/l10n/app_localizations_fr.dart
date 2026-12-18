@@ -856,6 +856,28 @@ class AppLocalizationsFr extends AppLocalizations {
       'Aucun résultat pour le moment. Lorsqu’un laboratoire publie un résultat avec votre consentement, il s’affiche ici.';
 
   @override
+  String get resultsOrdersTitle => 'Analyses prescrites';
+
+  @override
+  String get resultsOrdersSubtitle =>
+      'Ouvrez une analyse pour voir qui l’a prescrite et pourquoi ; le résultat apparaît ci-dessous dès que le laboratoire le publie.';
+
+  @override
+  String get labOrderPending => 'En attente du prélèvement';
+
+  @override
+  String get labOrderCompleted => 'Terminée';
+
+  @override
+  String get labOrderCancelled => 'Annulée';
+
+  @override
+  String get labOrderUrgent => 'Urgent';
+
+  @override
+  String get labOrderOrderedBy => 'Prescrite par';
+
+  @override
   String get hubCareTeamSubtitle =>
       'Cliniciens liés par consentement ou réservation';
 
@@ -1219,4 +1241,283 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get genericRequestFailed =>
       'Une erreur est survenue lors de cette demande. Veuillez réessayer.';
+
+  @override
+  String get cancel => 'Annuler';
+
+  @override
+  String get consentGrantAccess => 'Accorder l\'accès';
+
+  @override
+  String get consentShareWithDoctor => 'Partager avec un médecin';
+
+  @override
+  String get consentCardTitle => 'Consentements et codes de partage';
+
+  @override
+  String get consentCardBody =>
+      'Accordez l\'accès à un médecin, un pharmacien ou un laboratoire. Chaque consentement crée un code de partage que vous pouvez montrer ou copier.';
+
+  @override
+  String consentPhoneOnFile(String phone) {
+    return 'Votre téléphone enregistré : $phone';
+  }
+
+  @override
+  String get consentQuickShare => 'Partage rapide avec un médecin';
+
+  @override
+  String get consentEmpty =>
+      'Aucun consentement actif. Touchez Accorder l\'accès pour choisir un rôle, ou Partage rapide avec un médecin pour un code de clinique.';
+
+  @override
+  String get consentActive => 'Consentements actifs';
+
+  @override
+  String get consentAccessLog => 'Journal d\'accès';
+
+  @override
+  String get consentLogEmpty =>
+      'Les accès apparaîtront ici lorsqu\'un soignant utilisera votre code.';
+
+  @override
+  String get consentStatusActive => 'Actif';
+
+  @override
+  String get consentStatusExpired => 'Expiré';
+
+  @override
+  String get consentStatusRevoked => 'Révoqué';
+
+  @override
+  String consentValidUntil(String date) {
+    return 'Valable jusqu\'au $date';
+  }
+
+  @override
+  String get consentShareCodeLabel => 'CODE DE PARTAGE';
+
+  @override
+  String get consentShowCode => 'Afficher le QR / code de partage';
+
+  @override
+  String get consentCopyCode => 'Copier le code de partage';
+
+  @override
+  String consentCopied(String code) {
+    return 'Copié : $code';
+  }
+
+  @override
+  String consentRevokeTitle(String name) {
+    return 'Révoquer l\'accès de $name ?';
+  }
+
+  @override
+  String consentRevokeBody(String name) {
+    return '$name perdra immédiatement l\'accès à votre dossier de santé. Vous pourrez lui accorder de nouveau l\'accès plus tard.';
+  }
+
+  @override
+  String get consentKeepAccess => 'Garder l\'accès';
+
+  @override
+  String get consentRevoke => 'Révoquer';
+
+  @override
+  String get consentRevokeAccess => 'Révoquer l\'accès';
+
+  @override
+  String get consentRenew => 'Renouveler pour 90 jours';
+
+  @override
+  String get consentQueued => 'En attente';
+
+  @override
+  String get consentGrantTitle => 'Accorder l\'accès';
+
+  @override
+  String get consentGrantIntro =>
+      'Choisissez qui peut ouvrir votre portefeuille, pour combien de temps et pour quel périmètre.';
+
+  @override
+  String get consentProviderName => 'Nom du prestataire';
+
+  @override
+  String get consentRole => 'Rôle';
+
+  @override
+  String get consentDuration => 'Durée';
+
+  @override
+  String consentDays(int count) {
+    return '$count jours';
+  }
+
+  @override
+  String get consentScope => 'Périmètre';
+
+  @override
+  String get consentCreating => 'Création du consentement…';
+
+  @override
+  String get consentGenerate => 'Générer le code d\'accès';
+
+  @override
+  String get roleDoctor => 'Médecin';
+
+  @override
+  String get rolePharmacist => 'Pharmacien';
+
+  @override
+  String get roleLaboratory => 'Laboratoire';
+
+  @override
+  String get roleProvider => 'Prestataire';
+
+  @override
+  String get shareTitleDoctor => 'Partagez ceci avec votre médecin';
+
+  @override
+  String get shareTitlePharmacist => 'Partagez ceci avec votre pharmacien';
+
+  @override
+  String get shareTitleLaboratory => 'Partagez ceci avec le laboratoire';
+
+  @override
+  String get shareTitleProvider => 'Partagez ceci avec votre prestataire';
+
+  @override
+  String shareAccessLine(String role, String name) {
+    return 'Accès $role · $name';
+  }
+
+  @override
+  String sharePhone(String phone) {
+    return 'Téléphone : $phone';
+  }
+
+  @override
+  String get shareHintDoctor =>
+      'Votre médecin colle ce code dans le portail soignant pour lier votre portefeuille.';
+
+  @override
+  String get shareHintPharmacist =>
+      'Votre pharmacien colle ce code pour ouvrir votre ordonnance.';
+
+  @override
+  String get shareHintLaboratory =>
+      'Le laboratoire colle ce code pour ouvrir votre demande d\'analyse.';
+
+  @override
+  String get shareHintProvider =>
+      'Votre prestataire colle ce code pour ouvrir l\'accès que vous avez accordé.';
+
+  @override
+  String get shareDone => 'Terminé';
+
+  @override
+  String get profileEditTitle => 'Modifier le profil';
+
+  @override
+  String get profileEditSubtitle =>
+      'Mettez à jour votre nom, vos informations et votre photo.';
+
+  @override
+  String get profileChangePhoto => 'Changer la photo';
+
+  @override
+  String get profileRemovePhoto => 'Supprimer la photo';
+
+  @override
+  String get profilePhotoTooLarge => 'Choisissez une photo de moins de 900 Ko.';
+
+  @override
+  String get profileFullName => 'Nom complet';
+
+  @override
+  String get profilePhoneLocked =>
+      'Le téléphone sert d\'identifiant de connexion et ne peut pas être modifié ici.';
+
+  @override
+  String get profileSelectBirthDate => 'Choisir la date de naissance';
+
+  @override
+  String get profileUsername => 'Nom d\'utilisateur';
+
+  @override
+  String get profileEmail => 'E-mail';
+
+  @override
+  String get profileKnownAllergies => 'Allergies connues';
+
+  @override
+  String get profileAllergiesHint => 'Pénicilline, arachides';
+
+  @override
+  String get profileChronicConditions => 'Maladies chroniques';
+
+  @override
+  String get profileConditionsHint => 'Hypertension';
+
+  @override
+  String get profileEmergencyContactName => 'Nom du contact d\'urgence';
+
+  @override
+  String get profileSave => 'Enregistrer le profil';
+
+  @override
+  String get profileSaving => 'Enregistrement…';
+
+  @override
+  String get profileSaved => 'Profil enregistré.';
+
+  @override
+  String get profileSavedOffline =>
+      'Profil enregistré hors ligne. Il se synchronisera dès que l\'API sera joignable.';
+
+  @override
+  String get profileEnterFullName => 'Saisissez votre nom complet.';
+
+  @override
+  String get profileEnterCity => 'Saisissez votre ville.';
+
+  @override
+  String get profileSelectBirthDateError =>
+      'Choisissez votre date de naissance.';
+
+  @override
+  String get profileEmergencyPhoneLogin =>
+      'Téléphone d\'urgence (codes de connexion)';
+
+  @override
+  String get profileNotSet => 'Non renseigné';
+
+  @override
+  String get connectTitle => 'Connecter mobile et web';
+
+  @override
+  String get connectBody =>
+      'Le téléphone et le navigateur doivent utiliser la même URL de serveur. Elle doit commencer par https://.';
+
+  @override
+  String get connectApiBase => 'URL de base de l\'API';
+
+  @override
+  String get connectUseSite => 'Utiliser ce site';
+
+  @override
+  String get connectProduction => 'Production';
+
+  @override
+  String get connectSaveSync => 'Enregistrer et synchroniser';
+
+  @override
+  String get connectHttpsOnly =>
+      'Seules les URL HTTPS sont autorisées pour des raisons de sécurité.';
+
+  @override
+  String connectApiSet(String url) {
+    return 'API définie sur $url';
+  }
 }

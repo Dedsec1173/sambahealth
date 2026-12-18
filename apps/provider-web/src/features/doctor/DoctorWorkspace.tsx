@@ -60,8 +60,16 @@ export function DoctorWorkspace() {
     }
   }, [t]);
 
+  // Report D6: the stat cards used to freeze at whatever was true when the
+  // workspace mounted, so a refill that arrived later still read 0. Re-read
+  // the aggregate on every tab switch and keep polling while the page is open.
   useEffect(() => {
     void loadOverview();
+  }, [tab, loadOverview]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void loadOverview(), 30000);
+    return () => window.clearInterval(timer);
   }, [loadOverview]);
 
   const openPatient = useCallback(

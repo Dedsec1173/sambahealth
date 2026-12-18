@@ -1,6 +1,7 @@
 'use strict';
 
 import { demoClinicalRecords } from './demo-records.mjs';
+import { sortLabOrders } from './lab-orders.mjs';
 
 /**
  * Patient record projection, exports, deletion and retention (P1-14).
@@ -200,6 +201,23 @@ export function createPatientRecords({
     const refills = store.refillRequests
       .filter((item) => item.patientPhone === phone)
       .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
+    // Report D2: a test a clinician ordered must be visible in the patient's
+    // own wallet, not only in the provider queue. Pending orders sort first.
+    const labOrders = sortLabOrders(
+      (store.labOrders || []).filter(
+        (item) => normalizePhone(item.patientPhone) === phone,
+      ),
+    ).map((item) => ({
+      id: item.id,
+      test: item.test || "",
+      reason: item.reason || "",
+      priority: item.priority || "routine",
+      status: item.status || "pending",
+      clinicianName: item.clinicianName || "Clinician",
+      facility: item.facility || "",
+      createdAt: item.createdAt || "",
+      closedAt: item.closedAt || null,
+    }));
     const verification = ensureVerification(wallet);
     const providers = notifyProviderStatus();
     return {
@@ -229,6 +247,7 @@ export function createPatientRecords({
       reminders: buildReminders(wallet),
       careTeam: phone ? patientCareTeam(phone) : [],
       refillRequests: refills,
+      labOrders,
       billing: phone
         ? (() => {
             const summary = billingSummaryFor(phone);

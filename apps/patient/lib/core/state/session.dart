@@ -381,6 +381,7 @@ class WalletSnapshot {
     this.reminders = const [],
     this.careTeam = const [],
     this.refillRequests = const [],
+    this.labOrders = const [],
     this.verification = const VerificationStatus.unverified(),
   });
 
@@ -395,6 +396,7 @@ class WalletSnapshot {
   final List<CareReminder> reminders;
   final List<ClinicianProfile> careTeam;
   final List<RefillRequest> refillRequests;
+  final List<LabOrder> labOrders;
   final VerificationStatus verification;
 
   WalletSnapshot copyWith({
@@ -410,6 +412,7 @@ class WalletSnapshot {
     List<CareReminder>? reminders,
     List<ClinicianProfile>? careTeam,
     List<RefillRequest>? refillRequests,
+    List<LabOrder>? labOrders,
     VerificationStatus? verification,
   }) {
     return WalletSnapshot(
@@ -424,6 +427,7 @@ class WalletSnapshot {
       reminders: reminders ?? this.reminders,
       careTeam: careTeam ?? this.careTeam,
       refillRequests: refillRequests ?? this.refillRequests,
+      labOrders: labOrders ?? this.labOrders,
       verification: verification ?? this.verification,
     );
   }
@@ -792,6 +796,10 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           for (final item in json['queue'] as List<dynamic>? ?? const [])
             SyncItem.fromJson(item as Map<String, dynamic>),
         ],
+        labOrders: [
+          for (final item in json['labOrders'] as List<dynamic>? ?? const [])
+            labOrderFromJson(item as Map<String, dynamic>),
+        ],
         appointment: json['appointment'] is Map<String, dynamic>
             ? appointmentFromJson(json['appointment'] as Map<String, dynamic>)
             : _emptyAppointment,
@@ -822,6 +830,20 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         'grants': [for (final item in next.grants) item.toJson()],
         'logs': [for (final item in next.logs) item.toJson()],
         'queue': [for (final item in next.queue) item.toJson()],
+        'labOrders': [
+          for (final item in next.labOrders)
+            {
+              'id': item.id,
+              'test': item.test,
+              'reason': item.reason,
+              'priority': item.priority,
+              'status': item.status,
+              'clinicianName': item.clinicianName,
+              'facility': item.facility,
+              'createdAt': item.createdAt.toIso8601String(),
+              'closedAt': item.closedAt?.toIso8601String(),
+            },
+        ],
         'appointment': next.appointment.toJson(),
         'apiReachable': next.apiReachable,
       }),
@@ -1276,6 +1298,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           reminders: payload.reminders,
           careTeam: payload.careTeam,
           refillRequests: payload.refillRequests,
+          labOrders: payload.labOrders,
           verification: payload.verification,
           apiReachable: true,
         ),

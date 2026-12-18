@@ -160,7 +160,14 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                 FilledButton.icon(
                                   onPressed: summary.totalBalance <= 0
                                       ? null
-                                      : () => context.push('/billing/pay'),
+                                      : () async {
+                                          // Report D5: the server state was
+                                          // already correct, only this screen
+                                          // kept the old balance. Re-read it
+                                          // when the pay sheet closes.
+                                          await context.push('/billing/pay');
+                                          if (mounted) await _load();
+                                        },
                                   icon: const Icon(Icons.payments_rounded),
                                   label: Text(l10n.payABill),
                                 ),
@@ -258,10 +265,13 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                   if (account.balance > 0) ...[
                                     const SizedBox(height: 12),
                                     OutlinedButton(
-                                      onPressed: () => context.push(
-                                        '/billing/pay',
-                                        extra: account.id,
-                                      ),
+                                      onPressed: () async {
+                                        await context.push(
+                                          '/billing/pay',
+                                          extra: account.id,
+                                        );
+                                        if (mounted) await _load();
+                                      },
                                       child: Text(l10n.payThisAccount),
                                     ),
                                   ],

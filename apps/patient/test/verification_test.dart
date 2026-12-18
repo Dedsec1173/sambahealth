@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +15,10 @@ import 'package:samba_health/features/auth/verify_sheet.dart';
 import 'test_utils.dart';
 
 void main() {
+  // LocalStore.open() reads secure storage; inside testWidgets the plugin
+  // channel never replies, so give it an in-memory implementation.
+  FlutterSecureStorage.setMockInitialValues({});
+
   group('VerificationStatus.fromJson', () {
     test('parses verified phone and email with timestamps', () {
       final status = VerificationStatus.fromJson({
@@ -68,7 +72,6 @@ void main() {
     testWidgets('shows the error state when the code request fails',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
-      FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
       await initializeDateFormatting('en');
       final store = await LocalStore.open();
@@ -99,7 +102,6 @@ void main() {
     testWidgets('rejects a malformed code before calling the API',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
-      FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
       await initializeDateFormatting('en');
       final store = await LocalStore.open();

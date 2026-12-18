@@ -787,6 +787,7 @@ class WalletPayload {
     this.reminders = const [],
     this.careTeam = const [],
     this.refillRequests = const [],
+    this.labOrders = const [],
     this.verification = const VerificationStatus.unverified(),
   });
 
@@ -798,6 +799,7 @@ class WalletPayload {
   final List<CareReminder> reminders;
   final List<ClinicianProfile> careTeam;
   final List<RefillRequest> refillRequests;
+  final List<LabOrder> labOrders;
   final VerificationStatus verification;
 
   factory WalletPayload.fromJson(Map<String, dynamic> json) {
@@ -843,6 +845,10 @@ class WalletPayload {
       refillRequests: [
         for (final item in json['refillRequests'] as List<dynamic>? ?? const [])
           refillRequestFromJson(item as Map<String, dynamic>),
+      ],
+      labOrders: [
+        for (final item in json['labOrders'] as List<dynamic>? ?? const [])
+          labOrderFromJson(item as Map<String, dynamic>),
       ],
     );
   }
@@ -1025,6 +1031,21 @@ RefillRequest refillRequestFromJson(Map<String, dynamic> json) {
     pharmacyId: json['pharmacyId'] as String? ?? '',
     pharmacyName: json['pharmacyName'] as String? ?? '',
     delivery: json['delivery'] == true,
+  );
+}
+
+LabOrder labOrderFromJson(Map<String, dynamic> json) {
+  final closed = json['closedAt'];
+  return LabOrder(
+    id: json['id'] as String? ?? '',
+    test: json['test'] as String? ?? '',
+    reason: json['reason'] as String? ?? '',
+    priority: json['priority'] as String? ?? 'routine',
+    status: json['status'] as String? ?? 'pending',
+    clinicianName: json['clinicianName'] as String? ?? '',
+    facility: json['facility'] as String? ?? '',
+    createdAt: _date(json['createdAt'] ?? DateTime.now().toIso8601String()),
+    closedAt: closed is String && closed.isNotEmpty ? DateTime.tryParse(closed) : null,
   );
 }
 
