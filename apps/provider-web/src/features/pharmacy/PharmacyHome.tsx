@@ -1,8 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { events, patient as demoPatient } from "../../data/demo";
 import type { HealthEvent, Patient } from "../../data/demo";
 import { api } from "../../shared/api";
 import { ScanCode } from "../scan/ScanCode";
+import { PharmacyProfileEditor } from "./PharmacyProfileEditor";
 
 type RefillRequest = {
   id: string;
@@ -15,9 +17,15 @@ type RefillRequest = {
   status: string;
   requestedAt: string;
   note?: string;
+  /** The pharmacy the patient chose near them (empty: no preference). */
+  pharmacyId?: string | null;
+  pharmacyName?: string;
+  delivery?: boolean;
 };
 
 export function PharmacyHome() {
+  const { t } = useTranslation();
+  const [view, setView] = useState<"desk" | "profile">("desk");
   const [code, setCode] = useState("SH-GRANT-DEID");
   const [ok, setOk] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -102,6 +110,29 @@ export function PharmacyHome() {
           refill requests from the Samba Health care ecosystem.
         </p>
       </div>
+      <div className="tabBar" role="tablist" aria-label={t("pharmacyDesk.tabs")}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "desk"}
+          className={`tabButton${view === "desk" ? " isActive" : ""}`}
+          onClick={() => setView("desk")}
+        >
+          {t("pharmacyDesk.tabDesk")}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "profile"}
+          className={`tabButton${view === "profile" ? " isActive" : ""}`}
+          onClick={() => setView("profile")}
+        >
+          {t("pharmacyDesk.tabProfile")}
+        </button>
+      </div>
+      {view === "profile" ? <PharmacyProfileEditor /> : null}
+      {view === "desk" ? (
+      <>
 
       <section className="card">
         <p className="kicker">Refill queue</p>
@@ -121,6 +152,14 @@ export function PharmacyHome() {
                   <p>{item.dose || "Dose as prescribed"}</p>
                   <p className="muted">
                     {item.prescribedBy || "Prescriber"} · {item.facility || "Clinic"}
+                  </p>
+                  <p>
+                    {item.pharmacyId ? (
+                      <span className="chip chipInfo">{t("pharmacyDesk.sentToYou")}</span>
+                    ) : (
+                      <span className="chip">{t("pharmacyDesk.noPreference")}</span>
+                    )}
+                    {item.delivery ? <span className="chip chipInfo"> {t("pharmacyDesk.deliveryRequested")}</span> : null}
                   </p>
                 </div>
                 <div className="requestActions">
@@ -188,6 +227,8 @@ export function PharmacyHome() {
             </p>
           ) : null}
         </section>
+      ) : null}
+      </>
       ) : null}
     </div>
   );

@@ -31,6 +31,7 @@ export function createNotifications({
   describeDelivery,
   grantForCareLink,
   appointmentReminderDue,
+  dueReminderStage,
   appointmentReminderMarker,
   appointmentReminderTemplate,
   normalizeNotificationPrefs,
@@ -346,30 +347,33 @@ export function createNotifications({
       const report = { checked: 0, queued: 0, skipped: 0 };
       let changed = false;
       for (const appointment of store.appointments) {
-        if (!appointmentReminderDue(appointment, now)) continue;
-        report.checked += 1;
+        if (appointment?.status !== 'approved') continue;
         const phone = normalizePhone(appointment.patientPhone);
         const wallet = walletByPhone(phone);
+        const prefs = normalizeNotificationPrefs(wallet?.patient?.notificationPrefs);
+        // Stages the patient switched off are never due (14 days, 7 days,
+        // the day before and two hours before by default).
+        const stage = dueReminderStage(appointment, now, prefs.reminderLeads);
+        if (!stage) continue;
+        report.checked += 1;
         if (!wallet?.patient) {
           report.skipped += 1;
           continue;
         }
-        const marker = appointmentReminderMarker(appointment);
-        if (appointment.reminderFor === marker) {
-          report.skipped += 1;
-          continue;
-        }
-        const prefs = normalizeNotificationPrefs(wallet.patient.notificationPrefs);
+        const marker = appointmentReminderMarker(appointment, stage);
+        const markSent = () => {
+          appointment.remindersSent = [
+            ...(Array.isArray(appointment.remindersSent) ? appointment.remindersSent : []),
+            marker,
+          ].slice(-12);
+          changed = true;
+        };
         if (!prefs.appointmentReminders) {
+          markSent();
           report.skipped += 1;
           continue;
         }
         const sendAt = quietDeferralMs(now, prefs);
-        if (sendAt >= Date.parse(String(appointment.when || ''))) {
-          // Deferring past the visit itself makes the reminder useless.
-          report.skipped += 1;
-          continue;
-        }
         const template = appointmentReminderTemplate({
           language: wallet.patient.language,
           patientName: wallet.patient.fullName,
@@ -377,17 +381,58 @@ export function createNotifications({
           facility: appointment.facility,
           when: appointment.when,
           timeZone: prefs.timeZone,
+          stage,
         });
+
+        // The in-app reminder always lands in the Messages thread with the
+        // doctor, with Confirm / Propose another time actions on it.
+        ensureMessages();
+        store.messages.unshift({
+          id: randomUUID(),
+          threadId: appointment.threadId || threadIdFor(phone, appointment.clinicianId),
+          clinicianId: appointment.clinicianId,
+          patientPhone: phone,
+          sender: 'clinician',
+          body: template.message,
+          kind: 'reminder',
+          meta: {
+            appointmentId: appointment.id,
+            stage,
+            when: appointment.when,
+            actions: ['confirm', 'reschedule'],
+          },
+          createdAt: new Date(now).toISOString(),
+          readAt: null,
+        });
+        report.messages = (report.messages || 0) + 1;
+
+        // A push notification too, unless quiet hours would push it past the
+        // visit. SMS only stands in for push on the day-before reminder, so a
+        // patient without the app is not charged four texts per visit.
         const tokens = ensurePushTokens().filter(
           (item) => normalizePhone(item.patientPhone) === phone && item.token,
         );
-        if (tokens.length) {
-          for (const item of tokens) {
+        const visitAt = Date.parse(String(appointment.when || ''));
+        if (sendAt < visitAt) {
+          if (tokens.length) {
+            for (const item of tokens) {
+              queueOutbox({
+                channel: 'push',
+                to: item.token,
+                subject: template.title,
+                text: template.body,
+                kind: 'appointment',
+                walletPhone: phone,
+                actor: 'Samba Health',
+                notBefore: sendAt,
+              });
+              report.queued += 1;
+            }
+          } else if (stage === '1d') {
             queueOutbox({
-              channel: 'push',
-              to: item.token,
-              subject: template.title,
-              text: template.body,
+              channel: 'sms',
+              to: phone,
+              text: template.sms,
               kind: 'appointment',
               walletPhone: phone,
               actor: 'Samba Health',
@@ -395,22 +440,11 @@ export function createNotifications({
             });
             report.queued += 1;
           }
-        } else {
-          queueOutbox({
-            channel: 'sms',
-            to: phone,
-            text: template.sms,
-            kind: 'appointment',
-            walletPhone: phone,
-            actor: 'Samba Health',
-            notBefore: sendAt,
-          });
-          report.queued += 1;
         }
+        markSent();
         appointment.reminderFor = marker;
         appointment.reminderAt = new Date(now).toISOString();
         appointment.reminderSendAt = new Date(sendAt).toISOString();
-        changed = true;
       }
       if (changed) {
         await persistAtomicNow();

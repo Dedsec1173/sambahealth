@@ -8,6 +8,7 @@ import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/api/care_network_api.dart';
 import '../../data/models/models.dart';
 
 class NewMessageScreen extends ConsumerStatefulWidget {
@@ -407,6 +408,71 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     }
   }
 
+  /// Answer an appointment reminder: confirm attendance, or propose another
+  /// time (the visit goes back to negotiation with the doctor).
+  Future<void> _answerReminder(ThreadMessage message, String action) async {
+    final appointmentId = message.meta['appointmentId'] as String? ?? '';
+    if (appointmentId.isEmpty || _busy) return;
+    final fr = _fr;
+    String? when;
+    if (action == 'reschedule') {
+      final now = DateTime.now();
+      final day = await showDatePicker(
+        context: context,
+        initialDate: now.add(const Duration(days: 1)),
+        firstDate: DateTime(now.year, now.month, now.day),
+        lastDate: now.add(const Duration(days: 180)),
+        helpText: fr ? 'Proposer un autre jour' : 'Suggest another day',
+      );
+      if (day == null || !mounted) return;
+      final time = await showTimePicker(
+        context: context,
+        initialTime: const TimeOfDay(hour: 9, minute: 0),
+        helpText: fr ? 'Proposer un autre horaire' : 'Suggest another time',
+      );
+      if (time == null || !mounted) return;
+      when = doualaWallClock(
+        DateTime(day.year, day.month, day.day, time.hour, time.minute),
+      );
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(walletProvider.notifier)
+          .apiForCompanion
+          .respondToAppointment(
+            appointmentId: appointmentId,
+            action: action,
+            when: when,
+          );
+      await _load();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            action == 'confirm'
+                ? (fr
+                      ? 'Présence confirmée. Votre médecin est prévenu.'
+                      : 'Attendance confirmed. Your doctor has been told.')
+                : (fr
+                      ? 'Nouvel horaire proposé à votre médecin.'
+                      : 'New time proposed to your doctor.'),
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
   Future<void> _openSurvey(ThreadMessage message) async {
     if (!message.surveyPending) return;
     final submitted = await showModalBottomSheet<bool>(
@@ -438,13 +504,15 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
       return AppColors.mintSoft;
     }
     if (message.isAvailability) return AppColors.mintSoft;
+    if (message.isReminder) return AppColors.goldSoft;
     return mine ? AppColors.forest : Colors.white;
   }
 
   Color _bubbleBorder(ThreadMessage message, bool mine) {
     if (message.isSurvey ||
         message.isSurveyResponse ||
-        message.isAvailability) {
+        message.isAvailability ||
+        message.isReminder) {
       return AppColors.forest.withValues(alpha: 0.25);
     }
     return mine ? AppColors.forest : AppColors.line;
@@ -569,6 +637,7 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                           final mine = message.fromPatient;
                           final special =
                               message.isAvailability ||
+                              message.isReminder ||
                               message.isSurvey ||
                               message.isSurveyResponse;
                           final inkOnSpecialOrTheirs = !mine || special;
@@ -607,6 +676,31 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                           fontWeight: FontWeight.w800,
                                           fontSize: 11,
                                         ),
+                                      ),
+                                    ),
+                                  if (message.isReminder)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 4),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.notifications_active_outlined,
+                                            size: 14,
+                                            color: AppColors.forest,
+                                          ),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            _fr
+                                                ? 'RAPPEL DE RENDEZ-VOUS'
+                                                : 'APPOINTMENT REMINDER',
+                                            style: GoogleFonts.manrope(
+                                              color: AppColors.forest,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   if (message.isSurvey)
@@ -688,6 +782,62 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
+                                  if (message.reminderOpen) ...[
+                                    const SizedBox(height: 10),
+                                    Wrap(
+                                      spacing: 8,
+                                      runSpacing: 8,
+                                      children: [
+                                        FilledButton.icon(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _answerReminder(
+                                                  message,
+                                                  'confirm',
+                                                ),
+                                          icon: const Icon(
+                                            Icons.check_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            _fr ? 'Confirmer' : 'Confirm',
+                                          ),
+                                        ),
+                                        OutlinedButton.icon(
+                                          onPressed: _busy
+                                              ? null
+                                              : () => _answerReminder(
+                                                  message,
+                                                  'reschedule',
+                                                ),
+                                          icon: const Icon(
+                                            Icons.schedule_rounded,
+                                            size: 18,
+                                          ),
+                                          label: Text(
+                                            _fr
+                                                ? 'Proposer un autre horaire'
+                                                : 'Propose another time',
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ] else if (message.isReminder) ...[
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      message.reminderResponse == 'confirmed'
+                                          ? (_fr
+                                                ? '✓ Présence confirmée'
+                                                : '✓ Attendance confirmed')
+                                          : (_fr
+                                                ? 'Nouvel horaire proposé'
+                                                : 'New time proposed'),
+                                      style: GoogleFonts.manrope(
+                                        color: AppColors.forest,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 6),
                                   Text(
                                     DateFormat(

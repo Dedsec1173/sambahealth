@@ -374,15 +374,68 @@ If `AI_API_KEY` is unset, or the provider fails, the API returns an **honest**
 `503` and the app shows `AI · unavailable` — it never substitutes prewritten text
 for an answer.
 
+**Agent mode.** For a signed-in patient the companion also gets action tools
+(`backend/care-network.mjs` → `companionActions`): `search_labs`, `get_lab_slots`,
+`book_lab_visit`, `search_pharmacies`, `request_refill`, `set_reminder`,
+`find_doctors`, `get_doctor_slots`, `book_doctor_visit`, `confirm_appointment`,
+`message_my_doctor`, `lookup_medication`, `check_interactions`,
+`get_my_lab_orders`, `get_my_reminders`. Each action runs the same validation as
+the app's own endpoints, and the reply lists what was done in `actions`
+(`{type,label,route}`) so the app can show a chip that opens the booking,
+reminder or thread. A medicine outside the catalog is never a dead end: the
+agent explains it from general knowledge, checks interactions, searches
+pharmacies by name and offers a renewal or a message to the doctor. The app
+sends `lat`/`lng` only when location is already allowed. Up to
+`AI_MAX_STEPS` (default 6) tool rounds per turn. `GET /v1/companion/nudges` returns
+the proactive suggestions (visit coming up, test not booked, new results,
+medicine without a reminder).
+
 | Endpoint | Auth | Purpose |
 | --- | --- | --- |
-| `POST /v1/companion` | patient bearer | One live turn; returns `reply`, `engine`, `emergency`, `toolsUsed` |
+| `POST /v1/companion` | patient bearer | One live turn; returns `reply`, `engine`, `emergency`, `toolsUsed`, `actions` |
 | `POST /v1/companion/stream` | patient bearer | Same, streamed as SSE `delta` frames |
 | `GET /v1/companion/thread` | patient bearer | Persisted conversation + provider status |
 | `DELETE /v1/companion/thread` | patient bearer | Clear the conversation |
 
 Provider setup, env vars and the open production items: [`docs/ai-companion-setup.md`](docs/ai-companion-setup.md).
 **Getting an API key (and whether you must pay): [`docs/ai-api-keys-guide.md`](docs/ai-api-keys-guide.md)** — a free Groq key needs no credit card.
+
+## Care network: laboratories, pharmacies, reminders
+
+Patients, doctors, **laboratories** and pharmacies on one platform
+(`backend/care-network.mjs`, catalogs in `lab-catalog.mjs`, `formulary.mjs`,
+`geo.mjs`).
+
+- **Doctor's order → lab.** A lab order's free text ("NFS + glycémie à jeun") is
+  matched to catalog exams. The patient app (Care → Laboratories) lists labs that
+  do those exams, nearest first (GPS, or the patient's city), with hours and
+  prices, and books a 30-minute collection slot (Douala time).
+- **Laboratory workspace** (role `lab`, provider portal): requests queue
+  (confirm / decline / sample received / results with values and an optional
+  PDF ≤ 3 MB), profile with map pin, opening days and hours, slot capacity and
+  the exam catalog with prices; publish to appear in patient search. Results
+  become a wallet record, close the doctor's order, and the doctor sees the
+  booking status and the PDF in Labs & results. PDFs are served only through
+  `GET /v1/lab-reports/:id` (patient, issuing lab, admin, or a doctor with a live
+  care link) — never from public `/media`.
+- **Pharmacies near you.** Pharmacy accounts publish location, hours, on-duty,
+  delivery and stock (`in_stock`/`low`/`out`, brand and generic names matched).
+  Renewing a prescription now starts with "Pharmacies near you" sorted by
+  distance (out of stock last); the chosen pharmacy is attached to the request
+  and that pharmacy sees it in its queue.
+- **Appointment reminders** go out 14 days, 7 days, 1 day and 2 hours before an
+  approved visit (patients can turn stages off via `reminderLeads` in
+  notification preferences). Each lands in the Messages thread with
+  **Confirm** / **Propose another time** (`POST /v1/appointments/:id/respond`),
+  plus a push; SMS stands in for push only on the day-before stage.
+- **Personal reminders** (`/v1/reminders`): daily or one-off, sent as push at
+  Douala time; the AI companion can create them.
+
+Local demo (`DEMO_CLINICIANS=true`): `bonanjo` is a published lab in Douala and
+`deido` a published pharmacy with stock. Reference labs and pharmacies from the
+care directory are listed as walk-in only (not bookable). The patient app needs
+`flutter pub get` once for the new `geolocator` dependency; Android/iOS
+location permission strings are in the manifests.
 
 ## Local development
 

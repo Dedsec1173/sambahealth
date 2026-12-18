@@ -28,8 +28,12 @@ export const DEFAULT_AI_BASE_URL = "https://api.openai.com/v1";
 /** Default model. Override with AI_MODEL (e.g. `llama-3.3-70b-versatile` on Groq). */
 export const DEFAULT_AI_MODEL = "gpt-4o-mini";
 
-/** Hard cap on tool-calling rounds before the model is forced to answer. */
-export const DEFAULT_MAX_STEPS = 3;
+/**
+ * Hard cap on tool-calling rounds before the model is forced to answer. An
+ * agent turn such as "book my blood test" needs several rounds (orders ->
+ * labs -> slots -> book), so the default leaves room for that.
+ */
+export const DEFAULT_MAX_STEPS = 6;
 
 /** Guardrail copy that must survive the upgrade verbatim (see implementation plan). */
 export const GUARDRAIL_SENTENCE =
@@ -441,9 +445,175 @@ export function executeCompanionTool(context, name, rawArguments) {
   }
 }
 
+const str = (description) => ({ type: "string", description });
+const tool = (name, description, properties = {}, required = []) => ({
+  type: "function",
+  function: {
+    name,
+    description,
+    parameters: { type: "object", properties, required, additionalProperties: false },
+  },
+});
+
+/**
+ * The agent's hands. These are offered only when the server passes action
+ * handlers (`options.actions`), and every handler is scoped to the signed-in
+ * patient's own wallet. Bookings and refills stay requests that a laboratory,
+ * pharmacy or doctor confirms.
+ */
+export const AGENT_TOOLS = [
+  tool("get_my_lab_orders", "Tests the patient's doctors ordered (with catalog exam codes) and the patient's laboratory bookings and their status. Call before searching labs."),
+  tool("get_my_reminders", "The patient's active personal reminders (medicines, tests, custom)."),
+  tool(
+    "lookup_medication",
+    "Look a medicine up in the Samba Health catalog by generic, brand or French name. Returns usual adult dose and warnings, or inCatalog:false with the closest catalog entries. A miss is not a dead end: answer from general pharmaceutical knowledge.",
+    { name: str("Medicine name as written, e.g. 'Amlor 5mg' or 'Zestoretic'") },
+    ["name"],
+  ),
+  tool(
+    "check_interactions",
+    "Check well-known interactions between the patient's prescriptions and any extra medicines named here (for example an out-of-catalog medicine).",
+    { medications: { type: "array", items: { type: "string" }, description: "Extra medicine names to include" } },
+  ),
+  tool(
+    "search_labs",
+    "Laboratories near the patient that do the given exams, nearest first, with distance in km, opening hours, price in FCFA and whether they take Samba bookings.",
+    {
+      exams: { type: "array", items: { type: "string" }, description: "Exam codes or names, e.g. ['nfs','glycemie'] or ['blood count','malaria test']" },
+      city: str("Only if the patient names another city"),
+    },
+    ["exams"],
+  ),
+  tool(
+    "get_lab_slots",
+    "Free sample-collection slots at a bookable laboratory on one day.",
+    { lab_id: str("Laboratory id from search_labs"), date: str("YYYY-MM-DD") },
+    ["lab_id", "date"],
+  ),
+  tool(
+    "book_lab_visit",
+    "Book a sample collection at a bookable laboratory. Only after the patient chose the lab and the time.",
+    {
+      lab_id: str("Laboratory id from search_labs"),
+      exams: { type: "array", items: { type: "string" }, description: "Exam codes" },
+      when: str("Slot start, Douala time, YYYY-MM-DDTHH:MM (from get_lab_slots)"),
+      lab_order_id: str("The doctor's order id, when booking an ordered test"),
+      note: str("Optional note for the laboratory"),
+    },
+    ["lab_id", "exams", "when"],
+  ),
+  tool(
+    "search_pharmacies",
+    "Pharmacies near the patient with availability of one medicine (in_stock, low, out, unknown = call to confirm), distance, hours and price. Works for medicines outside the catalog too.",
+    { medication: str("Medicine name"), city: str("Only if the patient names another city") },
+    ["medication"],
+  ),
+  tool(
+    "request_refill",
+    "Ask for a renewal of one of the patient's own prescriptions, optionally at a pharmacy chosen from search_pharmacies. The doctor or pharmacy decides.",
+    { medication: str("Prescription name as in the wallet"), pharmacy_id: str("Pharmacy id from search_pharmacies"), note: str("Optional") },
+    ["medication"],
+  ),
+  tool(
+    "set_reminder",
+    "Create a personal reminder sent as a notification.",
+    {
+      text: str("What to remind, in the patient's language, e.g. 'Take Amlodipine 5 mg'"),
+      time: str("HH:MM, 24-hour, Douala time"),
+      repeat: { type: "string", enum: ["daily", "once"] },
+      date: str("YYYY-MM-DD, required when repeat is once"),
+      kind: { type: "string", enum: ["medication", "lab", "appointment", "custom"] },
+    },
+    ["text", "time", "repeat"],
+  ),
+  tool("find_doctors", "Search Samba Health doctors by name, specialty or city.", { query: str("e.g. 'Essomba' or 'cardiology Douala'") }, ["query"]),
+  tool(
+    "get_doctor_slots",
+    "A doctor's free visit slots on one day.",
+    { doctor_id: str("Doctor id from find_doctors"), date: str("YYYY-MM-DD") },
+    ["doctor_id", "date"],
+  ),
+  tool(
+    "book_doctor_visit",
+    "Request a visit with a doctor. It opens a chat in Messages where the doctor confirms the time.",
+    { doctor_id: str("Doctor id from find_doctors"), when: str("Douala time YYYY-MM-DDTHH:MM"), reason: str("Short reason") },
+    ["doctor_id", "when", "reason"],
+  ),
+  tool(
+    "confirm_appointment",
+    "Confirm the patient will attend their next confirmed visit (answers the visit reminder).",
+    { appointment_id: str("Optional; defaults to the next confirmed visit") },
+  ),
+  tool(
+    "message_my_doctor",
+    "Send a message to the patient's doctor in Messages, e.g. to flag a medicine question that needs a clinician.",
+    { text: str("The message, written for the doctor, in the patient's language"), doctor_id: str("Optional") },
+    ["text"],
+  ),
+];
+
+const AGENT_TOOL_NAMES = new Set(AGENT_TOOLS.map((item) => item.function.name));
+
+/**
+ * Run one tool call: record readers are pure, agent tools go to the server's
+ * handlers. Never throws, so a bad call cannot break the loop.
+ */
+export async function runAgentTool(context, actions, name, rawArguments) {
+  if (!AGENT_TOOL_NAMES.has(name)) {
+    return executeCompanionTool(context, name, rawArguments);
+  }
+  if (!actions || typeof actions[name] !== "function") {
+    return { tool: name, ok: false, error: "This action is not available right now." };
+  }
+  let args = {};
+  if (typeof rawArguments === "string" && rawArguments.trim()) {
+    try {
+      const parsed = JSON.parse(rawArguments);
+      if (parsed && typeof parsed === "object") args = parsed;
+    } catch {
+      return { tool: name, ok: false, error: "invalid_arguments" };
+    }
+  }
+  try {
+    const result = await actions[name](args);
+    return { tool: name, ...(result && typeof result === "object" ? result : { result }) };
+  } catch (error) {
+    return { tool: name, ok: false, error: String(error?.message || "The action failed.").slice(0, 200) };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Prompt construction
 // ---------------------------------------------------------------------------
+
+/** Current Douala date/time line so the agent can turn "tomorrow 9am" into a slot. */
+export function agentClock(now = Date.now()) {
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Africa/Douala",
+    weekday: "long",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(formatter.formatToParts(new Date(now)).map((p) => [p.type, p.value]));
+  return `${parts.weekday} ${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`;
+}
+
+export function buildAgentPrompt(now = Date.now()) {
+  return [
+    "AGENT MODE. You can act inside the Samba Health app for this patient with your tools, not only explain.",
+    `Now: ${agentClock(now)} (Africa/Douala, UTC+1). Send times to tools as Douala time YYYY-MM-DDTHH:MM.`,
+    "Act when the patient clearly asks (book, remind, refill, find, message the doctor), then say in one or two sentences exactly what you did and what happens next. If a needed detail is missing (which lab, which day, which time), ask one short question or propose the best option and ask them to confirm. Never invent ids: get them from a search tool first.",
+    "Lab bookings, visit requests and refills are requests: the laboratory, doctor or pharmacy confirms them. Say so.",
+    "Tests: call get_my_lab_orders first, then search_labs with the exams. Present the two or three nearest labs that do all the exams (distance, hours, price). Book only after the patient picks a lab and a slot from get_lab_slots. A lab that is not bookable must be called or visited: give its phone.",
+    "Medicines: call lookup_medication. If it is not in the catalog, do NOT stop or say you do not know: explain from general pharmaceutical knowledge what it is, its generic name and what it is usually used for; a typical adult dose may be given only as general information, stating that the prescription label wins; run check_interactions with it against the patient's medicines; run search_pharmacies by its name; offer request_refill when it is one of their prescriptions, and message_my_doctor when a clinician must decide.",
+    "Renewals: suggest search_pharmacies first so the request names a pharmacy near the patient that has the medicine.",
+    "Be proactive but brief: when relevant, end with one sentence about an upcoming visit within 14 days, an ordered test not yet booked, or a medicine without a reminder, and offer to handle it.",
+  ].join("\n");
+}
 
 export function buildSystemPrompt(context, language = "en") {
   const record = JSON.stringify(context);
@@ -718,8 +888,14 @@ export async function runCompanionAgent(options = {}) {
   const emergency = detectEmergency(prompt);
   const toolsUsed = [];
 
+  const agent = Boolean(options.actions && typeof options.actions === "object");
+  const tools = agent ? [...COMPANION_TOOLS, ...AGENT_TOOLS] : COMPANION_TOOLS;
+  const performed = [];
+  const systemPrompt = agent
+    ? `${buildSystemPrompt(options.context || {}, language)}\n\n${buildAgentPrompt(options.now)}`
+    : buildSystemPrompt(options.context || {}, language);
   const messages = [
-    { role: "system", content: buildSystemPrompt(options.context || {}, language) },
+    { role: "system", content: systemPrompt },
     ...sanitizeHistory(options.history, config.maxHistory),
     { role: "user", content: prompt },
   ];
@@ -743,7 +919,7 @@ export async function runCompanionAgent(options = {}) {
     // On the final round, withhold tools so the model must produce an answer.
     const { content: chunk, toolCalls, usage: roundUsage } = await requestCompletion({
       messages,
-      tools: COMPANION_TOOLS,
+      tools,
       toolsEnabled: !isLastStep,
       stream: Boolean(options.stream),
       onDelta: options.onDelta,
@@ -755,8 +931,13 @@ export async function runCompanionAgent(options = {}) {
     if (!isLastStep && toolCalls.length) {
       messages.push({ role: "assistant", content: chunk || null, tool_calls: toolCalls });
       for (const call of toolCalls) {
-        const result = executeCompanionTool(options.context || {}, call.function.name, call.function.arguments);
+        const result = agent
+          ? await runAgentTool(options.context || {}, options.actions, call.function.name, call.function.arguments)
+          : executeCompanionTool(options.context || {}, call.function.name, call.function.arguments);
         if (result?.tool) toolsUsed.push(result.tool);
+        if (result?.ok && result.action && typeof result.action === "object") {
+          performed.push({ ...result.action, tool: result.tool });
+        }
         messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
       }
       continue;
@@ -826,6 +1007,7 @@ export async function runCompanionAgent(options = {}) {
     language: languageWord,
     emergency: emergency.map((signal) => signal.id),
     toolsUsed,
+    actions: performed,
     guardrailCorrected,
     model: config.model,
     usage,

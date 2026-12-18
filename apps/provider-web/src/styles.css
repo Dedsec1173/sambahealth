@@ -2692,3 +2692,11 @@ label {
   background: var(--danger);
   color: #fff;
 }
+
+/* Inline checkbox + label (laboratory and pharmacy profiles). */
+.checkboxRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}

@@ -6,6 +6,8 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:samba_health/core/l10n/l10n_ext.dart';
 import 'package:samba_health/features/profile/privacy_policy_screen.dart';
 
+import 'test_utils.dart';
+
 Widget _app(Locale locale) {
   return MaterialApp(
     locale: locale,
@@ -30,6 +32,7 @@ void main() {
     expect(find.text('Who we are'), findsOneWidget);
     expect(find.text('Last updated: 7 November 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await settleFontLoads(tester);
   });
 
   testWidgets('privacy policy renders the French policy', (tester) async {
@@ -41,5 +44,6 @@ void main() {
     expect(find.text('Qui nous sommes'), findsOneWidget);
     expect(find.text('Dernière mise à jour : 7 novembre 2026'), findsOneWidget);
     expect(tester.takeException(), isNull);
+    await settleFontLoads(tester);
   });
 }

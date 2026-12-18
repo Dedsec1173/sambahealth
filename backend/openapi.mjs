@@ -57,6 +57,7 @@ export const OPENAPI_DOCUMENT = {
     { name: "Consent" },
     { name: "Care" },
     { name: "Appointments" },
+    { name: "Care network" },
     { name: "Messages" },
     { name: "Billing" },
     { name: "Records" },
@@ -211,6 +212,64 @@ export const OPENAPI_DOCUMENT = {
     },
     "/v1/care/facilities": {
       get: { tags: ["Care"], summary: "Public facility directory", security: [], responses: { 200: ok() } },
+    },
+    "/v1/labs/exams": {
+      get: { tags: ["Care network"], summary: "Search the laboratory exam catalog (FR/EN names and aliases)", security: [], parameters: [{ name: "q", in: "query", schema: { type: "string" } }], responses: { 200: ok() } },
+    },
+    "/v1/labs/directory": {
+      get: { tags: ["Care network"], summary: "Laboratories that do the given exams, nearest first", security: [], parameters: ["exams", "q", "lat", "lng", "city", "lang", "limit"].map((name) => ({ name, in: "query", schema: { type: "string" } })), responses: { 200: ok() } },
+    },
+    "/v1/labs/directory/{id}": {
+      get: { tags: ["Care network"], summary: "One laboratory with its exams, prices and distance", security: [], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
+    "/v1/labs/directory/{id}/slots": {
+      get: { tags: ["Care network"], summary: "Free sample-collection slots on one day", security: [], parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "date", in: "query", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
+    "/v1/patient/lab-orders": {
+      get: { tags: ["Care network"], summary: "Tests the patient's doctors ordered, with exams and booking status", security: patient, responses: { 200: ok(), ...errors } },
+    },
+    "/v1/lab-bookings": {
+      get: { tags: ["Care network"], summary: "The patient's laboratory bookings", security: patient, responses: { 200: ok(), ...errors } },
+      post: { tags: ["Care network"], summary: "Book a sample collection at a laboratory", security: patient, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
+    },
+    "/v1/lab-bookings/{id}/cancel": {
+      post: { tags: ["Care network"], summary: "Cancel a laboratory booking", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
+    "/v1/lab-reports/{id}": {
+      get: { tags: ["Care network"], summary: "Download a PDF lab report (patient, issuing lab or linked doctor)", security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: { description: "PDF", content: { "application/pdf": { schema: { type: "string", format: "binary" } } } }, ...errors } },
+    },
+    "/v1/pharmacies": {
+      get: { tags: ["Care network"], summary: "Pharmacies near the patient with stock of one medicine", security: [], parameters: ["medication", "lat", "lng", "city", "limit"].map((name) => ({ name, in: "query", schema: { type: "string" } })), responses: { 200: ok() } },
+    },
+    "/v1/medications/lookup": {
+      get: { tags: ["Care network"], summary: "Look a medicine up in the reference catalog (never an error for unknown names)", security: [], parameters: [{ name: "q", in: "query", schema: { type: "string" } }], responses: { 200: ok() } },
+    },
+    "/v1/reminders": {
+      get: { tags: ["Care network"], summary: "The patient's active personal reminders", security: patient, responses: { 200: ok(), ...errors } },
+      post: { tags: ["Care network"], summary: "Create a personal reminder (daily or once)", security: patient, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
+    },
+    "/v1/reminders/{id}": {
+      delete: { tags: ["Care network"], summary: "Delete a personal reminder", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
+    "/v1/appointments/{id}/respond": {
+      post: { tags: ["Appointments"], summary: "Answer a visit reminder: confirm attendance or propose another time", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
+    },
+    "/v1/companion/nudges": {
+      get: { tags: ["Care network"], summary: "Proactive cards for the companion screen", security: patient, responses: { 200: ok(), ...errors } },
+    },
+    "/v1/lab-workspace/profile": {
+      get: { tags: ["Care network"], summary: "Laboratory profile, hours and exam catalog", security: provider, responses: { 200: ok(), ...errors } },
+      put: { tags: ["Care network"], summary: "Update and publish the laboratory profile", security: provider, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
+    },
+    "/v1/lab-workspace/bookings": {
+      get: { tags: ["Care network"], summary: "The laboratory's booking queue", security: provider, parameters: [{ name: "status", in: "query", schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
+    "/v1/lab-workspace/bookings/{id}/{action}": {
+      post: { tags: ["Care network"], summary: "Confirm, decline, mark sample received, or post the result (values and optional PDF)", security: provider, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }, { name: "action", in: "path", required: true, schema: { type: "string", enum: ["confirm", "decline", "sample", "result"] } }], requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
+    },
+    "/v1/pharmacist/profile": {
+      get: { tags: ["Care network"], summary: "Pharmacy profile and stock", security: provider, responses: { 200: ok(), ...errors } },
+      put: { tags: ["Care network"], summary: "Update and publish the pharmacy profile and stock", security: provider, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
     },
     "/v1/clinicians": {
       get: { tags: ["Care"], summary: "Search public clinician directory", security: [], parameters: [{ name: "q", in: "query", schema: { type: "string" } }], responses: { 200: ok() } },

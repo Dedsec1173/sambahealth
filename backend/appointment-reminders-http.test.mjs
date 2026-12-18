@@ -127,6 +127,7 @@ test("preferences default to reminders on and a quiet window", async () => {
     appointmentReminders: true,
     quietHours: { start: "21:00", end: "08:00" },
     timeZone: "Africa/Douala",
+    reminderLeads: ["14d", "7d", "1d", "2h"],
   });
 
   const anonymous = await call("GET", "/v1/patient/notification-preferences");

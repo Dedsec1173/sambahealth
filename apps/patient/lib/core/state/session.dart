@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../data/api/care_network_api.dart';
+import '../platform/location.dart';
 import '../../data/api/samba_api.dart';
 import '../../data/local/local_store.dart';
 import '../../data/models/models.dart';
@@ -1216,8 +1218,15 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   Future<RefillRequest> requestRefill({
     required String recordId,
     String note = '',
+    String? pharmacyId,
+    bool delivery = false,
   }) async {
-    final request = await _api.requestRefill(recordId: recordId, note: note);
+    final request = await _api.requestRefillAt(
+      recordId: recordId,
+      note: note,
+      pharmacyId: pharmacyId,
+      delivery: delivery,
+    );
     await refreshFromApi();
     return request;
   }
@@ -1306,6 +1315,7 @@ class CompanionState {
     this.busy = false,
     this.error = '',
     this.model = '',
+    this.nudges = const <CompanionNudge>[],
   });
 
   final List<ChatMessage> messages;
@@ -1313,6 +1323,9 @@ class CompanionState {
   final bool busy;
   final String error;
   final String model;
+
+  /// Proactive suggestions (upcoming visit, test not booked, new results...).
+  final List<CompanionNudge> nudges;
 
   bool get live => engine == CompanionEngine.live;
 
@@ -1322,6 +1335,7 @@ class CompanionState {
     bool? busy,
     String? error,
     String? model,
+    List<CompanionNudge>? nudges,
   }) {
     return CompanionState(
       messages: messages ?? this.messages,
@@ -1329,6 +1343,7 @@ class CompanionState {
       busy: busy ?? this.busy,
       error: error ?? this.error,
       model: model ?? this.model,
+      nudges: nudges ?? this.nudges,
     );
   }
 }
@@ -1362,6 +1377,7 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
               fromPatient: turn.fromPatient,
               text: turn.text,
               sentAt: turn.at,
+              actions: turn.actions,
             ),
         ],
         error: '',
@@ -1369,6 +1385,29 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
     } on Exception {
       // The thread is a convenience; a failure here must not block the chat.
       state = state.copyWith(engine: CompanionEngine.unavailable);
+    }
+    await loadNudges();
+  }
+
+  Future<void> _refreshAfterAction() async {
+    try {
+      await _ref.read(walletProvider.notifier).refreshFromApi();
+    } catch (_) {
+      // Cached wallet stays on screen.
+    }
+    await loadNudges();
+  }
+
+  /// Refresh the proactive suggestions. Best effort: they are optional.
+  Future<void> loadNudges() async {
+    try {
+      final nudges = await _ref
+          .read(walletProvider.notifier)
+          .apiForCompanion
+          .companionNudges();
+      state = state.copyWith(nudges: nudges);
+    } on Exception {
+      // Keep whatever was shown before.
     }
   }
 
@@ -1390,10 +1429,12 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
       error: '',
     );
     try {
+      // Location only if the patient already allowed it: never a prompt here.
+      final position = await LocationService.current(prompt: false);
       final reply = await _ref
           .read(walletProvider.notifier)
           .apiForCompanion
-          .askCompanion(trimmed);
+          .askCompanion(trimmed, lat: position?.lat, lng: position?.lng);
       final at = DateTime.now();
       state = state.copyWith(
         messages: [
@@ -1403,6 +1444,7 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
             fromPatient: false,
             text: reply.reply,
             sentAt: at,
+            actions: reply.actions,
           ),
         ],
         engine: reply.isLive
@@ -1412,6 +1454,9 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
         busy: false,
         error: '',
       );
+      // The assistant changed something (booking, refill, reminder): refresh
+      // the wallet and the suggestions so every screen shows it.
+      if (reply.actions.isNotEmpty) unawaited(_refreshAfterAction());
     } on Exception catch (error) {
       // Honest failure path: surface the real reason, never fake an answer.
       state = state.copyWith(
@@ -1432,7 +1477,11 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
     } on Exception {
       // Clearing a remote thread is best-effort; the local list still clears.
     }
-    state = CompanionState(engine: state.engine, model: state.model);
+    state = CompanionState(
+      engine: state.engine,
+      model: state.model,
+      nudges: state.nudges,
+    );
   }
 
   /// Re-send the last question after a failure (the failed turn is discarded).

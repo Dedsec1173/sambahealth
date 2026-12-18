@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/state/session.dart';
@@ -19,11 +20,40 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
 
-  static const _prompts = [
-    (label: 'Explain my last visit', icon: Icons.history_rounded),
-    (label: 'What do my lab results mean?', icon: Icons.biotech_rounded),
-    (label: 'What medicines am I on?', icon: Icons.medication_rounded),
-    (label: 'When is my next appointment?', icon: Icons.event_rounded),
+  bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
+
+  // The assistant acts, not only explains: these start real actions.
+  List<({String label, IconData icon})> _prompts(bool fr) => [
+    (
+      label: fr ? 'Réserve mon examen de labo' : 'Book my lab test',
+      icon: Icons.science_rounded,
+    ),
+    (
+      label: fr
+          ? 'Renouvelle mon médicament dans une pharmacie proche'
+          : 'Renew my medicine at a pharmacy near me',
+      icon: Icons.local_pharmacy_rounded,
+    ),
+    (
+      label: fr
+          ? 'Rappelle-moi de prendre mon traitement'
+          : 'Remind me to take my medicine',
+      icon: Icons.alarm_add_rounded,
+    ),
+    (
+      label: fr ? 'Prends-moi un rendez-vous' : 'Book me a doctor visit',
+      icon: Icons.event_rounded,
+    ),
+    (
+      label: fr
+          ? 'Que veulent dire mes résultats ?'
+          : 'What do my lab results mean?',
+      icon: Icons.biotech_rounded,
+    ),
+    (
+      label: fr ? 'Explique ma dernière visite' : 'Explain my last visit',
+      icon: Icons.history_rounded,
+    ),
   ];
 
   @override
@@ -105,6 +135,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
             children: [
               _header(state),
               const SizedBox(height: 12),
+              if (state.nudges.isNotEmpty) ...[
+                _nudges(state.nudges),
+                const SizedBox(height: 10),
+              ],
               _promptChips(),
               Expanded(
                 child: ListView.builder(
@@ -205,7 +239,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Explanation tool. It does not diagnose, does not change treatment, and does not replace a health professional.',
+                      _fr
+                          ? 'Assistant santé : il explique, réserve, rappelle et prépare vos demandes. Il ne pose pas de diagnostic, ne change pas votre traitement et ne remplace pas un professionnel de santé.'
+                          : 'Health assistant: it explains, books, reminds and prepares your requests. It does not diagnose, does not change treatment, and does not replace a health professional.',
                       style: GoogleFonts.manrope(
                         color: AppColors.info,
                         fontWeight: FontWeight.w600,
@@ -223,6 +259,109 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     );
   }
 
+  /// Proactive suggestions: "Have you done your test?", visit coming up...
+  Widget _nudges(List<CompanionNudge> nudges) {
+    final fr = _fr;
+    return SizedBox(
+      height: 118,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        itemCount: nudges.length,
+        separatorBuilder: (context, index) => const SizedBox(width: 10),
+        itemBuilder: (context, index) {
+          final nudge = nudges[index];
+          return Container(
+            width: 260,
+            padding: const EdgeInsets.fromLTRB(14, 10, 10, 6),
+            decoration: BoxDecoration(
+              color: AppColors.goldSoft,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: AppColors.forest.withValues(alpha: 0.15),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  nudge.title,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.forest,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Expanded(
+                  child: Text(
+                    nudge.body,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.manrope(
+                      color: AppColors.ink,
+                      fontSize: 13,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                Row(
+                  children: [
+                    if (nudge.prompt.isNotEmpty)
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _send(nudge.prompt),
+                        child: Text(fr ? 'Demander' : 'Ask'),
+                      ),
+                    if (nudge.route.startsWith('/'))
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        onPressed: () => _openRoute(nudge.route),
+                        child: Text(fr ? 'Ouvrir' : 'Open'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Tabs of the bottom bar are switched to; every other screen is pushed so
+  /// Back returns to the conversation.
+  void _openRoute(String route) {
+    const tabs = {'/wallet', '/visits', '/messages', '/medications', '/menu'};
+    if (tabs.contains(route)) {
+      context.go(route);
+    } else {
+      context.push(route);
+    }
+  }
+
+  IconData _actionIcon(String type) {
+    switch (type) {
+      case 'lab_booking':
+        return Icons.science_rounded;
+      case 'refill':
+        return Icons.local_pharmacy_rounded;
+      case 'reminder':
+        return Icons.alarm_on_rounded;
+      case 'appointment':
+      case 'attendance':
+        return Icons.event_available_rounded;
+      case 'message':
+        return Icons.forum_rounded;
+      default:
+        return Icons.check_circle_outline_rounded;
+    }
+  }
+
   Widget _promptChips() {
     return SizedBox(
       height: 40,
@@ -230,7 +369,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 20),
         children: [
-          for (final prompt in _prompts)
+          for (final prompt in _prompts(_fr))
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Pressable(
@@ -294,8 +433,12 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
             const SizedBox(height: 12),
             Text(
               unavailable
-                  ? 'The assistant is not available right now'
-                  : 'Ask about your own record',
+                  ? (_fr
+                        ? 'L\'assistant n\'est pas disponible pour le moment'
+                        : 'The assistant is not available right now')
+                  : (_fr
+                        ? 'Demandez, ou laissez-le agir pour vous'
+                        : 'Ask, or let it act for you'),
               textAlign: TextAlign.center,
               style: GoogleFonts.fraunces(
                 fontSize: 19,
@@ -309,7 +452,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                   ? (state.error.isEmpty
                       ? 'The AI service could not answer. Try again in a moment.'
                       : state.error)
-                  : 'Every answer is generated live from your Samba Health record — your medicines, visits, results and next appointment. Nothing here is a prepared script.',
+                  : (_fr
+                        ? 'Il connaît votre dossier (médicaments, visites, résultats, examens prescrits) et peut réserver un laboratoire, renouveler un médicament près de chez vous, créer un rappel ou écrire à votre médecin. Français ou anglais.'
+                        : 'It knows your record (medicines, visits, results, ordered tests) and can book a lab, renew a medicine near you, set a reminder or write to your doctor. English or French.'),
               textAlign: TextAlign.center,
               style: GoogleFonts.manrope(
                 color: AppColors.muted,
@@ -436,13 +581,41 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                   boxShadow:
                       mine ? AppColors.forestShadow : AppColors.softShadow,
                 ),
-                child: Text(
-                  message.text,
-                  style: GoogleFonts.manrope(
-                    color: mine ? Colors.white : AppColors.ink,
-                    height: 1.5,
-                    fontSize: 14.5,
-                  ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      message.text,
+                      style: GoogleFonts.manrope(
+                        color: mine ? Colors.white : AppColors.ink,
+                        height: 1.5,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    if (!mine && message.actions.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final action in message.actions)
+                            ActionChip(
+                              avatar: Icon(
+                                _actionIcon(action.type),
+                                size: 16,
+                                color: AppColors.forest,
+                              ),
+                              label: Text(
+                                action.label,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              onPressed: () => _openRoute(action.route),
+                            ),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
@@ -465,7 +638,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                 textInputAction: TextInputAction.send,
                 onSubmitted: _send,
                 decoration: InputDecoration(
-                  hintText: 'Ask a question about your record',
+                  hintText: _fr
+                      ? 'Écrivez ou demandez une action…'
+                      : 'Ask a question or for an action…',
                   hintStyle: GoogleFonts.manrope(color: AppColors.muted),
                   filled: true,
                   fillColor: AppColors.cream,

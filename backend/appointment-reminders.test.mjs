@@ -20,6 +20,7 @@ test("notification preferences default on with quiet hours", () => {
     appointmentReminders: true,
     quietHours: { start: "21:00", end: "08:00" },
     timeZone: "Africa/Douala",
+    reminderLeads: ["14d", "7d", "1d", "2h"],
   });
   assert.equal(normalizeNotificationPrefs({ appointmentReminders: false }).appointmentReminders, false);
 });

@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import 'pharmacy_picker_screen.dart';
 
 class MedicationsHubScreen extends ConsumerStatefulWidget {
   const MedicationsHubScreen({super.key});
@@ -37,6 +38,15 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
 
   Future<void> _requestRefill(HealthEvent med) async {
     final l10n = context.l10n;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    // Step 1: pick a pharmacy near the patient that has the medicine.
+    final choice = await Navigator.of(context).push<PharmacyChoice>(
+      MaterialPageRoute(
+        builder: (_) => PharmacyPickerScreen(medication: med.title),
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final pharmacy = choice.pharmacy;
     setState(() {
       _busyId = med.id;
       _message = null;
@@ -45,11 +55,17 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
       await ref.read(walletProvider.notifier).requestRefill(
             recordId: med.id,
             note: 'Patient refill request from Samba Health',
+            pharmacyId: pharmacy?.id,
+            delivery: choice.delivery,
           );
       if (!mounted) return;
       setState(() {
         _busyId = null;
-        _message = l10n.refillRequestedFor(med.title);
+        _message = pharmacy == null
+            ? l10n.refillRequestedFor(med.title)
+            : (fr
+                  ? 'Demande de renouvellement de ${med.title} envoyée à ${pharmacy.name}.'
+                  : 'Renewal request for ${med.title} sent to ${pharmacy.name}.');
       });
     } catch (error) {
       if (!mounted) return;
@@ -70,6 +86,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     final refills = wallet.refillRequests;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
 
     return Scaffold(
       body: SambaBackground(
@@ -97,6 +114,26 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                 ),
               ],
               const SizedBox(height: 14),
+              SambaCard(
+                padding: const EdgeInsets.all(14),
+                onTap: () => context.push('/reminders'),
+                child: Row(
+                  children: [
+                    const Icon(Icons.alarm_rounded, color: AppColors.forest),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        fr
+                            ? 'Rappels de prise et de suivi'
+                            : 'Medicine and follow-up reminders',
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
               if (refills.isNotEmpty) ...[
                 FadeSlideIn(
                   order: 1,
@@ -112,7 +149,12 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                         children: [
                           Expanded(
                             child: Text(
-                              '${item.medication} · ${item.status}',
+                              [
+                                item.medication,
+                                _refillStatus(item.status, fr),
+                                if (item.pharmacyName.isNotEmpty)
+                                  item.pharmacyName,
+                              ].join(' · '),
                               style: GoogleFonts.manrope(
                                 fontWeight: FontWeight.w700,
                               ),
@@ -183,6 +225,21 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                                     child: Text(l10n.details),
                                   ),
                                 ),
+                                const SizedBox(width: 6),
+                                IconButton(
+                                  tooltip: fr ? 'Rappel' : 'Reminder',
+                                  onPressed: () => context.push(
+                                    Uri(
+                                      path: '/reminders',
+                                      queryParameters: {
+                                        'text': fr
+                                            ? 'Prendre ${meds[i].title}'
+                                            : 'Take ${meds[i].title}',
+                                      },
+                                    ).toString(),
+                                  ),
+                                  icon: const Icon(Icons.alarm_add_rounded),
+                                ),
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: FilledButton(
@@ -208,5 +265,19 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
         ),
       ),
     );
+  }
+}
+
+String _refillStatus(String status, bool fr) {
+  switch (status) {
+    case 'pending':
+      return fr ? 'en attente' : 'pending';
+    case 'approved':
+      return fr ? 'approuvé' : 'approved';
+    case 'declined':
+    case 'rejected':
+      return fr ? 'refusé' : 'declined';
+    default:
+      return status;
   }
 }

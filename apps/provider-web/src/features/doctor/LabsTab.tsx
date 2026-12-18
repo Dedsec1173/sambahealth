@@ -110,6 +110,18 @@ export function LabsTab({
     }
   }
 
+  async function openReport(reportId: string) {
+    setError(null);
+    try {
+      const blob = await api.downloadLabReport(reportId);
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank", "noopener");
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    }
+  }
+
   async function closeOrder(order: LabOrder, status: "completed" | "cancelled") {
     setClosingId(order.id);
     setError(null);
@@ -214,6 +226,29 @@ export function LabsTab({
                   {order.patientName} · {formatDateTime(order.createdAt)}
                 </span>
                 {order.reason ? <p className="muted">{order.reason}</p> : null}
+                {order.labBooking ? (
+                  <span className="muted">
+                    {t("doctor.labBookedAt", {
+                      lab: order.labBooking.labName,
+                      when: formatDateTime(order.labBooking.when),
+                    })}{" "}
+                    · {t(`labWs.status.${order.labBooking.status}`)}
+                  </span>
+                ) : order.status === "pending" ? (
+                  <span className="muted">{t("doctor.labNotBooked")}</span>
+                ) : null}
+                {order.resultLab ? (
+                  <span className="muted">{t("doctor.labResultFrom", { lab: order.resultLab })}</span>
+                ) : null}
+                {order.labBooking?.reportId ? (
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    onClick={() => void openReport(order.labBooking!.reportId!)}
+                  >
+                    {t("labWs.viewReport")}
+                  </button>
+                ) : null}
                 <StatusPill
                   status={order.status === "pending" ? "pending" : order.status === "completed" ? "approved" : "cancelled"}
                   label={t(`doctor.labStatus.${order.status}`, order.status)}
@@ -286,6 +321,15 @@ export function LabsTab({
               <div className="noteFoot">
                 <span className="chip chipInfo">{lab.hash}</span>
                 <span className="muted">{lab.actor}</span>
+                {lab.reportId ? (
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    onClick={() => void openReport(lab.reportId!)}
+                  >
+                    {t("labWs.viewReport")}
+                  </button>
+                ) : null}
               </div>
             </li>
           ))}

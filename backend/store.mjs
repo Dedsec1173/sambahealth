@@ -136,6 +136,11 @@ export const STORE_COLLECTIONS = [
   { key: "mediaErasures", collection: "mediaErasures", kind: "array", idOf: (value) => value?.id },
   // Clinic-side operational cashbook: revenue and expense entries per facility.
   { key: "clinicLedger", collection: "clinicLedger", kind: "array", idOf: (value) => value?.id },
+  // Care network: sample-collection bookings, PDF lab reports (served only to
+  // the patient, the issuing lab and the prescriber) and personal reminders.
+  { key: "labBookings", collection: "labBookings", kind: "array", idOf: (value) => value?.id },
+  { key: "labReports", collection: "labReports", kind: "array", idOf: (value) => value?.id },
+  { key: "patientReminders", collection: "patientReminders", kind: "array", idOf: (value) => value?.id },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */
@@ -250,6 +255,10 @@ export const STORE_INDEXES = [
     options: { name: "laborder_clinician_status" },
   },
   { collection: "labOrders", keys: { patientPhone: 1 }, options: { name: "laborder_patient" } },
+  { collection: "labBookings", keys: { labId: 1, status: 1 }, options: { name: "labbooking_lab_status" } },
+  { collection: "labBookings", keys: { patientPhone: 1 }, options: { name: "labbooking_patient" } },
+  { collection: "labReports", keys: { patientPhone: 1 }, options: { name: "labreport_patient" } },
+  { collection: "patientReminders", keys: { active: 1, nextAt: 1 }, options: { name: "reminder_due" } },
   {
     collection: "referrals",
     keys: { toClinicianId: 1, status: 1 },

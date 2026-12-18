@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -10,6 +11,8 @@ import 'package:samba_health/core/state/session.dart';
 import 'package:samba_health/data/api/samba_api.dart';
 import 'package:samba_health/data/local/local_store.dart';
 import 'package:samba_health/features/auth/verify_sheet.dart';
+
+import 'test_utils.dart';
 
 void main() {
   group('VerificationStatus.fromJson', () {
@@ -65,6 +68,7 @@ void main() {
     testWidgets('shows the error state when the code request fails',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
+      FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
       await initializeDateFormatting('en');
       final store = await LocalStore.open();
@@ -89,11 +93,13 @@ void main() {
 
       expect(find.textContaining('API'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await settleFontLoads(tester);
     });
 
     testWidgets('rejects a malformed code before calling the API',
         (tester) async {
       GoogleFonts.config.allowRuntimeFetching = false;
+      FlutterSecureStorage.setMockInitialValues({});
       SharedPreferences.setMockInitialValues({});
       await initializeDateFormatting('en');
       final store = await LocalStore.open();
@@ -118,6 +124,7 @@ void main() {
 
       expect(find.text('Enter the 6-digit code you received.'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await settleFontLoads(tester);
     });
   });
 }

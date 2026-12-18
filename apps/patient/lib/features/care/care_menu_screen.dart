@@ -13,6 +13,7 @@ class CareMenuScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final items = [
       _MenuItem(
         icon: Icons.event_available_rounded,
@@ -37,6 +38,26 @@ class CareMenuScreen extends StatelessWidget {
         route: '/results',
         tint: AppColors.claySoft,
         color: AppColors.clay,
+      ),
+      _MenuItem(
+        icon: Icons.science_rounded,
+        title: fr ? 'Laboratoires' : 'Laboratories',
+        subtitle: fr
+            ? 'Examens prescrits, labos proches, prise de rendez-vous'
+            : 'Ordered tests, nearby labs, book a sample visit',
+        route: '/labs',
+        tint: AppColors.mintSoft,
+        color: AppColors.leaf,
+      ),
+      _MenuItem(
+        icon: Icons.alarm_rounded,
+        title: fr ? 'Rappels' : 'Reminders',
+        subtitle: fr
+            ? 'Médicaments, examens et rendez-vous'
+            : 'Medicines, tests and visits',
+        route: '/reminders',
+        tint: AppColors.infoSoft,
+        color: AppColors.info,
       ),
       _MenuItem(
         icon: Icons.groups_2_rounded,

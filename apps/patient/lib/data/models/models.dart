@@ -1,3 +1,7 @@
+import 'care_network.dart';
+
+export 'care_network.dart';
+
 enum RecordKind { visit, prescription, lab, radiology, vaccine }
 
 enum ConsentStatus { active, expired, revoked }
@@ -270,12 +274,16 @@ class ChatMessage {
     required this.fromPatient,
     required this.text,
     required this.sentAt,
+    this.actions = const <CompanionAction>[],
   });
 
   final String id;
   final bool fromPatient;
   final String text;
   final DateTime sentAt;
+
+  /// What the assistant did during this turn (booking, reminder, refill...).
+  final List<CompanionAction> actions;
 }
 
 /// One persisted turn of the AI companion conversation (WS-3).
@@ -284,11 +292,13 @@ class CompanionThreadMessage {
     required this.role,
     required this.text,
     required this.at,
+    this.actions = const <CompanionAction>[],
   });
 
   final String role; // 'user' | 'assistant'
   final String text;
   final DateTime at;
+  final List<CompanionAction> actions;
 
   bool get fromPatient => role == 'user';
 
@@ -297,6 +307,7 @@ class CompanionThreadMessage {
       role: json['role'] as String? ?? 'assistant',
       text: json['text'] as String? ?? '',
       at: DateTime.tryParse(json['at'] as String? ?? '') ?? DateTime.now(),
+      actions: CompanionAction.listFrom(json['actions']),
     );
   }
 }
@@ -314,6 +325,7 @@ class CompanionReply {
     this.emergency = const <String>[],
     this.toolsUsed = const <String>[],
     this.model = '',
+    this.actions = const <CompanionAction>[],
   });
 
   final String reply;
@@ -322,6 +334,7 @@ class CompanionReply {
   final List<String> emergency;
   final List<String> toolsUsed;
   final String model;
+  final List<CompanionAction> actions;
 
   bool get isLive => engine == 'llm';
 
@@ -339,6 +352,7 @@ class CompanionReply {
           '$item',
       ],
       model: json['model'] as String? ?? '',
+      actions: CompanionAction.listFrom(json['actions']),
     );
   }
 }
@@ -480,6 +494,9 @@ class RefillRequest {
     this.facility = '',
     this.prescribedBy = '',
     this.note = '',
+    this.pharmacyId = '',
+    this.pharmacyName = '',
+    this.delivery = false,
   });
 
   final String id;
@@ -491,6 +508,11 @@ class RefillRequest {
   final String facility;
   final String prescribedBy;
   final String note;
+
+  /// The pharmacy the patient picked near them ('' when no preference).
+  final String pharmacyId;
+  final String pharmacyName;
+  final bool delivery;
 
   bool get isPending => status == 'pending';
 }
@@ -542,6 +564,12 @@ class ThreadMessage {
   bool get isAvailability => kind == 'availability';
   bool get isSurvey => kind == 'survey';
   bool get isSurveyResponse => kind == 'survey_response';
+
+  /// Automatic appointment reminder (14 days, 7 days, 1 day, 2 hours before)
+  /// with Confirm / Propose another time actions.
+  bool get isReminder => kind == 'reminder';
+  String get reminderResponse => meta['response'] as String? ?? '';
+  bool get reminderOpen => isReminder && reminderResponse.isEmpty;
   bool get surveyPending =>
       isSurvey && (meta['status'] as String? ?? 'pending') != 'completed';
 }

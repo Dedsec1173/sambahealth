@@ -101,10 +101,14 @@ import {
   appointmentReminderDue,
   appointmentReminderMarker,
   appointmentReminderTemplate,
+  dueReminderStage,
   normalizeNotificationPrefs,
   quietDeferralMs,
   updateNotificationPrefs,
 } from "./appointment-reminders.mjs";
+import { createCareNetwork } from "./care-network.mjs";
+import { normalizeLabProfile } from "./lab-catalog.mjs";
+import { normalizePharmacyProfile } from "./formulary.mjs";
 import { createPushSender } from "./push.mjs";
 import { queueMediaErasure, retryMediaErasures } from "./media-erasure-queue.mjs";
 import { paginateItems, parsePageRequest } from "./pagination.mjs";
@@ -657,6 +661,7 @@ const {
   describeDelivery,
   grantForCareLink,
   appointmentReminderDue,
+  dueReminderStage,
   appointmentReminderMarker,
   appointmentReminderTemplate,
   normalizeNotificationPrefs,
@@ -1148,7 +1153,7 @@ function pruneExpiredIdempotency(now = Date.now()) {
 }
 
 function idempotencyBodyLimit(path) {
-  return /\/(?:profile|avatar)(?:\/|$)/.test(path) ? MAX_MEDIA_JSON_BYTES : MAX_JSON_BYTES;
+  return /\/(?:profile|avatar|result)(?:\/|$)/.test(path) ? MAX_MEDIA_JSON_BYTES : MAX_JSON_BYTES;
 }
 
 /**
@@ -1342,6 +1347,57 @@ function ensureSeedClinicians() {
       createdAt: new Date().toISOString(),
     };
     changed = true;
+  }
+  // Local demo only: the seeded laboratory and pharmacy publish a profile so
+  // the patient app has a bookable lab and live stock to show.
+  if (DEMO_CLINICIANS) {
+    const lab = store.clinicians.bonanjo;
+    if (lab?.role === "lab" && !lab.labProfile) {
+      lab.labProfile = normalizeLabProfile({
+        lat: 4.0442,
+        lng: 9.6912,
+        address: "Rue Joss, Bonanjo",
+        city: "Douala",
+        phone: "677000300",
+        hours: { open: "07:30", close: "16:30", days: [1, 2, 3, 4, 5, 6] },
+        homeCollection: true,
+        published: true,
+        exams: [
+          { code: "nfs", price: 5000, turnaroundHours: 6 },
+          { code: "glycemie", price: 2000, turnaroundHours: 2 },
+          { code: "hba1c", price: 8000, turnaroundHours: 24 },
+          { code: "malaria", price: 2500, turnaroundHours: 2 },
+          { code: "creatinine", price: 3000, turnaroundHours: 6 },
+          { code: "ionogram", price: 6000, turnaroundHours: 6 },
+          { code: "lipids", price: 9000, turnaroundHours: 24 },
+          { code: "urine", price: 6000, turnaroundHours: 48 },
+          { code: "widal", price: 4000, turnaroundHours: 24 },
+        ],
+      }).profile;
+      changed = true;
+    }
+    const pharmacy = store.clinicians.deido;
+    if (pharmacy?.role === "pharmacist" && !pharmacy.pharmacyProfile) {
+      pharmacy.pharmacyProfile = normalizePharmacyProfile({
+        lat: 4.0612,
+        lng: 9.7094,
+        address: "Marché Deido",
+        city: "Douala",
+        phone: "677000200",
+        hours: "Daily 08:00–21:00",
+        delivery: true,
+        published: true,
+        stock: [
+          { name: "Amlodipine 5 mg", status: "in_stock", price: 1500 },
+          { name: "Paracetamol 500 mg", status: "in_stock", price: 500 },
+          { name: "Metformin 500 mg", status: "low", price: 1800 },
+          { name: "Coartem", status: "in_stock", price: 3500 },
+          { name: "Augmentin 1 g", status: "out", price: 6500 },
+          { name: "Losartan 50 mg", status: "in_stock", price: 2500 },
+        ],
+      }).profile;
+      changed = true;
+    }
   }
   for (const clinician of Object.values(store.clinicians || {})) {
     if (clinician.role === "doctor" && !clinician.availability) {
@@ -1651,7 +1707,50 @@ function readBody(req, limitBytes = MAX_JSON_BYTES) {
   });
 }
 
+const careNetwork = createCareNetwork({
+  getStore: () => store,
+  persist,
+  randomUUID,
+  send,
+  readBody,
+  sendDownload,
+  MAX_MEDIA_JSON_BYTES,
+  requirePatientAuth,
+  requireClinicianAuth,
+  walletByToken,
+  clinicianByToken,
+  bearerToken,
+  walletByPhone,
+  normalizePhone,
+  addLog,
+  integrityHash,
+  careFacilities,
+  findClinicianById,
+  clinicianDisplayNameLocal,
+  listPublicClinicians,
+  openSlotsFor,
+  activeCareLink,
+  activeNegotiation,
+  isWithinAvailability,
+  normalizeAvailability,
+  ensureLabOrders,
+  ensureRefills,
+  ensureAppointments,
+  ensureMessages,
+  threadIdFor,
+  postAvailabilityMessage,
+  formatWhenLabel,
+  syncWalletAppointment,
+  publicMessage,
+  canPatientMessageClinician,
+  patientCareTeam,
+  queueOutbox,
+  ensurePushTokens,
+  drainOutbox,
+});
+
 const routeRequest = createRoutes({
+  careNetwork,
   accountBalance,
   activeCareLink,
   activeNegotiation,
@@ -1886,6 +1985,8 @@ const server = createServer(async (req, res) => {
       return;
     }
 
+    // Laboratories, pharmacies, reminders: their own route table, tried first.
+    if (await careNetwork.route(req, res, { path, method, url })) return;
     const handled = await routeRequest(req, res, { path, method, url });
     if (handled) return;
 
@@ -2061,10 +2162,16 @@ server.listen(PORT, "0.0.0.0", () => {
     const appointmentTimer = setInterval(() => {
       void runAppointmentReminderSweep()
         .then((report) => {
-          if (report.queued) {
+          if (report.queued || report.messages) {
             process.stdout.write(
-              `[reminders] queued ${report.queued} appointment reminder(s)\n`,
+              `[reminders] ${report.messages || 0} appointment reminder message(s), ${report.queued} delivery(ies) queued\n`,
             );
+          }
+          return careNetwork.runPersonalReminderSweep();
+        })
+        .then((report) => {
+          if (report?.due) {
+            process.stdout.write(`[reminders] ${report.due} personal reminder(s) due\n`);
           }
         })
         .catch((error) => {

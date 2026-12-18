@@ -238,6 +238,29 @@ class SambaApi {
     return _decode(response);
   }
 
+  /// JSON GET with optional query parameters, for feature extensions such as
+  /// `care_network_api.dart` that live outside this file.
+  Future<Map<String, dynamic>> getJson(
+    String path, [
+    Map<String, String>? query,
+  ]) async {
+    final uri = Uri.parse('$baseUrl$path').replace(
+      queryParameters: query == null || query.isEmpty ? null : query,
+    );
+    final response = await http
+        .get(uri, headers: _headers)
+        .timeout(const Duration(seconds: 20));
+    return _decode(response);
+  }
+
+  Future<Map<String, dynamic>> postJson(
+    String path,
+    Map<String, dynamic> body, {
+    String? idempotencyKey,
+  }) => _post(path, body, idempotencyKey: idempotencyKey);
+
+  Future<Map<String, dynamic>> deleteJson(String path) => _delete(path);
+
   Future<bool> ping() async {
     try {
       final response = await http
@@ -474,8 +497,18 @@ class SambaApi {
   /// record server-side; the client only sends the question. Throws when the
   /// assistant is unavailable so the UI can show that honestly instead of a
   /// canned answer.
-  Future<CompanionReply> askCompanion(String prompt) async {
-    final json = await _post('/v1/companion', {'prompt': prompt});
+  /// One companion turn. [lat]/[lng] (when location is already allowed) let
+  /// the assistant sort labs and pharmacies by distance.
+  Future<CompanionReply> askCompanion(
+    String prompt, {
+    double? lat,
+    double? lng,
+  }) async {
+    final json = await _post('/v1/companion', {
+      'prompt': prompt,
+      if (lat != null && lng != null) 'lat': lat,
+      if (lat != null && lng != null) 'lng': lng,
+    });
     return CompanionReply.fromJson(json);
   }
 
@@ -989,6 +1022,9 @@ RefillRequest refillRequestFromJson(Map<String, dynamic> json) {
     facility: json['facility'] as String? ?? '',
     prescribedBy: json['prescribedBy'] as String? ?? '',
     note: json['note'] as String? ?? '',
+    pharmacyId: json['pharmacyId'] as String? ?? '',
+    pharmacyName: json['pharmacyName'] as String? ?? '',
+    delivery: json['delivery'] == true,
   );
 }
 

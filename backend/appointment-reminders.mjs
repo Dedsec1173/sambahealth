@@ -12,6 +12,28 @@ export const DEFAULT_TIME_ZONE = "Africa/Douala";
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+/**
+ * When a confirmed visit is announced, furthest first. The patient can switch
+ * any stage off in their preferences (`reminderLeads`).
+ */
+export const REMINDER_STAGES = [
+  { id: "14d", leadMs: 14 * DAY_MS },
+  { id: "7d", leadMs: 7 * DAY_MS },
+  { id: "1d", leadMs: DAY_MS },
+  { id: "2h", leadMs: 2 * HOUR_MS },
+];
+export const DEFAULT_REMINDER_LEADS = REMINDER_STAGES.map((stage) => stage.id);
+
+/** Known stage ids in canonical order, or null when the input is not a list. */
+export function normalizeReminderLeads(value) {
+  if (!Array.isArray(value)) return null;
+  const wanted = new Set(value.map((item) => String(item)));
+  return DEFAULT_REMINDER_LEADS.filter((id) => wanted.has(id));
+}
+
 export function normalizeNotificationPrefs(raw = {}) {
   const source = raw && typeof raw === "object" ? raw : {};
   const quiet = source.quietHours && typeof source.quietHours === "object" ? source.quietHours : {};
@@ -21,6 +43,7 @@ export function normalizeNotificationPrefs(raw = {}) {
     appointmentReminders: source.appointmentReminders !== false,
     quietHours: { start, end: start === end ? DEFAULT_QUIET_HOURS.end : end },
     timeZone: validTimeZone(source.timeZone) ? String(source.timeZone) : DEFAULT_TIME_ZONE,
+    reminderLeads: normalizeReminderLeads(source.reminderLeads) ?? [...DEFAULT_REMINDER_LEADS],
   };
 }
 
@@ -54,6 +77,16 @@ export function updateNotificationPrefs(current, patch) {
   if ("timeZone" in patch && !validTimeZone(patch.timeZone)) {
     return { ok: false, error: "timeZone must be an IANA name such as Africa/Douala." };
   }
+  if (
+    "reminderLeads" in patch &&
+    (!Array.isArray(patch.reminderLeads) ||
+      patch.reminderLeads.some((id) => !DEFAULT_REMINDER_LEADS.includes(String(id))))
+  ) {
+    return {
+      ok: false,
+      error: `reminderLeads must list stages among ${DEFAULT_REMINDER_LEADS.join(", ")}.`,
+    };
+  }
 
   const next = {
     appointmentReminders:
@@ -63,6 +96,8 @@ export function updateNotificationPrefs(current, patch) {
       end: "quietEnd" in patch ? String(patch.quietEnd) : base.quietHours.end,
     },
     timeZone: "timeZone" in patch ? String(patch.timeZone) : base.timeZone,
+    reminderLeads:
+      "reminderLeads" in patch ? normalizeReminderLeads(patch.reminderLeads) : base.reminderLeads,
   };
   if (next.quietHours.start === next.quietHours.end) {
     return { ok: false, error: "Quiet hours must start and end at different times." };
@@ -114,8 +149,32 @@ export function appointmentReminderDue(appointment, now = Date.now(), leadMs = A
   return delta > 0 && delta <= leadMs;
 }
 
-export function appointmentReminderMarker(appointment) {
-  return `${appointment?.id || ""}:${appointment?.when || ""}`;
+export function appointmentReminderMarker(appointment, stage = "") {
+  const base = `${appointment?.id || ""}:${appointment?.when || ""}`;
+  return stage ? `${base}:${stage}` : base;
+}
+
+/**
+ * The reminder stage to send now, or null.
+ *
+ * Only the closest stage whose window is open counts, so a visit booked three
+ * days out gets one "coming up" reminder (the 7-day stage) rather than a late
+ * 14-day one too. Markers carry the visit time, so a moved visit is announced
+ * again.
+ */
+export function dueReminderStage(appointment, now = Date.now(), leads = DEFAULT_REMINDER_LEADS) {
+  if (!appointment || appointment.status !== "approved") return null;
+  const when = Date.parse(String(appointment.when || ""));
+  if (!Number.isFinite(when)) return null;
+  const delta = when - now;
+  if (delta <= 0) return null;
+  let current = null;
+  for (const stage of REMINDER_STAGES) {
+    if ((leads || []).includes(stage.id) && delta <= stage.leadMs) current = stage;
+  }
+  if (!current) return null;
+  const sent = Array.isArray(appointment.remindersSent) ? appointment.remindersSent : [];
+  return sent.includes(appointmentReminderMarker(appointment, current.id)) ? null : current.id;
 }
 
 export function appointmentReminderTemplate({
@@ -125,6 +184,7 @@ export function appointmentReminderTemplate({
   facility = "",
   when,
   timeZone = DEFAULT_TIME_ZONE,
+  stage = "",
 } = {}) {
   const lang = String(language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
   const date = new Date(when);
@@ -142,12 +202,18 @@ export function appointmentReminderTemplate({
   const doctor = String(clinicianName || "").trim();
   const place = String(facility || "").trim();
 
+  const leadFr = { "14d": "dans deux semaines", "7d": "dans une semaine", "1d": "demain", "2h": "dans deux heures" }[stage] || "";
+  const leadEn = { "14d": "in two weeks", "7d": "in one week", "1d": "tomorrow", "2h": "in two hours" }[stage] || "";
+
   if (lang === "fr") {
     return {
       language: "fr",
       title: "Rappel de rendez-vous",
       body: `Bonjour ${first || "à vous"}, rappel de votre rendez-vous avec ${doctor} à ${place} le ${label}.`,
       sms: `Rappel Samba Health : ${doctor} à ${place} le ${label}.`,
+      message:
+        `Rappel${leadFr ? ` : votre visite est ${leadFr}` : ""}. Rendez-vous avec ${doctor} à ${place} le ${label}. ` +
+        "Touchez Confirmer pour confirmer votre présence, ou proposez un autre horaire.",
     };
   }
   return {
@@ -155,5 +221,8 @@ export function appointmentReminderTemplate({
     title: "Visit reminder",
     body: `Hello ${first || "there"}, this is a reminder of your visit with ${doctor} at ${place} on ${label}.`,
     sms: `Samba Health reminder: ${doctor} at ${place} on ${label}.`,
+    message:
+      `Reminder${leadEn ? `: your visit is ${leadEn}` : ""}. You are seeing ${doctor} at ${place} on ${label}. ` +
+      "Tap Confirm to confirm you will come, or propose another time.",
   };
 }

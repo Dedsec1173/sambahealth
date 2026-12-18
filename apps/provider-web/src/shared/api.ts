@@ -40,6 +40,18 @@ async function request(path: string, init?: RequestInit) {
   return body;
 }
 
+/** Authenticated binary download (lab report PDFs). */
+async function requestBlob(path: string): Promise<Blob> {
+  const response = await fetch(`${API_URL}${path}`, {
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+  });
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    throw new Error((body as { error?: string }).error || "Download failed");
+  }
+  return response.blob();
+}
+
 /** Same transport as `request`, but with an explicit response type (WS-4). */
 async function requestTyped<T>(path: string, init?: RequestInit): Promise<T> {
   return (await request(path, init)) as T;
@@ -321,6 +333,41 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  downloadLabReport: (id: string) => requestBlob(`/v1/lab-reports/${encodeURIComponent(id)}`),
+
+  // --- laboratory workspace -------------------------------------------------
+  labWorkspaceProfile: () =>
+    requestTyped<{ profile: LabProfile; name: string; catalog: LabCatalogExam[] }>(
+      "/v1/lab-workspace/profile",
+    ),
+  saveLabWorkspaceProfile: (profile: Partial<LabProfile>) =>
+    requestTyped<{ profile: LabProfile }>("/v1/lab-workspace/profile", {
+      method: "PUT",
+      body: JSON.stringify(profile),
+    }),
+  labQueue: (status = "active") =>
+    requestTyped<{ bookings: LabQueueBooking[] }>(
+      `/v1/lab-workspace/bookings${status ? `?status=${encodeURIComponent(status)}` : ""}`,
+    ),
+  labBookingAction: (
+    id: string,
+    action: "confirm" | "decline" | "sample" | "result",
+    body: Record<string, unknown> = {},
+  ) =>
+    requestTyped<{ booking: LabQueueBooking }>(
+      `/v1/lab-workspace/bookings/${encodeURIComponent(id)}/${action}`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
+
+  // --- pharmacy profile and stock ------------------------------------------
+  pharmacyProfile: () =>
+    requestTyped<{ profile: PharmacyProfile; name: string }>("/v1/pharmacist/profile"),
+  savePharmacyProfile: (profile: Partial<PharmacyProfile>) =>
+    requestTyped<{ profile: PharmacyProfile }>("/v1/pharmacist/profile", {
+      method: "PUT",
+      body: JSON.stringify(profile),
+    }),
+
   closeLabOrder: (id: string, status: "completed" | "cancelled") =>
     requestTyped<{ order: LabOrder }>(
       `/v1/provider/lab-orders/${encodeURIComponent(id)}/close`,
@@ -602,6 +649,8 @@ export type ReminderDelivery = {
 
 /** A lab result that already sits in a consented patient's wallet. */
 export type ProviderLab = ClinicalRecord & {
+  /** Set when the laboratory attached a PDF report. */
+  reportId?: string | null;
   patientPhone: string;
   patientName: string;
   patientSambaId: string;
@@ -626,6 +675,95 @@ export type LabOrder = {
   createdAt: string;
   closedAt: string | null;
   closedBy: string | null;
+  /** Catalog exam codes found in the order text (NFS, glycémie…). */
+  exams?: string[];
+  resultRecordId?: string | null;
+  resultLab?: string;
+  /** Where the patient booked the sample, and how far the lab has got. */
+  labBooking?: {
+    id: string;
+    labName: string;
+    when: string;
+    status: LabBookingStatus;
+    reportId: string | null;
+  } | null;
+};
+
+export type LabBookingStatus =
+  | "requested"
+  | "confirmed"
+  | "sample_received"
+  | "completed"
+  | "declined"
+  | "cancelled";
+
+export type LabCatalogExam = {
+  code: string;
+  name: string;
+  nameFr: string;
+  sample: string;
+  fasting: boolean;
+};
+
+export type LabExamOffer = { code: string; price: number | null; turnaroundHours: number | null };
+
+export type LabHours = { open: string; close: string; days: number[] };
+
+export type LabProfile = {
+  lat: number | null;
+  lng: number | null;
+  address: string;
+  city: string;
+  phone: string;
+  hours: LabHours;
+  exams: LabExamOffer[];
+  homeCollection: boolean;
+  slotCapacity: number;
+  published: boolean;
+  updatedAt?: string;
+};
+
+export type LabQueueBooking = {
+  id: string;
+  labId: string;
+  labName: string;
+  patientName: string;
+  patientSambaId: string;
+  exams: { code: string; name: string; nameFr: string; price: number | null; fasting?: boolean }[];
+  totalPrice: number;
+  when: string;
+  status: LabBookingStatus;
+  labOrderId: string | null;
+  prescriberName: string;
+  note: string;
+  resultRecordId: string | null;
+  reportId: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type StockStatus = "in_stock" | "low" | "out";
+
+export type PharmacyStockItem = {
+  name: string;
+  medicationId?: string | null;
+  status: StockStatus;
+  price: number | null;
+};
+
+export type PharmacyProfile = {
+  lat: number | null;
+  lng: number | null;
+  address: string;
+  city: string;
+  phone: string;
+  hours: string;
+  onDuty: boolean;
+  delivery: boolean;
+  stock: PharmacyStockItem[];
+  published: boolean;
+  stockUpdatedAt?: string | null;
+  updatedAt?: string;
 };
 
 export type ReferralUrgency = "routine" | "soon" | "urgent";

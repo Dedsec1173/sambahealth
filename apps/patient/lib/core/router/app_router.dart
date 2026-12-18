@@ -10,10 +10,13 @@ import '../../features/care/care_menu_screen.dart';
 import '../../features/care/care_team_screen.dart';
 import '../../features/care/find_care_screen.dart';
 import '../../features/care/medications_hub_screen.dart';
+import '../../features/care/reminders_screen.dart';
 import '../../features/care/results_hub_screen.dart';
 import '../../features/care/visits_hub_screen.dart';
 import '../../features/companion/companion_screen.dart';
 import '../../features/consent/consent_screen.dart';
+import '../../features/labs/lab_detail_screen.dart';
+import '../../features/labs/labs_screen.dart';
 import '../../features/messages/messages_screen.dart';
 import '../../features/messages/new_message_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
@@ -90,6 +93,32 @@ final routerProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: _rootKey,
         path: '/find-care',
         builder: (context, state) => const FindCareScreen(),
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/labs',
+        builder: (context, state) =>
+            LabsScreen(orderId: state.uri.queryParameters['order']),
+        routes: [
+          GoRoute(
+            parentNavigatorKey: _rootKey,
+            path: 'lab/:labId',
+            builder: (context, state) {
+              final exams = state.uri.queryParameters['exams'] ?? '';
+              return LabDetailScreen(
+                labId: state.pathParameters['labId']!,
+                examCodes: exams.isEmpty ? const [] : exams.split(','),
+                orderId: state.uri.queryParameters['order'],
+              );
+            },
+          ),
+        ],
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/reminders',
+        builder: (context, state) =>
+            RemindersScreen(initialText: state.uri.queryParameters['text']),
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,

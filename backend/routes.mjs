@@ -7,6 +7,7 @@
  * before sending the 404 fallback.
  */
 import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
+import { matchExams } from "./lab-catalog.mjs";
 
 // Account creation had no limit: sign-in was locked after five wrong PINs, but a
 // single client could still create wallets in bulk. Generous on purpose — one
@@ -59,6 +60,7 @@ export function createRoutes(deps) {
     canPatientMessageClinician,
     canRespond,
     careFacilities,
+    careNetwork,
     careRelationshipExists,
     certificationStamp,
     checkOtpSendRate,
@@ -575,44 +577,19 @@ export function createRoutes(deps) {
         return true;
       }
       const body = await readBody(req);
-      const recordId = String(body.recordId || "").trim();
-      const note = String(body.note || "").trim();
-      const record = (wallet.records || []).find((item) => item.id === recordId);
-      if (!record || record.kind !== "prescription") {
-        send(res, 404, { error: "Choose a medication from your wallet to refill." });
+      // One implementation for the app and the AI companion: the request can
+      // carry the pharmacy the patient picked near them (pharmacyId).
+      const result = careNetwork.createRefill(wallet, {
+        recordId: String(body.recordId || "").trim(),
+        note: body.note,
+        pharmacyId: body.pharmacyId,
+        delivery: body.delivery === true,
+      });
+      if (!result.ok) {
+        send(res, result.status || 400, { error: result.error });
         return true;
       }
-      ensureRefills();
-      const pending = store.refillRequests.find(
-        (item) =>
-          item.patientPhone === wallet.auth.phone &&
-          item.recordId === recordId &&
-          item.status === "pending",
-      );
-      if (pending) {
-        send(res, 409, { error: "A refill request for this medicine is already pending." });
-        return true;
-      }
-      const request = {
-        id: randomUUID(),
-        patientPhone: wallet.auth.phone,
-        patientName: wallet.patient.fullName,
-        patientSambaId: wallet.patient.sambaId,
-        recordId: record.id,
-        medication: record.title,
-        dose: record.subtitle || record.details?.Dose || "",
-        facility: record.facility || "",
-        prescribedBy: record.actor || "",
-        note,
-        status: "pending",
-        requestedAt: new Date().toISOString(),
-        decidedAt: null,
-        decidedBy: null,
-      };
-      store.refillRequests.unshift(request);
-      addLog(wallet, wallet.patient.fullName, `Requested refill for ${record.title}`);
-      persist();
-      send(res, 201, { refillRequest: request, wallet: walletPayload(wallet) });
+      send(res, 201, { refillRequest: result.refillRequest, wallet: walletPayload(wallet) });
       return true;
     }
 
@@ -628,9 +605,14 @@ export function createRoutes(deps) {
       // The pharmacy counter is a shared queue by design, but a doctor must only
       // see refills for patients they actually have a care relationship with.
       const roster = new Set(liveCareLinksForClinician(clinician.id).map((item) => item.patientPhone));
+      // A pharmacy sees requests sent to it plus those with no pharmacy chosen.
       const items = store.refillRequests
         .filter((item) => (status === "all" ? true : item.status === status))
         .filter((item) => clinician.role !== "doctor" || roster.has(item.patientPhone))
+        .filter(
+          (item) =>
+            clinician.role !== "pharmacist" || !item.pharmacyId || item.pharmacyId === clinician.id,
+        )
         .sort((a, b) => String(b.requestedAt).localeCompare(String(a.requestedAt)));
       send(res, 200, { refillRequests: items });
       return true;
@@ -652,6 +634,14 @@ export function createRoutes(deps) {
       }
       if (request.status !== "pending") {
         send(res, 409, { error: "This refill request was already decided." });
+        return true;
+      }
+      if (
+        clinician.role === "pharmacist" &&
+        request.pharmacyId &&
+        request.pharmacyId !== clinician.id
+      ) {
+        send(res, 403, { error: "The patient sent this refill to another pharmacy." });
         return true;
       }
       if (clinician.role === "doctor" && !activeCareLink(clinician.id, request.patientPhone)) {
@@ -1808,7 +1798,7 @@ export function createRoutes(deps) {
         .toLowerCase();
       const mine = store.labOrders.filter((item) => item.clinicianId === clinician.id);
       const orders = status ? mine.filter((item) => item.status === status) : mine;
-      send(res, 200, { orders: sortLabOrders(orders) });
+      send(res, 200, { orders: careNetwork.withLabProgress(sortLabOrders(orders)) });
       return true;
     }
 
@@ -1848,6 +1838,8 @@ export function createRoutes(deps) {
         patientName: wallet.patient.fullName || "Patient",
         patientSambaId: wallet.patient.sambaId || "",
         test: parsed.value.test,
+        // Catalog exams named in the order, so the patient app can find labs.
+        exams: matchExams(parsed.value.test),
         reason: parsed.value.reason,
         priority: parsed.value.priority,
         status: "pending",
@@ -3854,6 +3846,7 @@ export function createRoutes(deps) {
             role: turn.role,
             text: turn.text,
             at: turn.at,
+            actions: Array.isArray(turn.actions) ? turn.actions : [],
           })),
           updatedAt: thread.updatedAt,
         });
@@ -3912,7 +3905,13 @@ export function createRoutes(deps) {
       const history = thread.messages.length
         ? threadHistoryTurns(thread).slice(-AI_CONFIG.maxHistory)
         : sanitizeHistory(body.messages, AI_CONFIG.maxHistory);
-      const context = companionRecordContext(wallet);
+      // The record plus lab orders and reminders, and the actions the agent may
+      // take for this patient only (book, remind, refill, search, message).
+      const context = {
+        ...companionRecordContext(wallet),
+        ...careNetwork.companionContextExtras(wallet),
+      };
+      const actions = careNetwork.companionActions(wallet, { lat: body.lat, lng: body.lng });
 
       // Reserve the slot up front so a burst cannot slip past the daily cap;
       // released again if the provider call fails.
@@ -3948,6 +3947,7 @@ export function createRoutes(deps) {
             context,
             prompt,
             history,
+            actions,
             stream: true,
             signal: abort.signal,
             onDelta: (text) => writeEvent({ delta: text }),
@@ -3957,6 +3957,7 @@ export function createRoutes(deps) {
             engine: "llm",
             emergency: result.emergency,
             tools: result.toolsUsed,
+            actions: result.actions,
             model: result.model,
           });
           thread.usage.costUsd = Number(thread.usage.costUsd || 0) + Number(result.estimatedCostUsd || 0);
@@ -3967,6 +3968,7 @@ export function createRoutes(deps) {
             language: result.language,
             emergency: result.emergency,
             toolsUsed: result.toolsUsed,
+            actions: result.actions,
             model: result.model,
             guardrailCorrected: result.guardrailCorrected,
           });
@@ -4001,12 +4003,13 @@ export function createRoutes(deps) {
       }
 
       try {
-        const result = await runCompanionAgent({ context, prompt, history });
+        const result = await runCompanionAgent({ context, prompt, history, actions });
         appendCompanionTurn(thread, "user", prompt);
         appendCompanionTurn(thread, "assistant", result.reply, {
           engine: "llm",
           emergency: result.emergency,
           tools: result.toolsUsed,
+          actions: result.actions,
           model: result.model,
         });
         thread.usage.costUsd = Number(thread.usage.costUsd || 0) + Number(result.estimatedCostUsd || 0);
@@ -4017,6 +4020,7 @@ export function createRoutes(deps) {
           language: result.language,
           emergency: result.emergency,
           toolsUsed: result.toolsUsed,
+          actions: result.actions,
           model: result.model,
           guardrailCorrected: result.guardrailCorrected,
         });
