@@ -1417,7 +1417,13 @@ export function createRoutes(deps) {
         send(res, 400, { error: "Choose a 6-digit PIN." });
         return true;
       }
-      if (!["doctor", "pharmacist", "lab", "admin"].includes(role)) {
+      // Admin accounts bypass care links and open the admin routes, so the
+      // public sign-up must never create one. Operators provision them.
+      if (role === "admin") {
+        send(res, 403, { error: "Admin accounts cannot be created from the sign-up form." });
+        return true;
+      }
+      if (!["doctor", "pharmacist", "lab"].includes(role)) {
         send(res, 400, { error: "Unsupported clinician role." });
         return true;
       }

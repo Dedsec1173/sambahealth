@@ -190,6 +190,17 @@ after(async () => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
+test("the public sign-up cannot create an admin account", async () => {
+  const res = await call("POST", "/v1/auth/provider/register", {
+    body: { ...OTHER_DOCTOR, username: "selfadmin", licenseNumber: "CM-SELF-ADMIN", role: "admin" },
+  });
+  assert.equal(res.status, 403, JSON.stringify(res.json));
+  const login = await call("POST", "/v1/auth/provider", {
+    body: { username: "selfadmin", pin: OTHER_DOCTOR.pin },
+  });
+  assert.equal(login.status, 401, "no account was created");
+});
+
 test("provider routes require a clinician token", async () => {
   const overview = await call("GET", "/v1/provider/overview");
   assert.equal(overview.status, 401);
