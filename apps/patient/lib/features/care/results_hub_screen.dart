@@ -173,7 +173,7 @@ class ResultsHubScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${DateFormat.yMMMd(locale).format(labs[i].date)} · ${labs[i].facility}',
+                              '${DateFormat.yMMMd(locale).format(doualaDisplay(labs[i].date))} · ${labs[i].facility}',
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 fontSize: 13,

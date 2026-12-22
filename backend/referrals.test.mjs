@@ -7,7 +7,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   REFERRAL_LIMITS,
+  canClose,
   canRespond,
+  canWithdraw,
   isDuplicateReferral,
   normalizeReferralInput,
   resolveReferralTarget,
@@ -93,6 +95,20 @@ test("canRespond only allows the addressee while the referral is pending", () =>
   assert.equal(canRespond(referral, "clin-nkomo").status, 403);
   assert.equal(canRespond({ ...referral, status: "accepted" }, "clin-mballa").status, 409);
   assert.equal(canRespond(null, "clin-mballa").status, 404);
+});
+
+test("canWithdraw and canClose stay with the sender and the open status", () => {
+  const pending = { fromClinicianId: "clin-nkomo", status: "pending" };
+  assert.equal(canWithdraw(pending, "clin-nkomo").ok, true);
+  assert.equal(canWithdraw(pending, "clin-mballa").status, 403);
+  assert.equal(canWithdraw({ ...pending, status: "accepted" }, "clin-nkomo").status, 409);
+  assert.equal(canWithdraw(null, "clin-nkomo").status, 404);
+
+  const accepted = { fromClinicianId: "clin-nkomo", status: "accepted" };
+  assert.equal(canClose(accepted, "clin-nkomo").ok, true);
+  assert.equal(canClose(accepted, "clin-mballa").status, 403);
+  assert.equal(canClose({ ...accepted, status: "pending" }, "clin-nkomo").status, 409);
+  assert.equal(canClose(null, "clin-nkomo").status, 404);
 });
 
 test("responseStatus maps accept/decline and nothing else", () => {

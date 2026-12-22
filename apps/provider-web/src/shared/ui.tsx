@@ -91,7 +91,7 @@ export function StatusPill({ status, label }: { status: string; label?: string }
   const tone =
     status === "approved" || status === "active" || status === "fulfilled"
       ? "ok"
-      : status === "declined" || status === "cancelled" || status === "revoked" || status === "expired"
+      : status === "declined" || status === "cancelled" || status === "revoked" || status === "expired" || status === "stopped" || status === "withdrawn"
         ? "warn"
         : "pending";
   return <span className={`statusPill is-${tone}`}>{label || status}</span>;

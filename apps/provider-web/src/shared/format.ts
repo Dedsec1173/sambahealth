@@ -26,17 +26,28 @@ export function mediaUrl(path?: string): string {
   return `${apiBase()}${path}`;
 }
 
+/** Every clinic time is shown in Douala time (UTC+1, no daylight saving). */
+export const CLINIC_TIME_ZONE = "Africa/Douala";
+
+/** A naive timestamp without an offset is Douala wall-clock, not browser time. */
+function withDoualaOffset(value: string): string {
+  const text = value.trim();
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(text)) return text;
+  return `${text}+01:00`;
+}
+
 function parseDate(value?: string | null): Date | null {
   if (!value) return null;
-  const stamp = new Date(value);
+  const stamp = new Date(withDoualaOffset(value));
   return Number.isNaN(stamp.getTime()) ? null : stamp;
 }
 
-/** `"2026-10-07T09:00:00"` -> localized date + time, or "" when absent/invalid. */
+/** `"2026-10-07T09:00:00"` -> localized date + time in Douala, or "" when invalid. */
 export function formatDateTime(value?: string | null, locale = "en-GB"): string {
   const stamp = parseDate(value);
   if (!stamp) return "";
   return stamp.toLocaleString(locale, {
+    timeZone: CLINIC_TIME_ZONE,
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -45,18 +56,24 @@ export function formatDateTime(value?: string | null, locale = "en-GB"): string 
   });
 }
 
-/** Date only. */
+/** Date only, in Douala time. */
 export function formatDate(value?: string | null, locale = "en-GB"): string {
   const stamp = parseDate(value);
   if (!stamp) return "";
-  return stamp.toLocaleDateString(locale, { day: "numeric", month: "short", year: "numeric" });
+  return stamp.toLocaleDateString(locale, {
+    timeZone: CLINIC_TIME_ZONE,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 }
 
-/** Clinic-facing label: "Wed 7 Oct 2026, 09:00". */
+/** Clinic-facing label: "Wed 7 Oct 2026, 09:00" in Douala time. */
 export function formatWhen(value?: string | null): string {
   const stamp = parseDate(value);
   if (!stamp) return String(value || "");
   return stamp.toLocaleString("en-GB", {
+    timeZone: CLINIC_TIME_ZONE,
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -102,9 +119,34 @@ export function relativeTime(value?: string | null, now = Date.now()): string {
   return days === 1 ? "yesterday" : `${days} days ago`;
 }
 
-/** `"2026-10-07T09:00"` for a `datetime-local` input from an ISO instant. */
+/** `"2026-10-07T09:00"` (Douala wall-clock) for a `datetime-local` input. */
 export function toLocalInputValue(value?: string | null): string {
-  return value ? String(value).slice(0, 16) : "";
+  const stamp = parseDate(value);
+  if (!stamp) return "";
+  const parts: Record<string, string> = {};
+  for (const part of new Intl.DateTimeFormat("en-CA", {
+    timeZone: CLINIC_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(stamp)) {
+    if (part.type !== "literal") parts[part.type] = part.value;
+  }
+  return `${parts.year}-${parts.month}-${parts.day}T${parts.hour}:${parts.minute}`;
+}
+
+/** Read a `datetime-local` value as Douala wall-clock and return the ISO instant. */
+export function toClinicInstant(value?: string | null): string {
+  const text = String(value || "").trim();
+  if (!text) return "";
+  const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(text)
+    ? `${text}:00+01:00`
+    : withDoualaOffset(text);
+  const stamp = new Date(normalized);
+  return Number.isNaN(stamp.getTime()) ? "" : stamp.toISOString();
 }
 
 /** Weekday names, indexed 0 = Sunday to match the API. */

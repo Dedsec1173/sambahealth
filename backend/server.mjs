@@ -127,7 +127,9 @@ import {
 import { careLinkIsLive, daysLeft, grantForCareLink, grantIsLive } from "./consent-liveness.mjs";
 import { closeStatus, normalizeLabOrder, sortLabOrders } from "./lab-orders.mjs";
 import {
+  canClose,
   canRespond,
+  canWithdraw,
   isDuplicateReferral,
   normalizeReferralInput,
   resolveReferralTarget,
@@ -1771,8 +1773,10 @@ const routeRequest = createRoutes({
   buildReadableExport,
   buildThreadSummary,
   canClinicianMessagePatient,
+  canClose,
   canPatientMessageClinician,
   canRespond,
+  canWithdraw,
   careFacilities,
   careRelationshipExists,
   certificationStamp,

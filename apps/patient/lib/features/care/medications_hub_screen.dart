@@ -36,9 +36,24 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
     });
   }
 
+  bool _hasPendingRefill(HealthEvent med) => ref
+      .read(walletProvider)
+      .refillRequests
+      .any((item) => item.recordId == med.id && item.isPending);
+
   Future<void> _requestRefill(HealthEvent med) async {
     final l10n = context.l10n;
     final fr = Localizations.localeOf(context).languageCode == 'fr';
+    // A pending request is shown on the card before the patient picks a
+    // pharmacy; never walk through the picker for a refill that is blocked.
+    if (_hasPendingRefill(med)) {
+      setState(() {
+        _message = fr
+            ? 'Une demande de renouvellement est déjà en attente pour ${med.title}.'
+            : 'A refill request for ${med.title} is already pending.';
+      });
+      return;
+    }
     // Step 1: pick a pharmacy near the patient that has the medicine.
     final choice = await Navigator.of(context).push<PharmacyChoice>(
       MaterialPageRoute(
@@ -161,7 +176,9 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                             ),
                           ),
                           Text(
-                            DateFormat.MMMd(locale).format(item.requestedAt),
+                            DateFormat.MMMd(
+                              locale,
+                            ).format(doualaDisplay(item.requestedAt)),
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontSize: 12,
@@ -209,7 +226,7 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              '${meds[i].facility} · ${DateFormat.yMMMd(locale).format(meds[i].date)}',
+                              '${meds[i].facility} · ${DateFormat.yMMMd(locale).format(doualaDisplay(meds[i].date))}',
                               style: GoogleFonts.manrope(
                                 fontSize: 12.5,
                                 color: AppColors.muted,
@@ -243,12 +260,18 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: FilledButton(
-                                    onPressed: _busyId == meds[i].id
+                                    onPressed:
+                                        _busyId == meds[i].id ||
+                                            _hasPendingRefill(meds[i])
                                         ? null
                                         : () => _requestRefill(meds[i]),
                                     child: Text(
                                       _busyId == meds[i].id
                                           ? l10n.sendingProposal
+                                          : _hasPendingRefill(meds[i])
+                                          ? (fr
+                                                ? 'Renouvellement en attente'
+                                                : 'Refill pending')
                                           : l10n.requestRefill,
                                     ),
                                   ),

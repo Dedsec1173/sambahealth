@@ -323,23 +323,67 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     }
   }
 
+  Future<void> _acceptProposal() async {
+    final negotiation = _negotiation;
+    if (negotiation == null || !negotiation.isNegotiating || _busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(walletProvider.notifier)
+          .negotiateAppointment(
+            appointmentId: negotiation.id,
+            action: 'confirm',
+          );
+      await _load();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            _fr
+                ? 'Horaire accepté. Le rendez-vous est confirmé.'
+                : 'Time accepted. Your visit is confirmed.',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
   Future<void> _proposeAlternate() async {
     final negotiation = _negotiation;
     if (negotiation == null || !negotiation.isNegotiating) return;
-    final now = DateTime.now();
+    final today = doualaToday();
+    final wall = doualaDisplay(negotiation.when);
+    final current = DateTime(
+      wall.year,
+      wall.month,
+      wall.day,
+      wall.hour,
+      wall.minute,
+    );
+    final ahead = doualaWallClockToUtc(current).isAfter(DateTime.now().toUtc());
     final day = await showDatePicker(
       context: context,
-      initialDate: negotiation.when.isAfter(now)
-          ? negotiation.when
-          : now.add(const Duration(days: 1)),
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 180)),
+      initialDate: ahead
+          ? current
+          : today.add(const Duration(days: 1)),
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 180)),
       helpText: _fr ? 'Proposer un autre jour' : 'Suggest another day',
     );
     if (day == null || !mounted) return;
     final time = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(negotiation.when),
+      initialTime: TimeOfDay.fromDateTime(current),
       helpText: _fr ? 'Proposer un autre horaire' : 'Suggest another time',
     );
     if (time == null || !mounted) return;
@@ -416,12 +460,12 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     final fr = _fr;
     String? when;
     if (action == 'reschedule') {
-      final now = DateTime.now();
+      final today = doualaToday();
       final day = await showDatePicker(
         context: context,
-        initialDate: now.add(const Duration(days: 1)),
-        firstDate: DateTime(now.year, now.month, now.day),
-        lastDate: now.add(const Duration(days: 180)),
+        initialDate: today.add(const Duration(days: 1)),
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 180)),
         helpText: fr ? 'Proposer un autre jour' : 'Suggest another day',
       );
       if (day == null || !mounted) return;
@@ -603,8 +647,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         const SizedBox(height: 4),
                         Text(
                           _fr
-                              ? 'Horaire préféré : ${DateFormat('d MMM yyyy · HH:mm').format(negotiation.when)}. Échangez avec votre médecin ou proposez un autre créneau.'
-                              : 'Preferred time: ${DateFormat('d MMM yyyy · HH:mm').format(negotiation.when)}. Chat with your doctor to agree, or suggest another slot.',
+                              ? 'Horaire préféré : ${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(negotiation.when))}. Acceptez cet horaire, échangez avec votre médecin ou proposez un autre créneau.'
+                              : 'Preferred time: ${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(negotiation.when))}. Accept this time, chat with your doctor to agree, or suggest another slot.',
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.4,
@@ -612,14 +656,30 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                           ),
                         ),
                         const SizedBox(height: 10),
-                        OutlinedButton.icon(
-                          onPressed: _busy ? null : _proposeAlternate,
-                          icon: const Icon(Icons.schedule_rounded, size: 18),
-                          label: Text(
-                            _fr
-                                ? 'Proposer un autre horaire'
-                                : 'Suggest another time',
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: _busy ? null : _acceptProposal,
+                              icon: const Icon(Icons.check_rounded, size: 18),
+                              label: Text(
+                                _fr ? 'Accepter cet horaire' : 'Accept this time',
+                              ),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _proposeAlternate,
+                              icon: const Icon(
+                                Icons.schedule_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                _fr
+                                    ? 'Proposer un autre horaire'
+                                    : 'Suggest another time',
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
@@ -840,9 +900,9 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                   ],
                                   const SizedBox(height: 6),
                                   Text(
-                                    DateFormat(
-                                      'd MMM HH:mm',
-                                    ).format(message.createdAt),
+                                    DateFormat('d MMM HH:mm').format(
+                                      doualaDisplay(message.createdAt),
+                                    ),
                                     style: GoogleFonts.manrope(
                                       color: inkOnSpecialOrTheirs
                                           ? AppColors.muted

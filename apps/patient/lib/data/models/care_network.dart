@@ -479,3 +479,37 @@ String doualaWallClock(DateTime pickedLocal) {
 /// Show a server instant in Douala time (UTC+1, no daylight saving).
 DateTime toDoualaTime(DateTime instant) =>
     instant.toUtc().add(const Duration(hours: 1));
+
+/// The calendar day in Douala, as local-midnight fields, whatever the device
+/// timezone is.
+DateTime doualaToday() {
+  final now = toDoualaTime(DateTime.now());
+  return DateTime(now.year, now.month, now.day);
+}
+
+/// Convert a Douala wall-clock date and time picked by the patient into the
+/// UTC instant sent to the API.
+DateTime doualaWallClockToUtc(DateTime picked) => DateTime.utc(
+  picked.year,
+  picked.month,
+  picked.day,
+  picked.hour,
+  picked.minute,
+).subtract(const Duration(hours: 1));
+
+/// Fields ready to print in Douala time: server instants are shifted to
+/// Douala, while an already wall-clock local value is left untouched.
+DateTime doualaDisplay(DateTime value) =>
+    value.isUtc ? toDoualaTime(value) : value;
+
+/// Read a clinic slot string in Douala wall-clock fields as a local DateTime.
+/// Slots without an offset are Douala wall-clock; an instant is converted.
+DateTime? parseClinicWallClock(String raw) {
+  final parsed = DateTime.tryParse(raw.trim());
+  if (parsed == null) return null;
+  if (parsed.isUtc) {
+    final wall = toDoualaTime(parsed);
+    return DateTime(wall.year, wall.month, wall.day, wall.hour, wall.minute);
+  }
+  return parsed;
+}

@@ -49,11 +49,7 @@ export function createPatientRecords({
   function buildReminders(wallet) {
     const reminders = [];
     const appointment = wallet.appointment;
-    if (
-      appointment &&
-      appointment.id !== 'none' &&
-      !String(appointment.reason || '').toLowerCase().includes('no appointment')
-    ) {
+    if (!unscheduledAppointment(wallet, appointment)) {
       reminders.push({
         id: `rem-appt-${appointment.id}`,
         kind: 'appointment',
@@ -61,6 +57,20 @@ export function createPatientRecords({
         body: `${appointment.clinician} · ${appointment.reason}`,
         when: appointment.when,
         route: '/visits',
+      });
+    }
+    const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+    const personal = (getStore().patientReminders || [])
+      .filter((item) => item.patientPhone === phone && item.active)
+      .sort((a, b) => String(a.nextAt).localeCompare(String(b.nextAt)));
+    for (const item of personal) {
+      reminders.push({
+        id: `rem-personal-${item.id}`,
+        kind: item.kind || 'custom',
+        title: 'Reminder',
+        body: item.text,
+        when: item.nextAt,
+        route: '/reminders',
       });
     }
     for (const item of wallet.records || []) {
@@ -114,11 +124,15 @@ export function createPatientRecords({
 
   function unscheduledAppointment(wallet, appointment) {
     const status = String(appointment?.status || '').toLowerCase();
+    const whenMs = appointment?.when ? Date.parse(appointment.when) : NaN;
+    const past = Number.isFinite(whenMs) && whenMs < Date.now();
     return (
       !appointment ||
       appointment.id === 'none' ||
       status === 'declined' ||
+      status === 'cancelled' ||
       status === 'none' ||
+      past ||
       String(appointment.reason || '').toLowerCase().includes('no appointment')
     );
   }

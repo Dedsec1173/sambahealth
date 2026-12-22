@@ -186,7 +186,7 @@ class _RecordTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('d MMM yyyy').format(event.date);
+    final date = DateFormat('d MMM yyyy').format(doualaDisplay(event.date));
     final color = RecordStyle.color(event.kind);
 
     return SambaCard(

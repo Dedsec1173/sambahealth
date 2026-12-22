@@ -8,6 +8,7 @@ import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/models/models.dart';
 
 class RecordDetailScreen extends ConsumerWidget {
   const RecordDetailScreen({super.key, required this.eventId});
@@ -32,7 +33,9 @@ class RecordDetailScreen extends ConsumerWidget {
       );
     }
 
-    final date = DateFormat("d MMMM yyyy 'at' HH:mm").format(event.date);
+    final date = DateFormat(
+      "d MMMM yyyy 'at' HH:mm",
+    ).format(doualaDisplay(event.date));
     final color = RecordStyle.color(event.kind);
 
     return Scaffold(

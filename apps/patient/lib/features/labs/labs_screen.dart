@@ -357,6 +357,30 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                             ),
                           ],
                         ),
+                        if (result != null &&
+                            result.labs.any((lab) => lab.bookable)) ...[
+                          const SizedBox(height: 12),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton.icon(
+                              onPressed: () {
+                                final lab = result.labs.firstWhere(
+                                  (item) => item.bookable,
+                                );
+                                _openLab(lab);
+                              },
+                              icon: const Icon(
+                                Icons.event_available_rounded,
+                                size: 18,
+                              ),
+                              label: Text(
+                                fr
+                                    ? 'Réserver un prélèvement'
+                                    : 'Book a sample visit',
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ),

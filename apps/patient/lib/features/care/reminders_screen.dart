@@ -117,6 +117,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(fr ? 'Rappel enregistré.' : 'Reminder saved.')),
       );
+      await ref.read(walletProvider.notifier).refreshFromApi();
       await _load();
     } catch (error) {
       if (!mounted) return;
@@ -128,9 +129,29 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   }
 
   Future<void> _delete(PatientReminder reminder) async {
+    final fr = _fr;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(fr ? 'Supprimer ce rappel ?' : 'Delete this reminder?'),
+        content: Text(reminder.text),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(fr ? 'Garder' : 'Keep it'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(fr ? 'Supprimer' : 'Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
       await api.deleteReminder(reminder.id);
+      await ref.read(walletProvider.notifier).refreshFromApi();
       await _load();
     } catch (error) {
       if (!mounted) return;

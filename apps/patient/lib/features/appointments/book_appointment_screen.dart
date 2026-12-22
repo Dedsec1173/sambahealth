@@ -25,7 +25,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   List<ClinicianProfile> _doctors = const [];
   List<DateTime> _slots = const [];
   ClinicianProfile? _selected;
-  DateTime _day = DateTime.now().add(const Duration(days: 1));
+  DateTime _day = doualaToday().add(const Duration(days: 1));
   DateTime? _slot;
   var _loading = true;
   var _slotsLoading = false;
@@ -105,13 +105,15 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
   }
 
   Future<void> _pickDay() async {
-    final now = DateTime.now();
+    final today = doualaToday();
     final picked = await showDatePicker(
       context: context,
       locale: Localizations.localeOf(context),
-      initialDate: _day.isBefore(now) ? now.add(const Duration(days: 1)) : _day,
-      firstDate: DateTime(now.year, now.month, now.day),
-      lastDate: now.add(const Duration(days: 180)),
+      initialDate: _day.isBefore(today)
+          ? today.add(const Duration(days: 1))
+          : _day,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 180)),
       helpText: context.l10n.appointmentDay,
     );
     if (picked != null && mounted) {
@@ -198,7 +200,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       setState(() => _error = l10n.pickOpenSlot);
       return;
     }
-    if (when.isBefore(DateTime.now())) {
+    if (doualaWallClockToUtc(when).isBefore(DateTime.now().toUtc())) {
       setState(() => _error = l10n.pickFutureTime);
       return;
     }

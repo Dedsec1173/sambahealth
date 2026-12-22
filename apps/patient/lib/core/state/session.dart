@@ -1165,13 +1165,18 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return result;
   }
 
+  Future<void> cancelAppointment(String appointmentId) async {
+    await _api.cancelAppointment(appointmentId, idempotencyKey: _uuid.v4());
+    await refreshFromApi();
+  }
+
   Future<List<DateTime>> doctorSlots({
     required String clinicianId,
     required DateTime day,
   }) async {
     final raw = await _api.doctorSlots(clinicianId: clinicianId, day: day);
     return [
-      for (final item in raw) DateTime.tryParse(item),
+      for (final item in raw) parseClinicWallClock(item),
     ].whereType<DateTime>().toList();
   }
 

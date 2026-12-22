@@ -8,7 +8,7 @@
  */
 
 export const REFERRAL_URGENCIES = ["routine", "soon", "urgent"];
-export const REFERRAL_STATUSES = ["pending", "accepted", "declined", "completed"];
+export const REFERRAL_STATUSES = ["pending", "accepted", "declined", "completed", "withdrawn"];
 
 /** Length limits, exported so the API error messages stay in sync with them. */
 export const REFERRAL_LIMITS = {
@@ -94,6 +94,30 @@ export function canRespond(referral, clinicianId) {
   }
   if (referral.status !== "pending") {
     return { ok: false, status: 409, error: "This referral has already been answered." };
+  }
+  return { ok: true };
+}
+
+/** Only the sender withdraws an unanswered referral, and only while it is pending. */
+export function canWithdraw(referral, clinicianId) {
+  if (!referral || !clinicianId) return { ok: false, status: 404, error: "Referral not found." };
+  if (referral.fromClinicianId !== clinicianId) {
+    return { ok: false, status: 403, error: "Only the sender can withdraw this referral." };
+  }
+  if (referral.status !== "pending") {
+    return { ok: false, status: 409, error: "Only a pending referral can be withdrawn." };
+  }
+  return { ok: true };
+}
+
+/** Only the sender closes an accepted referral, and only while it is accepted. */
+export function canClose(referral, clinicianId) {
+  if (!referral || !clinicianId) return { ok: false, status: 404, error: "Referral not found." };
+  if (referral.fromClinicianId !== clinicianId) {
+    return { ok: false, status: 403, error: "Only the sender can close this referral." };
+  }
+  if (referral.status !== "accepted") {
+    return { ok: false, status: 409, error: "Only an accepted referral can be closed." };
   }
   return { ok: true };
 }

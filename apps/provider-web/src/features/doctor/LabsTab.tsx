@@ -31,6 +31,7 @@ export function LabsTab({
   const [form, setForm] = useState({ test: "", reason: "", priority: "routine" as "routine" | "urgent" });
   const [busy, setBusy] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -264,14 +265,37 @@ export function LabsTab({
                   >
                     {t("doctor.labOrderComplete")}
                   </button>
-                  <button
-                    className="btn btnGhost btnSmall"
-                    type="button"
-                    disabled={closingId === order.id}
-                    onClick={() => void closeOrder(order, "cancelled")}
-                  >
-                    {t("doctor.labOrderCancel")}
-                  </button>
+                  {confirmCancelId === order.id ? (
+                    <>
+                      <button
+                        className="btn btnDanger btnSmall"
+                        type="button"
+                        disabled={closingId === order.id}
+                        onClick={() => {
+                          setConfirmCancelId(null);
+                          void closeOrder(order, "cancelled");
+                        }}
+                      >
+                        {t("doctor.confirmCancelOrder")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmCancelId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      disabled={closingId === order.id}
+                      onClick={() => setConfirmCancelId(order.id)}
+                    >
+                      {t("doctor.labOrderCancel")}
+                    </button>
+                  )}
                 </div>
               ) : null}
             </li>

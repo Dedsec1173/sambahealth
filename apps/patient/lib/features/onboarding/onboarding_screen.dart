@@ -39,9 +39,9 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     ),
   ];
 
-  void _finish() {
+  void _finish({bool signIn = false}) {
     ref.read(sessionProvider.notifier).completeOnboarding();
-    context.go('/register');
+    context.go(signIn ? '/login' : '/register');
   }
 
   @override
@@ -69,7 +69,7 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       opacity: last ? 0 : 1,
                       duration: const Duration(milliseconds: 200),
                       child: TextButton(
-                        onPressed: last ? null : _finish,
+                        onPressed: last ? null : () => _finish(signIn: true),
                         style: TextButton.styleFrom(
                           foregroundColor: AppColors.forestDeep,
                           backgroundColor: AppColors.mintSoft,

@@ -68,6 +68,7 @@ export function createScheduling({
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return String(iso || '');
     return date.toLocaleString('en-GB', {
+      timeZone: 'Africa/Douala',
       weekday: 'short',
       day: 'numeric',
       month: 'short',

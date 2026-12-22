@@ -147,7 +147,7 @@ class _ThreadTile extends StatelessWidget {
     final preview = thread.lastMessage?.body ?? 'No messages yet';
     final when = thread.updatedAt == null
         ? ''
-        : DateFormat('d MMM HH:mm').format(thread.updatedAt!);
+        : DateFormat('d MMM HH:mm').format(doualaDisplay(thread.updatedAt!));
 
     return SambaCard(
       onTap: onOpen,

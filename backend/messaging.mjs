@@ -122,6 +122,31 @@ export function createMessaging({
         });
       }
     }
+    // Doctors the patient already talks to in the Inbox belong on the care
+    // team too, even when no consent or active appointment links them yet.
+    for (const message of store.messages || []) {
+      if (message.patientPhone !== patientPhone) continue;
+      const clinician = findClinicianById(message.clinicianId);
+      if (!clinician || clinician.role !== 'doctor' || byId.has(clinician.id)) continue;
+      byId.set(clinician.id, {
+        ...clinicianPublic(clinician),
+        relationship: '',
+        linkedAt: message.createdAt || null,
+        source: 'messages',
+      });
+    }
+    for (const appointment of store.appointments || []) {
+      if (appointment.patientPhone !== patientPhone) continue;
+      if (!['negotiating', 'approved'].includes(appointment.status)) continue;
+      const clinician = findClinicianById(appointment.clinicianId);
+      if (!clinician || clinician.role !== 'doctor' || byId.has(clinician.id)) continue;
+      byId.set(clinician.id, {
+        ...clinicianPublic(clinician),
+        relationship: 'scheduled',
+        linkedAt: appointment.bookedAt || null,
+        source: 'appointment',
+      });
+    }
     return [...byId.values()].sort((a, b) =>
       String(a.fullName).localeCompare(String(b.fullName)),
     );

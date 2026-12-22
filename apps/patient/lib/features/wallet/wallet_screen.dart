@@ -156,7 +156,9 @@ class WalletScreen extends ConsumerWidget {
                                         ? Icons.event_rounded
                                         : reminder.kind == 'medication'
                                             ? Icons.medication_rounded
-                                            : Icons.biotech_rounded,
+                                            : reminder.kind == 'lab'
+                                                ? Icons.biotech_rounded
+                                                : Icons.alarm_rounded,
                                     color: AppColors.forest,
                                   ),
                                   title: Text(
@@ -439,7 +441,9 @@ class _Header extends StatelessWidget {
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      DateFormat('EEEE d MMMM yyyy').format(DateTime.now()),
+                      DateFormat(
+                        'EEEE d MMMM yyyy',
+                      ).format(toDoualaTime(DateTime.now())),
                       style: GoogleFonts.manrope(
                         color: Colors.white.withValues(alpha: 0.85),
                         fontWeight: FontWeight.w600,
@@ -832,13 +836,12 @@ class _AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final unscheduled = slot.id == 'none' ||
-        slot.reason.toLowerCase().contains('no appointment') ||
-        slot.status == 'declined' ||
-        slot.status == 'none';
+    final unscheduled = !appointmentIsUpcoming(slot);
     final negotiating = !unscheduled && slot.isNegotiating;
     final pending = negotiating;
-    final when = unscheduled ? DateTime.now() : slot.when;
+    final when = unscheduled
+        ? toDoualaTime(DateTime.now())
+        : doualaDisplay(slot.when);
     final date = unscheduled
         ? l10n.todayDate(DateFormat('d MMMM yyyy').format(when))
         : DateFormat('d MMMM yyyy').format(when);

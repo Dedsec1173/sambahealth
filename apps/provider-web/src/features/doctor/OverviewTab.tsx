@@ -26,12 +26,25 @@ export function OverviewTab({
   const { t } = useTranslation();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [confirmTimeId, setConfirmTimeId] = useState<string | null>(null);
+  const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
 
   async function decide(appointment: DoctorAppointment, action: "confirm" | "decline") {
+    const reason = (declineReasons[appointment.id] || "").trim();
+    if (action === "decline" && !reason) {
+      setActionError(t("doctor.declineReasonRequired"));
+      return;
+    }
     setBusyId(appointment.id);
     setActionError(null);
     try {
-      await api.negotiateAppointment(appointment.id, { action });
+      await api.negotiateAppointment(appointment.id, {
+        action,
+        ...(action === "decline" ? { note: reason } : {}),
+      });
+      setConfirmTimeId(null);
+      setDeclineReasons((current) => ({ ...current, [appointment.id]: "" }));
       onRetry();
     } catch (error) {
       setActionError(error instanceof Error ? error.message : t("doctor.apiError"));
@@ -112,22 +125,74 @@ export function OverviewTab({
                   </span>
                 </div>
                 <div className="scheduleActions">
-                  <button
-                    className="btn btnPrimary btnSmall"
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void decide(item, "confirm")}
-                  >
-                    {t("doctor.confirmTime")}
-                  </button>
-                  <button
-                    className="btn btnGhost btnSmall"
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void decide(item, "decline")}
-                  >
-                    {t("doctor.decline")}
-                  </button>
+                  {confirmTimeId === item.id ? (
+                    <>
+                      <button
+                        className="btn btnPrimary btnSmall"
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void decide(item, "confirm")}
+                      >
+                        {t("common.confirmYes")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmTimeId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnPrimary btnSmall"
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => setConfirmTimeId(item.id)}
+                    >
+                      {t("doctor.confirmTime")}
+                    </button>
+                  )}
+                  {confirmDeclineId === item.id ? (
+                    <>
+                      <input
+                        className="field"
+                        aria-label={t("doctor.declineReason")}
+                        placeholder={t("doctor.declineReasonPlaceholder")}
+                        value={declineReasons[item.id] || ""}
+                        onChange={(e) =>
+                          setDeclineReasons((c) => ({ ...c, [item.id]: e.target.value }))
+                        }
+                      />
+                      <button
+                        className="btn btnDanger btnSmall"
+                        type="button"
+                        disabled={busyId === item.id || !(declineReasons[item.id] || "").trim()}
+                        onClick={() => {
+                          setConfirmDeclineId(null);
+                          void decide(item, "decline");
+                        }}
+                      >
+                        {t("common.confirmDecline")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmDeclineId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => setConfirmDeclineId(item.id)}
+                    >
+                      {t("doctor.decline")}
+                    </button>
+                  )}
                   <button
                     className="btn btnSecondary btnSmall"
                     type="button"

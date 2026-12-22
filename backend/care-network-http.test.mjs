@@ -399,12 +399,124 @@ test("personal reminders are created once, listed and deleted", async () => {
 
   const list = await call("GET", "/v1/reminders", { token: tokens.patient });
   assert.equal(list.json.reminders.length, 1);
+
+  const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  assert.equal(wallet.status, 200);
+  const homeItem = (wallet.json.reminders || []).find(
+    (item) => item.route === "/reminders" && item.body === "Take Amlodipine",
+  );
+  assert.ok(homeItem, "personal reminders appear in the Home reminders list");
+  assert.equal(homeItem.kind, "custom");
   const removed = await call("DELETE", `/v1/reminders/${created.json.reminder.id}`, {
     token: tokens.patient,
   });
   assert.equal(removed.status, 200);
   const empty = await call("GET", "/v1/reminders", { token: tokens.patient });
   assert.equal(empty.json.reminders.length, 0);
+});
+
+// A Douala wall-clock value without an offset, on a day a few days ahead.
+function doualaNaive(daysAhead, hour, minute) {
+  const day = new Date(Date.now() + daysAhead * 86400000 + 3600000)
+    .toISOString()
+    .slice(0, 10);
+  return `${day}T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}`;
+}
+
+test("appointment times without an offset are Douala wall-clock on both sides", async () => {
+  const naive = doualaNaive(2, 10, 30);
+  const expected = new Date(`${naive}+01:00`).toISOString();
+  const booked = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when: naive, reason: "Timezone check" },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  assert.equal(booked.json.request.when, expected, "naive booking time is Douala (UTC+1)");
+  assert.equal(booked.json.appointment.when, expected);
+  assert.match(booked.json.message.body, /10:30/, "the chat message shows the Douala hour");
+
+  const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  assert.equal(wallet.status, 200);
+  assert.equal(wallet.json.appointment.id, booked.json.request.id);
+  assert.equal(wallet.json.appointment.when, expected);
+
+  const cancelled = await call(
+    "POST",
+    `/v1/appointments/${booked.json.request.id}/cancel`,
+    { token: tokens.patient },
+  );
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  assert.equal(cancelled.json.appointment.status, "cancelled");
+});
+
+test("the patient accepts a doctor-proposed time and can cancel the visit", async () => {
+  const initial = doualaNaive(3, 9, 0);
+  const proposed = doualaNaive(4, 15, 0);
+  const proposedInstant = new Date(`${proposed}+01:00`).toISOString();
+  const booked = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when: initial, reason: "Accept proposed time" },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  const appointmentId = booked.json.request.id;
+
+  const offer = await call("POST", `/v1/appointments/${appointmentId}/negotiate`, {
+    token: tokens.doctor,
+    body: { action: "propose", when: proposed },
+  });
+  assert.equal(offer.status, 200, JSON.stringify(offer.json));
+  assert.equal(offer.json.appointment.when, proposedInstant);
+  assert.match(offer.json.message.body, /15:00/);
+
+  const accepted = await call("POST", `/v1/appointments/${appointmentId}/negotiate`, {
+    token: tokens.patient,
+    body: { action: "confirm" },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+  assert.equal(accepted.json.appointment.status, "approved");
+  assert.equal(accepted.json.appointment.when, proposedInstant);
+  assert.equal(accepted.json.appointment.decidedBy, PHONE);
+  assert.equal(accepted.json.message.sender, "patient");
+
+  const cancelled = await call("POST", `/v1/appointments/${appointmentId}/cancel`, {
+    token: tokens.patient,
+  });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  assert.equal(cancelled.json.appointment.status, "cancelled");
+
+  const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  assert.equal(wallet.json.appointment.id, "none", "a cancelled visit leaves the wallet");
+});
+
+test("the care team includes a doctor the patient only talks to in the Inbox", async () => {
+  const inboxDoctor = await call("POST", "/v1/auth/provider/register", {
+    body: {
+      username: "dr.inbox",
+      pin: "123456",
+      fullName: "Dr. Inbox Test",
+      title: "Dr.",
+      specialty: "General medicine",
+      licenseNumber: "CM-MED-INBOX-1",
+      facility: "Inbox Clinic",
+      city: "Douala",
+      phone: "677000190",
+      email: "inbox.doctor@example.com",
+    },
+  });
+  assert.equal(inboxDoctor.status, 201, JSON.stringify(inboxDoctor.json));
+  const clinicianId = inboxDoctor.json.profile.id;
+
+  const sent = await call("POST", "/v1/messages", {
+    token: tokens.patient,
+    body: { clinicianId, body: "Hello doctor, I have a question." },
+  });
+  assert.equal(sent.status, 201, JSON.stringify(sent.json));
+
+  const team = await call("GET", "/v1/wallet/care-team", { token: tokens.patient });
+  assert.equal(team.status, 200, JSON.stringify(team.json));
+  const listed = team.json.careTeam.find((item) => item.id === clinicianId);
+  assert.ok(listed, "a doctor in the Inbox belongs on the care team");
+  assert.equal(listed.source, "messages");
 });
 
 test("an appointment reminder lands in Messages and the patient can confirm or move the visit", async () => {

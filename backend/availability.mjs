@@ -191,6 +191,16 @@ export function clinicDayKey(whenDate) {
   return `${wall.year}-${pad2(wall.month)}-${pad2(wall.date)}`;
 }
 
+/**
+ * Confirmed visits on one clinic day, for the doctor's today schedule.
+ * Unconfirmed booking requests are listed separately as pending requests.
+ */
+export function confirmedVisitsOnDay(appointments, dayKey) {
+  return (appointments || []).filter(
+    (item) => item.status === "approved" && clinicDayKey(item.when) === dayKey,
+  );
+}
+
 /** True when `whenDate` lands inside any time-off block. */
 export function isWithinTimeOff(availability, whenDate) {
   const stamp = whenDate instanceof Date ? whenDate : new Date(whenDate);

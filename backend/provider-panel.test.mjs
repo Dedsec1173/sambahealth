@@ -616,6 +616,179 @@ test("a referral round-trips: create, duplicate guard, incoming inbox, accept on
   assert.ok(actions.some((action) => action === "Referral accepted"));
 });
 
+test("an outgoing referral can be withdrawn while pending and closed once accepted", async () => {
+  const created = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toUsername: OTHER_DOCTOR.username,
+      reason: "Second opinion for review",
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const first = created.json.referral;
+
+  const wrongDoctor = await call("POST", `/v1/provider/referrals/${first.id}/withdraw`, {
+    token: otherDoctorToken,
+    body: {},
+  });
+  assert.equal(wrongDoctor.status, 403);
+
+  const withdrawn = await call("POST", `/v1/provider/referrals/${first.id}/withdraw`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.json));
+  assert.equal(withdrawn.json.referral.status, "withdrawn");
+
+  const again = await call("POST", "/v1/provider/referrals", {
+    token: doctorToken,
+    body: {
+      patientPhone: PATIENT_PHONE,
+      toUsername: OTHER_DOCTOR.username,
+      reason: "Second opinion again",
+    },
+  });
+  assert.equal(again.status, 201, "a withdrawn referral no longer blocks a new one");
+  const second = again.json.referral;
+
+  const accepted = await call("POST", `/v1/provider/referrals/${second.id}/respond`, {
+    token: otherDoctorToken,
+    body: { action: "accept" },
+  });
+  assert.equal(accepted.status, 200, JSON.stringify(accepted.json));
+
+  const cannotWithdraw = await call("POST", `/v1/provider/referrals/${second.id}/withdraw`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(cannotWithdraw.status, 409);
+
+  const closeWrong = await call("POST", `/v1/provider/referrals/${second.id}/close`, {
+    token: otherDoctorToken,
+    body: {},
+  });
+  assert.equal(closeWrong.status, 403);
+
+  const closed = await call("POST", `/v1/provider/referrals/${second.id}/close`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+  assert.equal(closed.json.referral.status, "completed");
+
+  const closeTwice = await call("POST", `/v1/provider/referrals/${second.id}/close`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(closeTwice.status, 409);
+});
+
+test("a prescription can be edited, stopped and deleted by its author only", async () => {
+  const created = await call("POST", "/v1/prescriptions", {
+    token: doctorToken,
+    body: {
+      phone: PATIENT_PHONE,
+      medication: "Paracetamol 500 mg",
+      dose: "1 tablet",
+      duration: "5 days",
+      instructions: "Take with food",
+      facility: "Deido Health Centre",
+    },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const id = created.json.prescription.id;
+
+  const refill = await call("POST", "/v1/refills", {
+    token: patientToken,
+    body: { recordId: id, note: "Test refill" },
+  });
+  assert.equal(refill.status, 201, JSON.stringify(refill.json));
+  const declined = await call("POST", `/v1/provider/refills/${refill.json.refillRequest.id}/decline`, {
+    token: doctorToken,
+    body: { reason: "Out of stock" },
+  });
+  assert.equal(declined.status, 200, JSON.stringify(declined.json));
+  assert.equal(declined.json.refillRequest.status, "declined");
+  assert.equal(declined.json.refillRequest.decisionNote, "Out of stock");
+
+  const forbidden = await call("PATCH", `/v1/prescriptions/${id}`, {
+    token: otherDoctorToken,
+    body: { medication: "Ibuprofen 400 mg" },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const edited = await call("PATCH", `/v1/prescriptions/${id}`, {
+    token: doctorToken,
+    body: {
+      medication: "Paracetamol 1 g",
+      dose: "2 tablets",
+      duration: "7 days",
+      instructions: "Take at night",
+    },
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.equal(edited.json.prescription.title, "Paracetamol 1 g");
+  assert.equal(edited.json.prescription.subtitle, "2 tablets, 7 days");
+  assert.equal(edited.json.prescription.summary, "Take at night");
+  assert.ok(edited.json.prescription.hash, "the edit refreshes the integrity hash");
+
+  const stopped = await call("POST", `/v1/prescriptions/${id}/stop`, {
+    token: doctorToken,
+    body: {},
+  });
+  assert.equal(stopped.status, 200, JSON.stringify(stopped.json));
+  assert.equal(stopped.json.prescription.details.Status, "Stopped");
+
+  const deleted = await call("DELETE", `/v1/prescriptions/${id}`, { token: doctorToken });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+  assert.equal(deleted.json.deleted, true);
+
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, {
+    token: doctorToken,
+  });
+  assert.ok(!(chart.json.records || []).some((item) => item.id === id));
+  const actions = (chart.json.logs || []).map((entry) => entry.action);
+  assert.ok(actions.some((action) => action.startsWith("Updated prescription")));
+  assert.ok(actions.some((action) => action.startsWith("Stopped prescription")));
+  assert.ok(actions.some((action) => action.startsWith("Deleted prescription")));
+});
+
+test("a visit note can be edited and deleted by its author only", async () => {
+  const created = await call("POST", "/v1/visits", {
+    token: doctorToken,
+    body: {
+      phone: PATIENT_PHONE,
+      summary: "Initial note",
+      actor: "Dr. Samuel Nkomo",
+      facility: "Deido Health Centre",
+    },
+  });
+  assert.ok([200, 201].includes(created.status), JSON.stringify(created.json));
+  const id = created.json.id;
+
+  const forbidden = await call("PATCH", `/v1/visits/${id}`, {
+    token: otherDoctorToken,
+    body: { summary: "Changed by another doctor" },
+  });
+  assert.equal(forbidden.status, 403);
+
+  const edited = await call("PATCH", `/v1/visits/${id}`, {
+    token: doctorToken,
+    body: { summary: "Updated note" },
+  });
+  assert.equal(edited.status, 200, JSON.stringify(edited.json));
+  assert.equal(edited.json.note.summary, "Updated note");
+  assert.ok(edited.json.note.hash);
+
+  const deleted = await call("DELETE", `/v1/visits/${id}`, { token: doctorToken });
+  assert.equal(deleted.status, 200, JSON.stringify(deleted.json));
+  const chart = await call("GET", `/v1/provider/patient?phone=${PATIENT_PHONE}`, {
+    token: doctorToken,
+  });
+  assert.ok(!(chart.json.records || []).some((item) => item.id === id));
+});
+
 test("a doctor only works refills for patients on their own roster", async () => {
   const mine = await call("GET", "/v1/provider/refills", { token: doctorToken });
   assert.equal(mine.status, 200);

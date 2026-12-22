@@ -8,7 +8,7 @@ import {
   type SurveyTemplate,
   type ThreadMessage,
 } from "../../shared/api";
-import { formatDateTime } from "../../shared/format";
+import { formatDateTime, toClinicInstant, toLocalInputValue } from "../../shared/format";
 import { EmptyState, ErrorBanner, Spinner } from "../../shared/ui";
 
 function answerLabel(question: SurveyQuestion, value: unknown, fr: boolean): string {
@@ -57,6 +57,9 @@ export function MessagesPanel({
   const [reviewingSurvey, setReviewingSurvey] = useState(false);
   const [draft, setDraft] = useState("");
   const [proposeWhen, setProposeWhen] = useState("");
+  const [confirmDecline, setConfirmDecline] = useState(false);
+  const [confirmTime, setConfirmTime] = useState(false);
+  const [declineReason, setDeclineReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -84,7 +87,10 @@ export function MessagesPanel({
       setMessages((data.messages as ThreadMessage[]) || []);
       const next = (data.negotiation as Negotiation) || null;
       setNegotiation(next);
-      setProposeWhen(next?.when ? String(next.when).slice(0, 16) : "");
+      setProposeWhen(next?.when ? toLocalInputValue(next.when) : "");
+      setConfirmDecline(false);
+      setConfirmTime(false);
+      setDeclineReason("");
       await refreshThreads();
     },
     [refreshThreads],
@@ -172,18 +178,24 @@ export function MessagesPanel({
 
   async function onNegotiate(action: "propose" | "confirm" | "decline") {
     if (!negotiation) return;
+    const reason = declineReason.trim();
+    if (action === "decline" && !reason) {
+      setError(t("doctor.declineReasonRequired"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
+      const note = action === "decline" ? reason : draft.trim();
       await api.negotiateAppointment(negotiation.id, {
         action,
-        ...(action === "propose"
-          ? { when: new Date(proposeWhen).toISOString(), note: draft.trim() || undefined }
-          : draft.trim()
-            ? { note: draft.trim() }
-            : {}),
+        ...(action === "propose" ? { when: toClinicInstant(proposeWhen) } : {}),
+        ...(note ? { note } : {}),
       });
       setDraft("");
+      setDeclineReason("");
+      setConfirmDecline(false);
+      setConfirmTime(false);
       await openThread(selectedId);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.negotiateError"));
@@ -266,22 +278,72 @@ export function MessagesPanel({
                     >
                       {t("messages.suggestTime")}
                     </button>
-                    <button
-                      className="btn btnSecondary"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onNegotiate("confirm")}
-                    >
-                      {t("messages.confirmPreferred")}
-                    </button>
-                    <button
-                      className="btn btnGhost"
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void onNegotiate("decline")}
-                    >
-                      {t("messages.decline")}
-                    </button>
+                    {confirmTime ? (
+                      <>
+                        <button
+                          className="btn btnPrimary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void onNegotiate("confirm")}
+                        >
+                          {t("common.confirmYes")}
+                        </button>
+                        <button
+                          className="btn btnGhost"
+                          type="button"
+                          onClick={() => setConfirmTime(false)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnSecondary"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmTime(true)}
+                      >
+                        {t("messages.confirmPreferred")}
+                      </button>
+                    )}
+                    {confirmDecline ? (
+                      <>
+                        <input
+                          className="field"
+                          aria-label={t("doctor.declineReason")}
+                          placeholder={t("doctor.declineReasonPlaceholder")}
+                          value={declineReason}
+                          onChange={(e) => setDeclineReason(e.target.value)}
+                        />
+                        <button
+                          className="btn btnDanger"
+                          type="button"
+                          disabled={busy || !declineReason.trim()}
+                          onClick={() => {
+                            setConfirmDecline(false);
+                            void onNegotiate("decline");
+                          }}
+                        >
+                          {t("common.confirmDecline")}
+                        </button>
+                        <button
+                          className="btn btnGhost"
+                          type="button"
+                          onClick={() => setConfirmDecline(false)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnGhost"
+                        type="button"
+                        disabled={busy}
+                        onClick={() => setConfirmDecline(true)}
+                      >
+                        {t("messages.decline")}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>

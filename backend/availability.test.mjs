@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import {
   CLINIC_TZ,
   clinicDayKey,
+  confirmedVisitsOnDay,
   defaultAvailability,
   isWithinAvailability,
   isWithinTimeOff,
@@ -112,6 +113,19 @@ test("weekdayFromYmd and clinicDayKey agree with the calendar", () => {
   assert.equal(clinicDayKey("2026-10-07T08:00:00.000Z"), DAY);
   assert.equal(clinicDayKey("2026-10-07T23:30:00.000Z"), "2026-10-08");
   assert.equal(CLINIC_TZ, "Africa/Douala");
+});
+
+test("confirmedVisitsOnDay keeps only approved visits from that clinic day", () => {
+  const visits = confirmedVisitsOnDay(
+    [
+      { id: "a", status: "approved", when: "2026-10-07T08:00:00.000Z" },
+      { id: "b", status: "negotiating", when: "2026-10-07T09:00:00.000Z" },
+      { id: "c", status: "declined", when: "2026-10-07T10:00:00.000Z" },
+      { id: "d", status: "approved", when: "2026-10-08T08:00:00.000Z" },
+    ],
+    DAY,
+  );
+  assert.deepEqual(visits.map((item) => item.id), ["a"]);
 });
 
 test("isWithinAvailability respects windows, gaps and time-off", () => {

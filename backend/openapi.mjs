@@ -258,6 +258,12 @@ export const OPENAPI_DOCUMENT = {
     "/v1/appointments/{id}/respond": {
       post: { tags: ["Appointments"], summary: "Answer a visit reminder: confirm attendance or propose another time", security: patient, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
     },
+    "/v1/appointments/{id}/negotiate": {
+      post: { tags: ["Appointments"], summary: "Propose, accept, confirm or decline a visit time", security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 200: ok(), ...errors } },
+    },
+    "/v1/appointments/{id}/cancel": {
+      post: { tags: ["Appointments"], summary: "Cancel an open or confirmed visit", security: bearer, parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }], responses: { 200: ok(), ...errors } },
+    },
     "/v1/companion/nudges": {
       get: { tags: ["Care network"], summary: "Proactive cards for the companion screen", security: patient, responses: { 200: ok(), ...errors } },
     },
@@ -311,8 +317,51 @@ export const OPENAPI_DOCUMENT = {
     "/v1/visits": {
       post: { tags: ["Records"], summary: "Record a visit", security: provider, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
     },
+    "/v1/visits/{id}": {
+      patch: {
+        tags: ["Records"],
+        summary: "Edit a visit note (author only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: jsonBody({ type: "object", additionalProperties: true }),
+        responses: { 200: ok(), ...errors },
+      },
+      delete: {
+        tags: ["Records"],
+        summary: "Delete a visit note (author only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: ok(), ...errors },
+      },
+    },
     "/v1/prescriptions": {
       post: { tags: ["Records"], summary: "Create a prescription", security: provider, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
+    },
+    "/v1/prescriptions/{id}": {
+      patch: {
+        tags: ["Records"],
+        summary: "Edit a prescription (author only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        requestBody: jsonBody({ type: "object", additionalProperties: true }),
+        responses: { 200: ok(), ...errors },
+      },
+      delete: {
+        tags: ["Records"],
+        summary: "Delete a prescription (author only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: ok(), ...errors },
+      },
+    },
+    "/v1/prescriptions/{id}/stop": {
+      post: {
+        tags: ["Records"],
+        summary: "Stop a prescription course (author only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: ok(), ...errors },
+      },
     },
     "/v1/ledger": {
       get: { tags: ["Records"], summary: "Patient ledger", security: patient, responses: { 200: ok(), ...errors } },
@@ -337,6 +386,24 @@ export const OPENAPI_DOCUMENT = {
     "/v1/provider/referrals": {
       get: { tags: ["Providers"], summary: "Referrals", security: provider, responses: { 200: ok(), ...errors } },
       post: { tags: ["Providers"], summary: "Create a referral", security: provider, requestBody: jsonBody({ type: "object", additionalProperties: true }), responses: { 201: ok(), ...errors } },
+    },
+    "/v1/provider/referrals/{id}/withdraw": {
+      post: {
+        tags: ["Providers"],
+        summary: "Withdraw a pending referral (sender only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: ok(), ...errors },
+      },
+    },
+    "/v1/provider/referrals/{id}/close": {
+      post: {
+        tags: ["Providers"],
+        summary: "Close an accepted referral (sender only)",
+        security: provider,
+        parameters: [{ name: "id", in: "path", required: true, schema: { type: "string" } }],
+        responses: { 200: ok(), ...errors },
+      },
     },
     "/v1/care/patients": {
       get: { tags: ["Care"], summary: "Patients linked to the clinician", security: provider, responses: { 200: ok(), ...errors } },

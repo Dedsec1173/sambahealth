@@ -49,6 +49,7 @@ export function FinanceTab() {
   const [error, setError] = useState<string | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   // Form state
   const [formType, setFormType] = useState<"Income" | "Expense">("Income");
@@ -345,14 +346,36 @@ export function FinanceTab() {
                     {e.expense > 0 ? formatXaf(e.expense) : ""}
                   </td>
                   <td>
-                    <button
-                      className="btn btnDanger btnSmall"
-                      type="button"
-                      onClick={() => handleDelete(e.id)}
-                      title={t("common.remove")}
-                    >
-                      ×
-                    </button>
+                    {confirmDeleteId === e.id ? (
+                      <div className="rowGap">
+                        <button
+                          className="btn btnDanger btnSmall"
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteId(null);
+                            void handleDelete(e.id);
+                          }}
+                        >
+                          {t("common.confirmDelete")}
+                        </button>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        className="btn btnDanger btnSmall"
+                        type="button"
+                        onClick={() => setConfirmDeleteId(e.id)}
+                        title={t("common.remove")}
+                      >
+                        ×
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

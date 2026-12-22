@@ -8,6 +8,8 @@
  */
 import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
 import { matchExams } from "./lab-catalog.mjs";
+import { parseLocalWhen } from "./care-network.mjs";
+import { confirmedVisitsOnDay } from "./availability.mjs";
 
 // Account creation had no limit: sign-in was locked after five wrong PINs, but a
 // single client could still create wallets in bulk. Generous on purpose — one
@@ -57,8 +59,10 @@ export function createRoutes(deps) {
     buildReadableExport,
     buildThreadSummary,
     canClinicianMessagePatient,
+    canClose,
     canPatientMessageClinician,
     canRespond,
+    canWithdraw,
     careFacilities,
     careNetwork,
     careRelationshipExists,
@@ -651,9 +655,12 @@ export function createRoutes(deps) {
         return true;
       }
       const action = refillDecide[2];
+      const body = await readBody(req);
+      const reason = String(body.reason || body.note || "").trim().slice(0, 240);
       request.status = action === "fulfill" ? "fulfilled" : "declined";
       request.decidedAt = new Date().toISOString();
       request.decidedBy = clinician.id;
+      if (reason) request.decisionNote = reason;
       const wallet = walletByPhone(request.patientPhone);
       if (wallet) {
         addLog(
@@ -661,7 +668,7 @@ export function createRoutes(deps) {
           clinician.fullName,
           action === "fulfill"
             ? `Fulfilled refill for ${request.medication}`
-            : `Declined refill for ${request.medication}`,
+            : `Declined refill for ${request.medication}${reason ? `: ${reason}` : ""}`,
         );
       }
       persist();
@@ -749,7 +756,8 @@ export function createRoutes(deps) {
       const clinicianId = String(body.clinicianId || "").trim();
       const reason = String(body.reason || "Consultation").trim() || "Consultation";
       const whenRaw = String(body.when || "").trim();
-      const whenDate = whenRaw ? new Date(whenRaw) : null;
+      // A value without an offset is Douala wall-clock time, not the server's zone.
+      const whenDate = whenRaw ? parseLocalWhen(whenRaw) : null;
       if (!clinicianId) {
         send(res, 400, { error: "Select a doctor to book." });
         return true;
@@ -878,7 +886,7 @@ export function createRoutes(deps) {
       const sender = asDoctor ? "clinician" : "patient";
 
       if (action === "propose") {
-        const whenDate = whenRaw ? new Date(whenRaw) : null;
+        const whenDate = whenRaw ? parseLocalWhen(whenRaw) : null;
         if (!whenDate || Number.isNaN(whenDate.getTime())) {
           send(res, 400, { error: "Suggest a valid date and time." });
           return true;
@@ -912,28 +920,35 @@ export function createRoutes(deps) {
       }
 
       if (action === "confirm") {
-        if (!asDoctor) {
-          send(res, 403, { error: "Only the doctor can confirm the agreed time." });
-          return true;
-        }
+        // Either side can accept the current preferred time: the doctor
+        // confirms a patient's request, or the patient accepts the time the
+        // doctor proposed.
         appointment.status = "approved";
         appointment.decidedAt = new Date().toISOString();
-        appointment.decidedBy = clinician.id;
+        appointment.decidedBy = asDoctor ? clinician.id : appointment.patientPhone;
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
           clinicianId: appointment.clinicianId,
-          sender: "clinician",
+          sender,
           appointmentId: appointment.id,
           action: "confirm",
           when: appointment.when,
-          body:
-            `Confirmed. Your visit is set for ${formatWhenLabel(appointment.when)}.` +
-            (note ? ` ${note}` : ""),
+          body: asDoctor
+            ? `Confirmed. Your visit is set for ${formatWhenLabel(appointment.when)}.` +
+              (note ? ` ${note}` : "")
+            : `I accept this time. The visit is set for ${formatWhenLabel(appointment.when)}.` +
+              (note ? ` ${note}` : ""),
         });
         syncWalletAppointment(appointment.patientPhone);
         const wallet = walletByPhone(appointment.patientPhone);
         if (wallet) {
-          addLog(wallet, actorLabel, `Confirmed visit for ${appointment.when}`);
+          addLog(
+            wallet,
+            actorLabel,
+            asDoctor
+              ? `Confirmed visit for ${appointment.when}`
+              : `Accepted visit time ${appointment.when}`,
+          );
         }
         persist();
         send(res, 200, {
@@ -978,6 +993,57 @@ export function createRoutes(deps) {
       }
 
       send(res, 400, { error: "Action must be propose, confirm, or decline." });
+      return true;
+    }
+
+    const cancelAppointmentMatch = path.match(/^\/v1\/appointments\/([^/]+)\/cancel$/);
+    if (method === "POST" && cancelAppointmentMatch) {
+      const appointmentId = decodeURIComponent(cancelAppointmentMatch[1]);
+      ensureAppointments();
+      const appointment = store.appointments.find((item) => item.id === appointmentId);
+      if (!appointment) {
+        send(res, 404, { error: "Appointment not found." });
+        return true;
+      }
+      const patient = walletByToken(bearerToken(req));
+      const clinician = clinicianByToken(bearerToken(req));
+      const asPatient = patient?.auth?.phone === appointment.patientPhone;
+      const asDoctor = clinician?.id === appointment.clinicianId;
+      if (!asPatient && !asDoctor) {
+        send(res, 403, { error: "You cannot cancel this visit." });
+        return true;
+      }
+      if (!["negotiating", "approved", "pending"].includes(appointment.status)) {
+        send(res, 409, { error: "This visit can no longer be cancelled." });
+        return true;
+      }
+      const actorLabel = asDoctor
+        ? clinicianDisplayNameLocal(clinician)
+        : patient.patient.fullName;
+      appointment.status = "cancelled";
+      appointment.decidedAt = new Date().toISOString();
+      appointment.decidedBy = asDoctor ? clinician.id : appointment.patientPhone;
+      const message = postAvailabilityMessage({
+        patientPhone: appointment.patientPhone,
+        clinicianId: appointment.clinicianId,
+        sender: asDoctor ? "clinician" : "patient",
+        appointmentId: appointment.id,
+        action: "cancel",
+        when: appointment.when,
+        body: asDoctor
+          ? `The visit on ${formatWhenLabel(appointment.when)} was cancelled.`
+          : `I cancelled the visit for ${formatWhenLabel(appointment.when)}.`,
+      });
+      syncWalletAppointment(appointment.patientPhone);
+      const wallet = walletByPhone(appointment.patientPhone);
+      if (wallet) addLog(wallet, actorLabel, `Cancelled visit for ${appointment.when}`);
+      persist();
+      send(res, 200, {
+        appointment,
+        message: publicMessage(message),
+        threadId:
+          appointment.threadId || threadIdFor(appointment.patientPhone, appointment.clinicianId),
+      });
       return true;
     }
 
@@ -1631,11 +1697,9 @@ export function createRoutes(deps) {
           facility: item.facility || clinician.facility || "",
         };
       };
-      const today = mine
-        .filter(
-          (item) =>
-            ["approved", "negotiating"].includes(item.status) && clinicDayKey(item.when) === todayKey,
-        )
+      // Booking requests stay in pendingRequests only; listing them here too
+      // showed the same request twice on the doctor overview.
+      const today = confirmedVisitsOnDay(mine, todayKey)
         .sort((a, b) => String(a.when).localeCompare(String(b.when)))
         .map(decorate);
       const pendingRequests = mine
@@ -2087,6 +2151,64 @@ export function createRoutes(deps) {
       const wallet = walletByPhone(referral.patientPhone);
       if (wallet) {
         addLog(wallet, clinician.fullName || "Clinician", `Referral ${next}`);
+      }
+      persist();
+      send(res, 200, { referral });
+      return true;
+    }
+
+    const referralWithdraw = path.match(/^\/v1\/provider\/referrals\/([^/]+)\/withdraw$/);
+    if (method === "POST" && referralWithdraw) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      ensureReferrals();
+      const referral = store.referrals.find(
+        (item) => item.id === decodeURIComponent(referralWithdraw[1]),
+      );
+      const allowed = canWithdraw(referral, clinician.id);
+      if (!allowed.ok) {
+        send(res, allowed.status, { error: allowed.error });
+        return true;
+      }
+      referral.status = "withdrawn";
+      referral.decidedAt = new Date().toISOString();
+      referral.decidedBy = clinician.id;
+      const wallet = walletByPhone(referral.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinician.fullName || "Clinician",
+          `Withdrew referral to ${referral.toClinicianName}`,
+        );
+      }
+      persist();
+      send(res, 200, { referral });
+      return true;
+    }
+
+    const referralClose = path.match(/^\/v1\/provider\/referrals\/([^/]+)\/close$/);
+    if (method === "POST" && referralClose) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      ensureReferrals();
+      const referral = store.referrals.find(
+        (item) => item.id === decodeURIComponent(referralClose[1]),
+      );
+      const allowed = canClose(referral, clinician.id);
+      if (!allowed.ok) {
+        send(res, allowed.status, { error: allowed.error });
+        return true;
+      }
+      referral.status = "completed";
+      referral.closedAt = new Date().toISOString();
+      referral.decidedBy = clinician.id;
+      const wallet = walletByPhone(referral.patientPhone);
+      if (wallet) {
+        addLog(
+          wallet,
+          clinician.fullName || "Clinician",
+          `Closed referral to ${referral.toClinicianName}`,
+        );
       }
       persist();
       send(res, 200, { referral });
@@ -3839,6 +3961,7 @@ export function createRoutes(deps) {
         hash: integrityHash(summary),
         details: {
           Source: "Provider portal",
+          ClinicianId: clinician.id,
           Clinician: clinician.fullName,
           Specialty: clinician.specialty || "",
           Relationship: link?.relationship || "admin",
@@ -3903,6 +4026,7 @@ export function createRoutes(deps) {
           Refill: String(body.refill || "Ask clinician"),
           Status: "Active",
           Source: "Provider portal",
+          ClinicianId: clinician.id,
           Clinician: clinician.fullName,
         },
       };
@@ -3911,6 +4035,174 @@ export function createRoutes(deps) {
       addLog(wallet, event.actor, `Prescribed ${event.title}`);
       persist();
       send(res, 201, { prescription: event, wallet: walletPayload(wallet) });
+      return true;
+    }
+
+    // A prescription stays editable by the doctor who wrote it: edit the
+    // fields, stop the course, or remove a mistake. Each change is logged.
+    const prescriptionMatch = path.match(/^\/v1\/prescriptions\/([^/]+)$/);
+    const prescriptionStop = path.match(/^\/v1\/prescriptions\/([^/]+)\/stop$/);
+    if (
+      (prescriptionMatch && (method === "PATCH" || method === "DELETE")) ||
+      (method === "POST" && prescriptionStop)
+    ) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors can change prescriptions." });
+        return true;
+      }
+      const id = decodeURIComponent(prescriptionStop ? prescriptionStop[1] : prescriptionMatch[1]);
+      let wallet = null;
+      let record = null;
+      for (const candidate of Object.values(store.wallets || {})) {
+        const found = (candidate.records || []).find(
+          (item) => item.id === id && item.kind === "prescription",
+        );
+        if (found) {
+          wallet = candidate;
+          record = found;
+          break;
+        }
+      }
+      if (!record) {
+        send(res, 404, { error: "Prescription not found." });
+        return true;
+      }
+      const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, { error: "Open a care relationship before changing a prescription." });
+        return true;
+      }
+      const authorId = String(record.details?.ClinicianId || "");
+      const authorName = String(record.details?.Clinician || record.actor || "");
+      const isAuthor =
+        clinician.role === "admin" ||
+        (authorId ? authorId === clinician.id : authorName === clinician.fullName);
+      if (!isAuthor) {
+        send(res, 403, { error: "Only the doctor who wrote this prescription can change it." });
+        return true;
+      }
+      const nowIso = () => new Date().toISOString();
+      if (method === "DELETE") {
+        wallet.records = (wallet.records || []).filter((item) => item.id !== id);
+        addLog(wallet, clinician.fullName || "Clinician", `Deleted prescription ${record.title}`);
+        persist();
+        send(res, 200, { deleted: true, id });
+        return true;
+      }
+      if (prescriptionStop) {
+        record.details = {
+          ...(record.details || {}),
+          Status: "Stopped",
+          StoppedAt: nowIso(),
+          StoppedBy: clinician.fullName || "Clinician",
+        };
+        record.updatedAt = nowIso();
+        addLog(wallet, clinician.fullName || "Clinician", `Stopped prescription ${record.title}`);
+        persist();
+        send(res, 200, { prescription: record });
+        return true;
+      }
+      const body = await readBody(req);
+      const medication =
+        body.medication !== undefined ? String(body.medication || "").trim() : record.title;
+      if (medication.length < 2) {
+        send(res, 400, { error: "Enter the medication name." });
+        return true;
+      }
+      const currentDose = record.details?.Dose === "As directed" ? "" : record.details?.Dose || "";
+      const currentDuration =
+        record.details?.Duration === "As directed" ? "" : record.details?.Duration || "";
+      const dose = body.dose !== undefined ? String(body.dose || "").trim() : currentDose;
+      const duration =
+        body.duration !== undefined ? String(body.duration || "").trim() : currentDuration;
+      const instructions =
+        body.instructions !== undefined
+          ? String(body.instructions || "").trim()
+          : record.summary || "";
+      record.title = medication;
+      record.subtitle = [dose, duration].filter(Boolean).join(", ") || "As directed";
+      record.summary =
+        instructions ||
+        `${medication}. Take as directed by ${authorName || clinician.fullName}. Do not stop without clinical advice.`;
+      record.details = {
+        ...(record.details || {}),
+        Dose: dose || "As directed",
+        Duration: duration || "As directed",
+        Clinician: authorName || clinician.fullName,
+      };
+      record.hash = integrityHash({
+        medication,
+        dose,
+        duration,
+        summary: record.summary,
+        actor: record.details.Clinician,
+      });
+      record.updatedAt = nowIso();
+      addLog(wallet, clinician.fullName || "Clinician", `Updated prescription ${record.title}`);
+      persist();
+      send(res, 200, { prescription: record });
+      return true;
+    }
+
+    // Visit notes stay editable and removable by the clinician who wrote them.
+    const visitMatch = path.match(/^\/v1\/visits\/([^/]+)$/);
+    if (visitMatch && (method === "PATCH" || method === "DELETE")) {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      const id = decodeURIComponent(visitMatch[1]);
+      let wallet = null;
+      let record = null;
+      for (const candidate of Object.values(store.wallets || {})) {
+        const found = (candidate.records || []).find(
+          (item) => item.id === id && item.kind === "visit",
+        );
+        if (found) {
+          wallet = candidate;
+          record = found;
+          break;
+        }
+      }
+      if (!record) {
+        send(res, 404, { error: "Visit note not found." });
+        return true;
+      }
+      const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+      const link = activeCareLink(clinician.id, phone);
+      if (!link && clinician.role !== "admin") {
+        send(res, 403, { error: "Open a care relationship before changing a visit note." });
+        return true;
+      }
+      const authorId = String(record.details?.ClinicianId || "");
+      const authorName = String(record.details?.Clinician || record.actor || "");
+      const isAuthor =
+        clinician.role === "admin" ||
+        (authorId ? authorId === clinician.id : authorName === clinician.fullName);
+      if (!isAuthor) {
+        send(res, 403, { error: "Only the clinician who wrote this note can change it." });
+        return true;
+      }
+      if (method === "DELETE") {
+        wallet.records = (wallet.records || []).filter((item) => item.id !== id);
+        addLog(wallet, clinician.fullName || "Clinician", "Deleted visit note");
+        persist();
+        send(res, 200, { deleted: true, id });
+        return true;
+      }
+      const body = await readBody(req);
+      const summary = String(body.summary || "").trim();
+      if (!summary) {
+        send(res, 400, { error: "Summary is required." });
+        return true;
+      }
+      record.summary = summary;
+      record.hash = integrityHash(summary);
+      record.updatedAt = new Date().toISOString();
+      addLog(wallet, clinician.fullName || "Clinician", "Updated visit note");
+      persist();
+      send(res, 200, { note: record });
       return true;
     }
 

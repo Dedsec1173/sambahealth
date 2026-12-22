@@ -47,6 +47,18 @@ export function PrescriptionsTab({
   const [refillsLoading, setRefillsLoading] = useState(true);
   const [refillsError, setRefillsError] = useState<string | null>(null);
   const [refillBusy, setRefillBusy] = useState<string | null>(null);
+  const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({
+    medication: "",
+    dose: "",
+    duration: "",
+    instructions: "",
+  });
+  const [confirmStopId, setConfirmStopId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const prescriptions = useMemo(
     () => (chart.detail?.records || []).filter((item) => item.kind === "prescription"),
@@ -103,20 +115,105 @@ export function PrescriptionsTab({
   }
 
   async function decideRefill(request: RefillRequest, action: "fulfill" | "decline") {
+    const reason = (declineReasons[request.id] || "").trim();
+    if (action === "decline" && !reason) {
+      setError(t("doctor.declineReasonRequired"));
+      return;
+    }
     setRefillBusy(request.id);
     setError(null);
     try {
       if (action === "fulfill") {
         await api.fulfillRefill(request.id);
       } else {
-        await api.declineRefill(request.id);
+        await api.declineRefill(request.id, reason);
       }
+      setDeclineReasons((current) => ({ ...current, [request.id]: "" }));
       await loadRefills();
       onChanged();
     } catch (err) {
       setError(err instanceof Error ? err.message : t("doctor.refillsError"));
     } finally {
       setRefillBusy(null);
+    }
+  }
+
+  function startEdit(item: ClinicalRecord) {
+    setMessage(null);
+    setError(null);
+    setConfirmStopId(null);
+    setConfirmDeleteId(null);
+    setEditingId(item.id);
+    setEditForm({
+      medication: item.title || "",
+      dose: item.details?.Dose === "As directed" ? "" : item.details?.Dose || "",
+      duration: item.details?.Duration === "As directed" ? "" : item.details?.Duration || "",
+      instructions: item.summary || "",
+    });
+  }
+
+  async function saveEdit(item: ClinicalRecord) {
+    if (!editForm.medication.trim()) {
+      setError(t("doctor.medicationRequired"));
+      return;
+    }
+    setRowBusy(item.id);
+    setError(null);
+    setMessage(null);
+    try {
+      const data = (await api.updatePrescription(item.id, {
+        medication: editForm.medication.trim(),
+        dose: editForm.dose.trim(),
+        duration: editForm.duration.trim(),
+        instructions: editForm.instructions.trim(),
+      })) as { prescription?: ClinicalRecord };
+      setMessage(
+        t("doctor.prescriptionUpdated", {
+          medication: data?.prescription?.title || editForm.medication.trim(),
+        }),
+      );
+      setEditingId(null);
+      await chart.refreshDetail();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function stopPrescription(item: ClinicalRecord) {
+    setRowBusy(item.id);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.stopPrescription(item.id);
+      setConfirmStopId(null);
+      setMessage(t("doctor.prescriptionStopped", { medication: item.title }));
+      await chart.refreshDetail();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setRowBusy(null);
+    }
+  }
+
+  async function deletePrescription(item: ClinicalRecord) {
+    setRowBusy(item.id);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.deletePrescription(item.id);
+      setConfirmDeleteId(null);
+      if (editingId === item.id) setEditingId(null);
+      setMessage(t("doctor.prescriptionDeleted"));
+      await chart.refreshDetail();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setRowBusy(null);
     }
   }
 
@@ -189,20 +286,159 @@ export function PrescriptionsTab({
           <EmptyState title={t("doctor.noPrescriptions")} />
         ) : (
           <ul className="noteList">
-            {prescriptions.map((item) => (
-              <li key={item.id}>
-                <div className="noteHead">
-                  <strong>{item.title}</strong>
-                  <StatusPill status={item.details?.Status || "active"} />
-                </div>
-                <span className="muted">{item.subtitle}</span>
-                <p>{item.summary}</p>
-                <div className="noteFoot">
-                  <span className="chip chipInfo">{item.hash}</span>
-                  <span className="muted">{item.actor}</span>
-                </div>
-              </li>
-            ))}
+            {prescriptions.map((item) => {
+              const stopped = item.details?.Status === "Stopped";
+              return (
+                <li key={item.id}>
+                  {editingId === item.id ? (
+                    <div className="linkForm">
+                      <label className="span2">
+                        {t("doctor.medication")}
+                        <input
+                          className="field"
+                          value={editForm.medication}
+                          onChange={(e) =>
+                            setEditForm((c) => ({ ...c, medication: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <label>
+                        {t("doctor.dose")}
+                        <input
+                          className="field"
+                          value={editForm.dose}
+                          onChange={(e) => setEditForm((c) => ({ ...c, dose: e.target.value }))}
+                        />
+                      </label>
+                      <label>
+                        {t("doctor.duration")}
+                        <input
+                          className="field"
+                          value={editForm.duration}
+                          onChange={(e) =>
+                            setEditForm((c) => ({ ...c, duration: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <label className="span2">
+                        {t("doctor.instructions")}
+                        <textarea
+                          className="field"
+                          rows={3}
+                          value={editForm.instructions}
+                          onChange={(e) =>
+                            setEditForm((c) => ({ ...c, instructions: e.target.value }))
+                          }
+                        />
+                      </label>
+                      <div className="rowGap span2">
+                        <button
+                          className="btn btnPrimary btnSmall"
+                          type="button"
+                          disabled={rowBusy === item.id}
+                          onClick={() => void saveEdit(item)}
+                        >
+                          {rowBusy === item.id ? t("doctor.saving") : t("doctor.saveChanges")}
+                        </button>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="noteHead">
+                        <strong>{item.title}</strong>
+                        <StatusPill status={item.details?.Status || "active"} />
+                      </div>
+                      <span className="muted">{item.subtitle}</span>
+                      <p>{item.summary}</p>
+                      <div className="noteFoot">
+                        <span className="chip chipInfo">{item.hash}</span>
+                        <span className="muted">{item.actor}</span>
+                      </div>
+                      <div className="rowGap">
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          disabled={rowBusy === item.id}
+                          onClick={() => startEdit(item)}
+                        >
+                          {t("doctor.edit")}
+                        </button>
+                        {!stopped && confirmStopId !== item.id ? (
+                          <button
+                            className="btn btnGhost btnSmall"
+                            type="button"
+                            disabled={rowBusy === item.id}
+                            onClick={() => {
+                              setConfirmDeleteId(null);
+                              setConfirmStopId(item.id);
+                            }}
+                          >
+                            {t("doctor.stop")}
+                          </button>
+                        ) : null}
+                        {confirmStopId === item.id ? (
+                          <>
+                            <button
+                              className="btn btnDanger btnSmall"
+                              type="button"
+                              disabled={rowBusy === item.id}
+                              onClick={() => void stopPrescription(item)}
+                            >
+                              {t("doctor.confirmStop")}
+                            </button>
+                            <button
+                              className="btn btnGhost btnSmall"
+                              type="button"
+                              onClick={() => setConfirmStopId(null)}
+                            >
+                              {t("common.cancel")}
+                            </button>
+                          </>
+                        ) : null}
+                        {confirmDeleteId === item.id ? (
+                          <>
+                            <button
+                              className="btn btnDanger btnSmall"
+                              type="button"
+                              disabled={rowBusy === item.id}
+                              onClick={() => void deletePrescription(item)}
+                            >
+                              {t("common.confirmDelete")}
+                            </button>
+                            <button
+                              className="btn btnGhost btnSmall"
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                            >
+                              {t("common.cancel")}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            className="btn btnGhost btnSmall"
+                            type="button"
+                            disabled={rowBusy === item.id}
+                            onClick={() => {
+                              setConfirmStopId(null);
+                              setConfirmDeleteId(item.id);
+                            }}
+                          >
+                            {t("common.remove")}
+                          </button>
+                        )}
+                      </div>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>
@@ -243,14 +479,48 @@ export function PrescriptionsTab({
                 >
                   {t("doctor.fulfill")}
                 </button>
-                <button
-                  className="btn btnGhost btnSmall"
-                  type="button"
-                  disabled={refillBusy === request.id}
-                  onClick={() => void decideRefill(request, "decline")}
-                >
-                  {t("doctor.decline")}
-                </button>
+                {confirmDeclineId === request.id ? (
+                  <>
+                    <input
+                      className="field"
+                      aria-label={t("doctor.declineReason")}
+                      placeholder={t("doctor.declineReasonPlaceholder")}
+                      value={declineReasons[request.id] || ""}
+                      onChange={(e) =>
+                        setDeclineReasons((c) => ({ ...c, [request.id]: e.target.value }))
+                      }
+                    />
+                    <button
+                      className="btn btnDanger btnSmall"
+                      type="button"
+                      disabled={
+                        refillBusy === request.id || !(declineReasons[request.id] || "").trim()
+                      }
+                      onClick={() => {
+                        setConfirmDeclineId(null);
+                        void decideRefill(request, "decline");
+                      }}
+                    >
+                      {t("common.confirmDecline")}
+                    </button>
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      onClick={() => setConfirmDeclineId(null)}
+                    >
+                      {t("common.cancel")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    disabled={refillBusy === request.id}
+                    onClick={() => setConfirmDeclineId(request.id)}
+                  >
+                    {t("doctor.decline")}
+                  </button>
+                )}
                 <button
                   className="btn btnSecondary btnSmall"
                   type="button"

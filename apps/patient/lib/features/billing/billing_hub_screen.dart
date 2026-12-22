@@ -323,7 +323,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${DateFormat('d MMM yyyy · HH:mm').format(payment.paidAt)} · ${payment.method} ·••${payment.last4}',
+                                      '${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(payment.paidAt))} · ${payment.method} ·••${payment.last4}',
                                       style: GoogleFonts.manrope(
                                         color: AppColors.muted,
                                         fontSize: 12.5,

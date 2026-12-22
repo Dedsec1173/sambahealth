@@ -425,6 +425,19 @@ class AppointmentSlot {
       };
 }
 
+/// True when the wallet slot is a real visit still ahead of [now]. A past
+/// visit, a declined or cancelled request, and the empty placeholder are not
+/// an upcoming appointment.
+bool appointmentIsUpcoming(AppointmentSlot slot, {DateTime? now}) {
+  if (slot.id == 'none') return false;
+  if (slot.reason.toLowerCase().contains('no appointment')) return false;
+  final status = slot.status.toLowerCase();
+  if (status == 'declined' || status == 'cancelled' || status == 'none') {
+    return false;
+  }
+  return slot.when.isAfter(now ?? DateTime.now());
+}
+
 class ClinicianProfile {
   const ClinicianProfile({
     required this.id,

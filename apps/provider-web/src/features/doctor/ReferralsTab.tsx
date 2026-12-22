@@ -35,6 +35,12 @@ export function ReferralsTab({
   });
   const [busy, setBusy] = useState(false);
   const [respondId, setRespondId] = useState<string | null>(null);
+  const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [outgoingBusy, setOutgoingBusy] = useState<string | null>(null);
+  const [confirmOutgoing, setConfirmOutgoing] = useState<{
+    id: string;
+    action: "withdraw" | "close";
+  } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
   const selectedPhone = chart.selectedPhone;
@@ -112,6 +118,21 @@ export function ReferralsTab({
       setError(err instanceof Error ? err.message : t("doctor.referralsError"));
     } finally {
       setRespondId(null);
+    }
+  }
+
+  async function changeOutgoing(referral: Referral, action: "withdraw" | "close") {
+    setOutgoingBusy(referral.id);
+    setError(null);
+    try {
+      if (action === "withdraw") await api.withdrawReferral(referral.id);
+      else await api.closeReferral(referral.id);
+      await load();
+      onChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.referralsError"));
+    } finally {
+      setOutgoingBusy(null);
     }
   }
 
@@ -241,14 +262,37 @@ export function ReferralsTab({
                     >
                       {t("doctor.acceptReferral")}
                     </button>
-                    <button
-                      className="btn btnGhost btnSmall"
-                      type="button"
-                      disabled={respondId === referral.id}
-                      onClick={() => void respond(referral, "decline")}
-                    >
-                      {t("doctor.declineReferral")}
-                    </button>
+                    {confirmDeclineId === referral.id ? (
+                      <>
+                        <button
+                          className="btn btnDanger btnSmall"
+                          type="button"
+                          disabled={respondId === referral.id}
+                          onClick={() => {
+                            setConfirmDeclineId(null);
+                            void respond(referral, "decline");
+                          }}
+                        >
+                          {t("common.confirmDecline")}
+                        </button>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setConfirmDeclineId(null)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        disabled={respondId === referral.id}
+                        onClick={() => setConfirmDeclineId(referral.id)}
+                      >
+                        {t("doctor.declineReferral")}
+                      </button>
+                    )}
                   </>
                 ) : null}
                 <button
@@ -288,6 +332,51 @@ export function ReferralsTab({
                   <span className="threadMeta">{formatDateTime(referral.createdAt)}</span>
                 </div>
               </div>
+              {referral.status === "pending" || referral.status === "accepted" ? (
+                <div className="scheduleActions">
+                  {confirmOutgoing && confirmOutgoing.id === referral.id ? (
+                    <>
+                      <button
+                        className="btn btnDanger btnSmall"
+                        type="button"
+                        disabled={outgoingBusy === referral.id}
+                        onClick={() => {
+                          const action = confirmOutgoing.action;
+                          setConfirmOutgoing(null);
+                          void changeOutgoing(referral, action);
+                        }}
+                      >
+                        {confirmOutgoing.action === "withdraw"
+                          ? t("doctor.confirmWithdrawReferral")
+                          : t("doctor.confirmCloseReferral")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmOutgoing(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      disabled={outgoingBusy === referral.id}
+                      onClick={() =>
+                        setConfirmOutgoing({
+                          id: referral.id,
+                          action: referral.status === "accepted" ? "close" : "withdraw",
+                        })
+                      }
+                    >
+                      {referral.status === "accepted"
+                        ? t("doctor.closeReferral")
+                        : t("doctor.withdrawReferral")}
+                    </button>
+                  )}
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

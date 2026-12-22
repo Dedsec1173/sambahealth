@@ -191,10 +191,10 @@ export const api = {
       method: "POST",
       body: "{}",
     }),
-  declineRefill: (id: string) =>
+  declineRefill: (id: string, reason = "") =>
     request(`/v1/provider/refills/${encodeURIComponent(id)}/decline`, {
       method: "POST",
-      body: "{}",
+      body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
     }),
   lab: (code: string) => request(`/v1/lab/${encodeURIComponent(code)}`),
   addLab: (payload: {
@@ -215,6 +215,13 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ summary, actor, facility, phone }),
     }),
+  updateVisit: (id: string, summary: string) =>
+    request(`/v1/visits/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify({ summary }),
+    }),
+  deleteVisit: (id: string) =>
+    request(`/v1/visits/${encodeURIComponent(id)}`, { method: "DELETE" }),
   addPrescription: (payload: {
     phone: string;
     medication: string;
@@ -228,6 +235,21 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  updatePrescription: (
+    id: string,
+    payload: { medication?: string; dose?: string; duration?: string; instructions?: string },
+  ) =>
+    request(`/v1/prescriptions/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }),
+  stopPrescription: (id: string) =>
+    request(`/v1/prescriptions/${encodeURIComponent(id)}/stop`, {
+      method: "POST",
+      body: "{}",
+    }),
+  deletePrescription: (id: string) =>
+    request(`/v1/prescriptions/${encodeURIComponent(id)}`, { method: "DELETE" }),
   messageThreads: () => request("/v1/messages/threads"),
   messageThread: (threadId: string) =>
     request(`/v1/messages/threads/${encodeURIComponent(threadId)}`),
@@ -397,6 +419,16 @@ export const api = {
     requestTyped<{ referral: Referral }>(
       `/v1/provider/referrals/${encodeURIComponent(id)}/respond`,
       { method: "POST", body: JSON.stringify({ action, note }) },
+    ),
+  withdrawReferral: (id: string) =>
+    requestTyped<{ referral: Referral }>(
+      `/v1/provider/referrals/${encodeURIComponent(id)}/withdraw`,
+      { method: "POST", body: "{}" },
+    ),
+  closeReferral: (id: string) =>
+    requestTyped<{ referral: Referral }>(
+      `/v1/provider/referrals/${encodeURIComponent(id)}/close`,
+      { method: "POST", body: "{}" },
     ),
 };
 

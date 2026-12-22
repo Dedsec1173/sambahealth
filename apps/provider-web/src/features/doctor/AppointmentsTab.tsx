@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type DoctorAppointment } from "../../shared/api";
-import { formatWhen, toLocalInputValue } from "../../shared/format";
+import { formatWhen, toClinicInstant, toLocalInputValue } from "../../shared/format";
 import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared/ui";
 
 /** Appointments tab: negotiate incoming requests without leaving the panel. */
@@ -21,6 +21,9 @@ export function AppointmentsTab({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [proposals, setProposals] = useState<Record<string, string>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
+  const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
+  const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [confirmTimeId, setConfirmTimeId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,15 +58,23 @@ export function AppointmentsTab({
       setError(t("doctor.pickTimeFirst"));
       return;
     }
+    const declineReason = (declineReasons[item.id] || "").trim();
+    if (action === "decline" && !declineReason) {
+      setError(t("doctor.declineReasonRequired"));
+      return;
+    }
+    const note = action === "decline" ? declineReason : (notes[item.id] || "").trim();
     setBusyId(item.id);
     setError(null);
     try {
       await api.negotiateAppointment(item.id, {
         action,
-        ...(action === "propose" ? { when: new Date(when).toISOString() } : {}),
-        ...(notes[item.id]?.trim() ? { note: notes[item.id].trim() } : {}),
+        ...(action === "propose" ? { when: toClinicInstant(when) } : {}),
+        ...(note ? { note } : {}),
       });
       setNotes((current) => ({ ...current, [item.id]: "" }));
+      setDeclineReasons((current) => ({ ...current, [item.id]: "" }));
+      setConfirmTimeId(null);
       await load();
       onChanged();
     } catch (err) {
@@ -130,22 +141,74 @@ export function AppointmentsTab({
                   >
                     {t("doctor.proposeOther")}
                   </button>
-                  <button
-                    className="btn btnPrimary btnSmall"
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void act(item, "confirm")}
-                  >
-                    {t("doctor.confirmTime")}
-                  </button>
-                  <button
-                    className="btn btnGhost btnSmall"
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void act(item, "decline")}
-                  >
-                    {t("doctor.decline")}
-                  </button>
+                  {confirmTimeId === item.id ? (
+                    <>
+                      <button
+                        className="btn btnPrimary btnSmall"
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => void act(item, "confirm")}
+                      >
+                        {t("common.confirmYes")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmTimeId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnPrimary btnSmall"
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => setConfirmTimeId(item.id)}
+                    >
+                      {t("doctor.confirmTime")}
+                    </button>
+                  )}
+                  {confirmDeclineId === item.id ? (
+                    <>
+                      <input
+                        className="field"
+                        aria-label={t("doctor.declineReason")}
+                        placeholder={t("doctor.declineReasonPlaceholder")}
+                        value={declineReasons[item.id] || ""}
+                        onChange={(e) =>
+                          setDeclineReasons((c) => ({ ...c, [item.id]: e.target.value }))
+                        }
+                      />
+                      <button
+                        className="btn btnDanger btnSmall"
+                        type="button"
+                        disabled={busyId === item.id || !(declineReasons[item.id] || "").trim()}
+                        onClick={() => {
+                          setConfirmDeclineId(null);
+                          void act(item, "decline");
+                        }}
+                      >
+                        {t("common.confirmDecline")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        onClick={() => setConfirmDeclineId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => setConfirmDeclineId(item.id)}
+                    >
+                      {t("doctor.decline")}
+                    </button>
+                  )}
                   <button
                     className="btn btnSecondary btnSmall"
                     type="button"

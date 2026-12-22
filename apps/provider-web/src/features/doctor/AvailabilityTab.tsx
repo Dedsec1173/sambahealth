@@ -1,7 +1,12 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type DoctorAvailability } from "../../shared/api";
-import { WEEKDAY_LABELS, formatWhen } from "../../shared/format";
+import {
+  WEEKDAY_LABELS,
+  formatWhen,
+  toClinicInstant,
+  toLocalInputValue,
+} from "../../shared/format";
 import { Card, EmptyState, ErrorBanner, Spinner } from "../../shared/ui";
 
 const SLOT_CHOICES = [15, 20, 30, 45, 60];
@@ -56,16 +61,15 @@ export function AvailabilityTab() {
   }
 
   function addTimeOff() {
-    const start = new Date();
-    start.setDate(start.getDate() + 1);
-    start.setHours(8, 0, 0, 0);
-    const end = new Date(start.getTime() + 4 * 60 * 60 * 1000);
+    const today = toLocalInputValue(new Date().toISOString()).slice(0, 10);
+    const tomorrow = new Date(`${today}T12:00:00Z`);
+    tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+    const day = tomorrow.toISOString().slice(0, 10);
+    const from = toClinicInstant(`${day}T08:00`);
+    const to = toClinicInstant(`${day}T12:00`);
     setAvailability((current) => ({
       ...current,
-      timeOff: [
-        ...current.timeOff,
-        { from: start.toISOString(), to: end.toISOString(), reason: "" },
-      ],
+      timeOff: [...current.timeOff, { from, to, reason: "" }],
     }));
   }
 
@@ -206,18 +210,18 @@ export function AvailabilityTab() {
                       className="field"
                       type="datetime-local"
                       aria-label={t("doctor.timeOffFrom")}
-                      value={String(block.from).slice(0, 16)}
+                      value={toLocalInputValue(block.from)}
                       onChange={(e) =>
-                        updateTimeOff(index, { from: new Date(e.target.value).toISOString() })
+                        updateTimeOff(index, { from: toClinicInstant(e.target.value) })
                       }
                     />
                     <input
                       className="field"
                       type="datetime-local"
                       aria-label={t("doctor.timeOffTo")}
-                      value={String(block.to).slice(0, 16)}
+                      value={toLocalInputValue(block.to)}
                       onChange={(e) =>
-                        updateTimeOff(index, { to: new Date(e.target.value).toISOString() })
+                        updateTimeOff(index, { to: toClinicInstant(e.target.value) })
                       }
                     />
                     <input

@@ -552,7 +552,7 @@ class SambaApi {
   }) async {
     final json = await _post('/v1/appointments', {
       'clinicianId': clinicianId,
-      'when': when.toIso8601String(),
+      'when': doualaWallClockToUtc(when).toIso8601String(),
       'reason': reason,
     }, idempotencyKey: idempotencyKey);
     return BookAppointmentResult(
@@ -573,7 +573,7 @@ class SambaApi {
   }) async {
     final json = await _post('/v1/appointments/$appointmentId/negotiate', {
       'action': action,
-      if (when != null) 'when': when.toIso8601String(),
+      if (when != null) 'when': doualaWallClockToUtc(when).toIso8601String(),
       if (note.isNotEmpty) 'note': note,
     }, idempotencyKey: idempotencyKey);
     return NegotiateAppointmentResult(
@@ -585,6 +585,18 @@ class SambaApi {
           ? threadMessageFromJson(json['message'] as Map<String, dynamic>)
           : null,
     );
+  }
+
+  Future<AppointmentSlot> cancelAppointment(
+    String appointmentId, {
+    String? idempotencyKey,
+  }) async {
+    final json = await _post(
+      '/v1/appointments/${Uri.encodeComponent(appointmentId)}/cancel',
+      const <String, dynamic>{},
+      idempotencyKey: idempotencyKey,
+    );
+    return appointmentFromJson(json['appointment'] as Map<String, dynamic>);
   }
 
   Future<List<ClinicianProfile>> careTeam() async {
