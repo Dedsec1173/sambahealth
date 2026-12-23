@@ -30,6 +30,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   var _busy = false;
   var _step = _LoginStep.identify;
   var _resetMode = false;
+  var _needsVerification = false;
   String? _error;
   String? _hint;
   String? _resetTicket;
@@ -77,6 +78,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       setState(() {
         _challenge = challenge;
         _resetMode = reset;
+        _needsVerification = false;
         _step = _LoginStep.otp;
         _code.clear();
         _busy = false;
@@ -164,8 +166,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go('/wallet');
     } catch (error) {
       if (!mounted) return;
+      final message = '$error'.replaceFirst('Exception: ', '');
       setState(() {
-        _error = '$error'.replaceFirst('Exception: ', '');
+        _error = message;
+        _needsVerification = message.contains('Verify your phone or email') ||
+            message.contains('VERIFICATION_REQUIRED');
         _busy = false;
       });
     }
@@ -209,6 +214,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _resetMode = false;
       _resetTicket = null;
       _challenge = null;
+      _needsVerification = false;
       _code.clear();
       _pin.clear();
       _newPin.clear();
@@ -228,7 +234,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _seeded = true;
     }
     final greeting = session.fullName.isNotEmpty
-        ? l10n.welcomeBackNamed(session.fullName.split(' ').first)
+        ? l10n.welcomeBackNamed(session.fullName)
         : l10n.welcomeBack;
 
     String title;
@@ -506,6 +512,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 : const Icon(Icons.login_rounded, size: 20),
                             label: Text(_busy ? 'Signing in…' : 'Sign in with PIN'),
                           ),
+                          if (_needsVerification) ...[
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _sendCode(reset: false),
+                              icon: const Icon(Icons.mark_email_read_rounded, size: 20),
+                              label: const Text('Send verification code'),
+                            ),
+                          ],
                           TextButton(
                             onPressed: _busy ? null : _backToIdentify,
                             child: const Text('Back to code sign-in'),

@@ -390,10 +390,14 @@ export const api = {
       body: JSON.stringify(profile),
     }),
 
-  closeLabOrder: (id: string, status: "completed" | "cancelled") =>
-    requestTyped<{ order: LabOrder }>(
+  closeLabOrder: (
+    id: string,
+    status: "completed" | "cancelled",
+    result?: LabResultInput,
+  ) =>
+    requestTyped<{ order: LabOrder; record?: ClinicalRecord }>(
       `/v1/provider/lab-orders/${encodeURIComponent(id)}/close`,
-      { method: "POST", body: JSON.stringify({ status }) },
+      { method: "POST", body: JSON.stringify({ status, ...(result || {}) }) },
     ),
 
   // --- doctor workspace: referrals ----------------------------------------
@@ -540,6 +544,8 @@ export type DoctorAppointment = {
   specialty?: string;
   bookedAt?: string;
   decidedAt?: string | null;
+  proposalNote?: string;
+  proposedBy?: string;
 };
 
 export type ProviderOverview = {
@@ -711,6 +717,8 @@ export type LabOrder = {
   exams?: string[];
   resultRecordId?: string | null;
   resultLab?: string;
+  // Result captured on completion.
+  resultSummary?: string;
   /** Where the patient booked the sample, and how far the lab has got. */
   labBooking?: {
     id: string;
@@ -719,6 +727,20 @@ export type LabOrder = {
     status: LabBookingStatus;
     reportId: string | null;
   } | null;
+};
+
+export type LabResultValue = {
+  name: string;
+  value: string;
+  unit?: string;
+  range?: string;
+  flag?: string;
+};
+
+export type LabResultInput = {
+  summary?: string;
+  values?: LabResultValue[];
+  attachment?: { name: string; dataUrl: string } | null;
 };
 
 export type LabBookingStatus =

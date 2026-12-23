@@ -32,6 +32,11 @@ export function LabsTab({
   const [busy, setBusy] = useState(false);
   const [closingId, setClosingId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
+  const [resultForId, setResultForId] = useState<string | null>(null);
+  const [resultSummary, setResultSummary] = useState("");
+  const [resultValue, setResultValue] = useState("");
+  const [resultUnit, setResultUnit] = useState("");
+  const [resultFile, setResultFile] = useState<{ name: string; dataUrl: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -123,7 +128,65 @@ export function LabsTab({
     }
   }
 
-  async function closeOrder(order: LabOrder, status: "completed" | "cancelled") {
+  function resetResultForm() {
+    setResultForId(null);
+    setResultSummary("");
+    setResultValue("");
+    setResultUnit("");
+    setResultFile(null);
+  }
+
+  function pickResultFile(file: File | null) {
+    setError(null);
+    if (!file) {
+      setResultFile(null);
+      return;
+    }
+    if (file.type !== "application/pdf") {
+      setError(t("doctor.labPdfOnly"));
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setError(t("doctor.labPdfTooBig"));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setResultFile({ name: file.name, dataUrl: String(reader.result || "") });
+    reader.onerror = () => setError(t("doctor.apiError"));
+    reader.readAsDataURL(file);
+  }
+
+  async function completeOrder(order: LabOrder) {
+    const summary = resultSummary.trim();
+    const value = resultValue.trim();
+    const unit = resultUnit.trim();
+    if (!summary && !value && !resultFile) {
+      setError(t("doctor.labResultRequired"));
+      return;
+    }
+    setClosingId(order.id);
+    setError(null);
+    setMessage(null);
+    try {
+      await api.closeLabOrder(order.id, "completed", {
+        summary,
+        values: value
+          ? [{ name: order.test || t("doctor.labResultValue"), value, ...(unit ? { unit } : {}) }]
+          : [],
+        ...(resultFile ? { attachment: resultFile } : {}),
+      });
+      resetResultForm();
+      await loadOrders();
+      await loadLabs(selectedPhone);
+      setMessage(t("doctor.labResultSaved", { test: order.test }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.labOrdersError"));
+    } finally {
+      setClosingId(null);
+    }
+  }
+
+  async function closeOrder(order: LabOrder, status: "cancelled") {
     setClosingId(order.id);
     setError(null);
     try {
@@ -256,47 +319,125 @@ export function LabsTab({
                 />
               </div>
               {order.status === "pending" ? (
-                <div className="scheduleActions">
-                  <button
-                    className="btn btnPrimary btnSmall"
-                    type="button"
-                    disabled={closingId === order.id}
-                    onClick={() => void closeOrder(order, "completed")}
-                  >
-                    {t("doctor.labOrderComplete")}
-                  </button>
-                  {confirmCancelId === order.id ? (
-                    <>
+                resultForId === order.id ? (
+                  <div className="resultForm">
+                    <label className="fieldLabel">
+                      {t("doctor.labResultSummary")}
+                      <textarea
+                        className="field"
+                        rows={2}
+                        value={resultSummary}
+                        onChange={(e) => setResultSummary(e.target.value)}
+                        placeholder={t("doctor.labResultSummaryPlaceholder")}
+                      />
+                    </label>
+                    <div className="linkForm">
+                      <label>
+                        {t("doctor.labResultValue")}
+                        <input
+                          className="field"
+                          value={resultValue}
+                          onChange={(e) => setResultValue(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t("doctor.labResultUnit")}
+                        <input
+                          className="field"
+                          value={resultUnit}
+                          onChange={(e) => setResultUnit(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                    <label className="fieldLabel">
+                      {t("doctor.labResultFile")}
+                      <input
+                        type="file"
+                        accept="application/pdf"
+                        onChange={(e) => pickResultFile(e.target.files?.[0] || null)}
+                      />
+                    </label>
+                    {resultFile ? (
+                      <span className="muted">
+                        {resultFile.name}{" "}
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setResultFile(null)}
+                        >
+                          {t("common.remove")}
+                        </button>
+                      </span>
+                    ) : (
+                      <span className="muted">{t("doctor.labResultFileHint")}</span>
+                    )}
+                    <div className="scheduleActions">
                       <button
-                        className="btn btnDanger btnSmall"
+                        className="btn btnPrimary btnSmall"
                         type="button"
                         disabled={closingId === order.id}
-                        onClick={() => {
-                          setConfirmCancelId(null);
-                          void closeOrder(order, "cancelled");
-                        }}
+                        onClick={() => void completeOrder(order)}
                       >
-                        {t("doctor.confirmCancelOrder")}
+                        {t("doctor.confirmLabComplete")}
                       </button>
                       <button
                         className="btn btnGhost btnSmall"
                         type="button"
-                        onClick={() => setConfirmCancelId(null)}
+                        disabled={closingId === order.id}
+                        onClick={resetResultForm}
                       >
                         {t("common.cancel")}
                       </button>
-                    </>
-                  ) : (
+                    </div>
+                  </div>
+                ) : (
+                  <div className="scheduleActions">
                     <button
-                      className="btn btnGhost btnSmall"
+                      className="btn btnPrimary btnSmall"
                       type="button"
                       disabled={closingId === order.id}
-                      onClick={() => setConfirmCancelId(order.id)}
+                      onClick={() => {
+                        setConfirmCancelId(null);
+                        setError(null);
+                        resetResultForm();
+                        setResultForId(order.id);
+                      }}
                     >
-                      {t("doctor.labOrderCancel")}
+                      {t("doctor.labOrderComplete")}
                     </button>
-                  )}
-                </div>
+                    {confirmCancelId === order.id ? (
+                      <>
+                        <button
+                          className="btn btnDanger btnSmall"
+                          type="button"
+                          disabled={closingId === order.id}
+                          onClick={() => {
+                            setConfirmCancelId(null);
+                            void closeOrder(order, "cancelled");
+                          }}
+                        >
+                          {t("doctor.confirmCancelOrder")}
+                        </button>
+                        <button
+                          className="btn btnGhost btnSmall"
+                          type="button"
+                          onClick={() => setConfirmCancelId(null)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        disabled={closingId === order.id}
+                        onClick={() => setConfirmCancelId(order.id)}
+                      >
+                        {t("doctor.labOrderCancel")}
+                      </button>
+                    )}
+                  </div>
+                )
               ) : null}
             </li>
           ))}

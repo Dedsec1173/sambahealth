@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -63,6 +63,8 @@ export function MessagesPanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [threadLoading, setThreadLoading] = useState(false);
+  const openSeq = useRef(0);
 
   const selected = useMemo(
     () => threads.find((item) => item.id === selectedId) || null,
@@ -81,19 +83,34 @@ export function MessagesPanel({
 
   const openThread = useCallback(
     async (threadId: string) => {
+      const seq = openSeq.current + 1;
+      openSeq.current = seq;
       setSelectedId(threadId);
       setError(null);
-      const data = await api.messageThread(threadId);
-      setMessages((data.messages as ThreadMessage[]) || []);
-      const next = (data.negotiation as Negotiation) || null;
-      setNegotiation(next);
-      setProposeWhen(next?.when ? toLocalInputValue(next.when) : "");
-      setConfirmDecline(false);
-      setConfirmTime(false);
-      setDeclineReason("");
-      await refreshThreads();
+      setThreadLoading(true);
+      setMessages([]);
+      setNegotiation(null);
+      try {
+        const data = await api.messageThread(threadId);
+        if (openSeq.current !== seq) return;
+        setMessages((data.messages as ThreadMessage[]) || []);
+        const next = (data.negotiation as Negotiation) || null;
+        setNegotiation(next);
+        setProposeWhen(next?.when ? toLocalInputValue(next.when) : "");
+        setConfirmDecline(false);
+        setConfirmTime(false);
+        setDeclineReason("");
+        await refreshThreads();
+      } catch (err) {
+        if (openSeq.current !== seq) return;
+        setMessages([]);
+        setNegotiation(null);
+        setError(err instanceof Error ? err.message : t("messages.loadError"));
+      } finally {
+        if (openSeq.current === seq) setThreadLoading(false);
+      }
     },
-    [refreshThreads],
+    [refreshThreads, t],
   );
 
   useEffect(() => {
@@ -249,6 +266,7 @@ export function MessagesPanel({
                 <p className="muted">{selected.patientSambaId || selected.patientPhone}</p>
               </div>
             </div>
+            {threadLoading ? <Spinner label={t("messages.loadingThread")} /> : null}
 
             {negotiation && negotiation.status === "negotiating" ? (
               <div className="negotiateBanner">

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 import { BrandLockup } from "../brand/Logo";
@@ -9,6 +9,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const { user, profile, logout } = useAuth();
   const location = useLocation();
   const { t } = useTranslation();
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const role = user ? t(`roles.${user.role}`) : "";
 
   return (
@@ -49,9 +50,20 @@ export function Shell({ children }: { children: ReactNode }) {
           >
             {t("nav.profile")}
           </Link>
-          <button type="button" onClick={logout}>
-            {t("nav.signOut")}
-          </button>
+          {confirmSignOut ? (
+            <>
+              <button type="button" onClick={logout}>
+                {t("nav.confirmSignOut")}
+              </button>
+              <button type="button" onClick={() => setConfirmSignOut(false)}>
+                {t("common.cancel")}
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setConfirmSignOut(true)}>
+              {t("nav.signOut")}
+            </button>
+          )}
         </nav>
         <div className="sidebarLang">
           <LanguageSwitcher inverted />
@@ -93,15 +105,32 @@ export function Shell({ children }: { children: ReactNode }) {
           </svg>
           {t("nav.profile")}
         </Link>
-        <button type="button" className="dockItem" onClick={logout}>
-          <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M10 4h8v16h-8v-2h6V6h-6V4Zm-1.2 4.8L7.4 10.2 10.2 13H3v2h7.2l-2.8 2.8 1.4 1.4L14 14l-5.2-5.2Z"
-            />
-          </svg>
-          {t("nav.signOut")}
-        </button>
+        {confirmSignOut ? (
+          <>
+            <button type="button" className="dockItem" onClick={logout}>
+              <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  fill="currentColor"
+                  d="M10 4h8v16h-8v-2h6V6h-6V4Zm-1.2 4.8L7.4 10.2 10.2 13H3v2h7.2l-2.8 2.8 1.4 1.4L14 14l-5.2-5.2Z"
+                />
+              </svg>
+              {t("nav.confirmSignOut")}
+            </button>
+            <button type="button" className="dockItem" onClick={() => setConfirmSignOut(false)}>
+              {t("common.cancel")}
+            </button>
+          </>
+        ) : (
+          <button type="button" className="dockItem" onClick={() => setConfirmSignOut(true)}>
+            <svg className="dockIcon" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M10 4h8v16h-8v-2h6V6h-6V4Zm-1.2 4.8L7.4 10.2 10.2 13H3v2h7.2l-2.8 2.8 1.4 1.4L14 14l-5.2-5.2Z"
+              />
+            </svg>
+            {t("nav.signOut")}
+          </button>
+        )}
       </nav>
     </div>
   );

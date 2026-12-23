@@ -1,5 +1,7 @@
 'use strict';
 
+import { clinicDayKey } from './availability.mjs';
+
 /**
  * Appointment slots and the patient's clinical work queues (P1-14).
  * Reads and mutates the shared in-memory collections; callers persist.
@@ -78,22 +80,33 @@ export function createScheduling({
     });
   }
 
-  function syncWalletAppointment(patientPhone) {
-    const wallet = walletByPhone(patientPhone);
-    if (!wallet) return;
+  /**
+   * The appointment shown as the patient's "next appointment".
+   * Derived from the appointments collection so a stale wallet snapshot can
+   * never hide a confirmed visit. Visits earlier today still count.
+   */
+  function nextAppointmentFor(patientPhone, now = Date.now()) {
     ensureAppointments();
+    const todayKey = clinicDayKey(now);
     const upcoming = getStore()
       .appointments.filter(
         (item) =>
           item.patientPhone === patientPhone &&
           ['negotiating', 'approved'].includes(item.status) &&
-          new Date(item.when).getTime() >= Date.now() - 60 * 60 * 1000,
+          clinicDayKey(item.when) >= todayKey,
       )
       .sort((a, b) => String(a.when).localeCompare(String(b.when)));
-    const preferred =
+    return (
       upcoming.find((item) => item.status === 'approved') ||
       upcoming.find((item) => item.status === 'negotiating') ||
-      null;
+      null
+    );
+  }
+
+  function syncWalletAppointment(patientPhone) {
+    const wallet = walletByPhone(patientPhone);
+    if (!wallet) return;
+    const preferred = nextAppointmentFor(patientPhone);
     if (!preferred) {
       wallet.appointment = emptyAppointment();
       return;
@@ -110,6 +123,8 @@ export function createScheduling({
       status: preferred.status,
       bookedAt: preferred.bookedAt,
       decidedAt: preferred.decidedAt || null,
+      proposalNote: preferred.proposalNote || '',
+      proposedBy: preferred.proposedBy || '',
       threadId: preferred.threadId || threadIdFor(patientPhone, preferred.clinicianId),
     };
   }
@@ -121,6 +136,7 @@ export function createScheduling({
     ensureReferrals,
     ensureRefills,
     formatWhenLabel,
+    nextAppointmentFor,
     openSlotsFor,
     syncWalletAppointment,
   };

@@ -9,6 +9,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import 'terms_sheet.dart';
+import 'verify_sheet.dart';
 
 const _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
 const _sexOptions = [
@@ -177,6 +178,13 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             emergencyContactPhone: emergencyPhone,
           );
       if (!mounted) return;
+      final verification = ref.read(walletProvider).verification;
+      if (verification.required &&
+          !verification.emailVerified &&
+          !verification.phoneVerified) {
+        await showVerificationSheet(context, ref, channel: 'email');
+        if (!mounted) return;
+      }
       context.go('/wallet');
     } catch (error) {
       if (!mounted) return;

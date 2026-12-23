@@ -7,7 +7,7 @@
  * before sending the 404 fallback.
  */
 import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
-import { matchExams } from "./lab-catalog.mjs";
+import { decodeLabReport, matchExams, normalizeLabResult } from "./lab-catalog.mjs";
 import { parseLocalWhen } from "./care-network.mjs";
 import { confirmedVisitsOnDay } from "./availability.mjs";
 
@@ -896,6 +896,9 @@ export function createRoutes(deps) {
           return true;
         }
         appointment.when = whenDate.toISOString();
+        appointment.proposalNote = note;
+        appointment.proposedBy = sender;
+        appointment.proposedAt = new Date().toISOString();
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
           clinicianId: appointment.clinicianId,
@@ -1483,14 +1486,15 @@ export function createRoutes(deps) {
         send(res, 400, { error: "Choose a 6-digit PIN." });
         return true;
       }
-      // Admin accounts bypass care links and open the admin routes, so the
-      // public sign-up must never create one. Operators provision them.
-      if (role === "admin") {
-        send(res, 403, { error: "Admin accounts cannot be created from the sign-up form." });
+      // Public sign-up creates doctor profiles only. Pharmacy, laboratory and
+      // admin accounts bypass care links or open privileged routes, so
+      // operators provision them and the caller cannot choose a role here.
+      if (!["doctor", "pharmacist", "lab", "admin"].includes(role)) {
+        send(res, 400, { error: "Unsupported clinician role." });
         return true;
       }
-      if (!["doctor", "pharmacist", "lab"].includes(role)) {
-        send(res, 400, { error: "Unsupported clinician role." });
+      if (role !== "doctor") {
+        send(res, 403, { error: "Only doctor accounts can be created from the sign-up form." });
         return true;
       }
       if (store.clinicians[username]) {
@@ -1695,6 +1699,8 @@ export function createRoutes(deps) {
           status: item.status,
           threadId: item.threadId || threadIdFor(item.patientPhone, clinician.id),
           facility: item.facility || clinician.facility || "",
+          proposalNote: item.proposalNote || "",
+          proposedBy: item.proposedBy || "",
         };
       };
       // Booking requests stay in pendingRequests only; listing them here too
@@ -1712,7 +1718,17 @@ export function createRoutes(deps) {
         .map(decorate);
       const threads = listThreadsForClinician(clinician.id);
       const unreadMessages = threads.reduce((sum, item) => sum + (item.unreadCount || 0), 0);
-      const pendingRefills = store.refillRequests.filter((item) => item.status === "pending").length;
+      // Match the refill queue scope: a doctor counts only refills for patients
+      // on their own roster, a pharmacy counts its queue, and admins see all.
+      const rosterPhones = new Set(links.map((item) => item.patientPhone));
+      const pendingRefills = store.refillRequests.filter((item) => {
+        if (item.status !== "pending") return false;
+        if (clinician.role === "doctor") return rosterPhones.has(item.patientPhone);
+        if (clinician.role === "pharmacist") {
+          return !item.pharmacyId || item.pharmacyId === clinician.id;
+        }
+        return clinician.role === "admin";
+      }).length;
       send(res, 200, {
         overview: {
           generatedAt: new Date().toISOString(),
@@ -1978,10 +1994,80 @@ export function createRoutes(deps) {
         send(res, 400, { error: "Close the order as completed or cancelled." });
         return true;
       }
-      order.status = next;
-      order.closedAt = new Date().toISOString();
-      order.closedBy = clinician.id;
+      const nowIso = new Date().toISOString();
       const wallet = walletByPhone(order.patientPhone);
+      let resultRecord = null;
+      if (next === "completed") {
+        const pdf = decodeLabReport(body.attachment);
+        if (!pdf.ok) {
+          send(res, 400, { error: pdf.error });
+          return true;
+        }
+        const parsed = normalizeLabResult(body);
+        if (!parsed.ok && !pdf.file) {
+          send(res, 400, { error: parsed.error });
+          return true;
+        }
+        if (!wallet?.patient) {
+          send(res, 404, { error: "The patient wallet no longer exists." });
+          return true;
+        }
+        const { summary, values } = parsed.ok ? parsed.value : { summary: "", values: [] };
+        const details = {};
+        for (const item of values) {
+          details[item.name] =
+            [item.value, item.unit].filter(Boolean).join(" ") +
+            (item.range ? ` (ref ${item.range})` : "") +
+            (item.flag && item.flag !== "normal" ? ` [${item.flag}]` : "");
+        }
+        let reportId = null;
+        if (pdf.file) {
+          if (!Array.isArray(store.labReports)) store.labReports = [];
+          reportId = randomUUID();
+          store.labReports.push({
+            id: reportId,
+            bookingId: null,
+            patientPhone: order.patientPhone,
+            labId: null,
+            prescriberId: order.clinicianId,
+            name: pdf.file.name,
+            mime: pdf.file.mime,
+            bytes: pdf.file.bytes,
+            data: pdf.file.data,
+            createdAt: nowIso,
+          });
+          details.Report = `PDF attached (${pdf.file.name})`;
+        }
+        const title = order.test || "Laboratory result";
+        const actor = clinician.fullName || order.clinicianName || "Clinician";
+        resultRecord = {
+          id: randomUUID(),
+          kind: "lab",
+          title,
+          subtitle: `Result recorded by ${actor}`,
+          facility: order.facility || clinician.facility || "Clinic",
+          actor,
+          date: nowIso,
+          summary:
+            summary ||
+            values
+              .map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ""}`)
+              .join(", ") ||
+            (pdf.file ? `PDF report attached (${pdf.file.name})` : ""),
+          hash: integrityHash({ summary, values, order: order.id }),
+          details,
+          reportId,
+          labOrderId: order.id,
+        };
+        if (!Array.isArray(wallet.records)) wallet.records = [];
+        wallet.records.unshift(resultRecord);
+        order.resultRecordId = resultRecord.id;
+        order.resultLab = order.facility || clinician.facility || "Clinic";
+        addLog(wallet, actor, `Recorded lab result: ${title}`);
+      }
+      order.status = next;
+      order.closedAt = nowIso;
+      order.closedBy = clinician.id;
       if (wallet) {
         addLog(
           wallet,
@@ -1990,7 +2076,7 @@ export function createRoutes(deps) {
         );
       }
       persist();
-      send(res, 200, { order });
+      send(res, 200, { order, ...(resultRecord ? { record: resultRecord } : {}) });
       return true;
     }
 
@@ -2944,7 +3030,17 @@ export function createRoutes(deps) {
       link.status = "ended";
       link.endedAt = new Date().toISOString();
       const wallet = walletByPhone(link.patientPhone);
-      if (wallet) addLog(wallet, clinician.fullName, "Care relationship ended");
+      if (wallet) {
+        // Ending the relationship must also close the consent behind it, so the
+        // same share code cannot open a new relationship without the patient.
+        const grant = grantForCareLink(link, wallet);
+        if (grant && grant.status === "active") {
+          grant.status = "revoked";
+          grant.revokedAt = new Date().toISOString();
+          addLog(wallet, clinician.fullName, "Consent revoked (care relationship ended)");
+        }
+        addLog(wallet, clinician.fullName, "Care relationship ended");
+      }
       persist();
       send(res, 200, { link });
       return true;
@@ -3368,7 +3464,7 @@ export function createRoutes(deps) {
           addLog(account.wallet, account.wallet.patient.fullName, "Sign in blocked: account not verified");
           persist();
           send(res, 403, {
-            error: "Verify your phone or email before signing in. Request a code from the verification screen.",
+            error: "Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.",
             code: "VERIFICATION_REQUIRED",
           });
           return true;
@@ -3526,7 +3622,31 @@ export function createRoutes(deps) {
       }
       if (purpose === "login") {
         if (account.audience === "patient") {
-          send(res, 200, issuePatientSession(account.wallet));
+          const wallet = account.wallet;
+          const verification = ensureVerification(wallet);
+          const channels = patientChannels(wallet);
+          const channel = String(checked.channel || "").toLowerCase();
+          const ownDest =
+            channel === "email"
+              ? normalizeEmail(checked.dest) === channels.email
+              : channel === "phone"
+                ? normalizePhone(checked.dest) === normalizePhone(channels.phone)
+                : false;
+          // A login code sent to the patient's own email or phone proves that
+          // channel, so the profile stops saying "Not verified".
+          if (ownDest && channel && !verification[channel].verified) {
+            wallet.auth.verification[channel] = {
+              verified: true,
+              at: new Date().toISOString(),
+            };
+            addLog(
+              wallet,
+              wallet.patient?.fullName || "Patient",
+              `Account ${channel} verified`,
+            );
+            persist();
+          }
+          send(res, 200, issuePatientSession(wallet));
           return true;
         }
         send(res, 200, issueProviderSession(account.clinician));

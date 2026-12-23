@@ -746,6 +746,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
         grants: result.wallet.grants,
         logs: result.wallet.logs,
         appointment: result.wallet.appointment,
+        verification: result.wallet.verification,
         queue: const [],
         apiReachable: true,
       ),

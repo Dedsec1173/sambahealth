@@ -344,7 +344,7 @@ export function createAuthentication({
     if (!store.otps || typeof store.otps !== 'object') store.otps = {};
     const code = makeOtpCode();
     const key = otpKey(audience, accountId, purpose);
-    store.otps[key] = {
+    const entry = {
       codeHash: hashOtpCode(code, PIN_PEPPER),
       channel,
       dest,
@@ -355,11 +355,18 @@ export function createAuthentication({
       expiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
       createdAt: new Date().toISOString(),
     };
+    store.otps[key] = entry;
     persist();
     const delivery = await deliverOtp({ channel, dest, purpose, code, audience, emailDest });
     if (!delivery.delivered) {
       // Do not keep an undeliverable code around: the user never received it.
       delete store.otps[key];
+      persist();
+    } else {
+      // A live SMS failure can fall back to email; remember where the code
+      // really went so a successful login marks the right channel verified.
+      entry.channel = delivery.channel || channel;
+      if (delivery.dest) entry.dest = delivery.dest;
       persist();
     }
     return { code, key, delivery };
@@ -386,9 +393,10 @@ export function createAuthentication({
       persist();
       return { ok: false, error: 'Incorrect code.' };
     }
+    const consumed = { channel: entry.channel, dest: entry.dest };
     delete store.otps[key];
     persist();
-    return { ok: true };
+    return { ok: true, ...consumed };
   }
 
   function sessionTtlMs(audience) {

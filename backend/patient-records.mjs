@@ -15,6 +15,7 @@ export function createPatientRecords({
   normalizePhone,
   normalizePatientRecord,
   emptyAppointment,
+  nextAppointmentFor,
   ensureRefills,
   ensureVerification,
   patientChannels,
@@ -140,9 +141,10 @@ export function createPatientRecords({
   function walletSummaryPayload(wallet) {
     if (ensureWalletClinicalRecords(wallet)) persist();
     const store = getStore();
-    const appointment = wallet.appointment || emptyAppointment();
-    const unscheduled = unscheduledAppointment(wallet, appointment);
     const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+    const appointment =
+      (phone ? nextAppointmentFor(phone) : null) || wallet.appointment || emptyAppointment();
+    const unscheduled = unscheduledAppointment(wallet, appointment);
     ensureRefills();
     const verification = ensureVerification(wallet);
     const billing = phone ? billingSummaryFor(phone) : null;
@@ -208,9 +210,10 @@ export function createPatientRecords({
       wallet.patient = normalizePatientRecord(wallet.patient);
     }
     const store = getStore();
-    const appointment = wallet.appointment || emptyAppointment();
-    const unscheduled = unscheduledAppointment(wallet, appointment);
     const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+    const appointment =
+      (phone ? nextAppointmentFor(phone) : null) || wallet.appointment || emptyAppointment();
+    const unscheduled = unscheduledAppointment(wallet, appointment);
     ensureRefills();
     const refills = store.refillRequests
       .filter((item) => item.patientPhone === phone)

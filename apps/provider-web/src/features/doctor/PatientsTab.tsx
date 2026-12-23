@@ -528,7 +528,9 @@ export function PatientsTab({
                   </div>
                 </div>
 
-                {detail.appointment?.when ? (
+                {detail.appointment?.when &&
+                detail.appointment.id !== "none" &&
+                detail.appointment.status !== "none" ? (
                   <aside className="rdvCard chartRdv">
                     <p className="kicker">{t("doctor.nextAppointment")}</p>
                     <strong>{formatWhen(detail.appointment.when)}</strong>

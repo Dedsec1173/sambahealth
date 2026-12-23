@@ -26,7 +26,7 @@ type RefillRequest = {
 export function PharmacyHome() {
   const { t } = useTranslation();
   const [view, setView] = useState<"desk" | "profile">("desk");
-  const [code, setCode] = useState("SH-GRANT-DEID");
+  const [code, setCode] = useState("");
   const [ok, setOk] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [dispensed, setDispensed] = useState(false);
@@ -38,6 +38,7 @@ export function PharmacyHome() {
   const [refills, setRefills] = useState<RefillRequest[]>([]);
   const [refillBusy, setRefillBusy] = useState<string | null>(null);
   const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [confirmFulfillId, setConfirmFulfillId] = useState<string | null>(null);
   const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
 
   async function loadRefills() {
@@ -100,6 +101,8 @@ export function PharmacyHome() {
         await api.declineRefill(id, reason);
       }
       setDeclineReasons((current) => ({ ...current, [id]: "" }));
+      setConfirmFulfillId(null);
+      setConfirmDeclineId(null);
       await loadRefills();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not update refill request.");
@@ -171,14 +174,37 @@ export function PharmacyHome() {
                   </p>
                 </div>
                 <div className="requestActions">
-                  <button
-                    className="btn btnPrimary"
-                    type="button"
-                    disabled={refillBusy === item.id}
-                    onClick={() => decideRefill(item.id, "fulfill")}
-                  >
-                    {refillBusy === item.id ? "Saving…" : "Fulfill"}
-                  </button>
+                  {confirmFulfillId === item.id ? (
+                    <>
+                      <button
+                        className="btn btnPrimary"
+                        type="button"
+                        disabled={refillBusy === item.id}
+                        onClick={() => decideRefill(item.id, "fulfill")}
+                      >
+                        {t("common.confirmYes")}
+                      </button>
+                      <button
+                        className="btn btnGhost"
+                        type="button"
+                        onClick={() => setConfirmFulfillId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnPrimary"
+                      type="button"
+                      disabled={refillBusy === item.id}
+                      onClick={() => {
+                        setConfirmDeclineId(null);
+                        setConfirmFulfillId(item.id);
+                      }}
+                    >
+                      {refillBusy === item.id ? "Saving…" : "Fulfill"}
+                    </button>
+                  )}
                   {confirmDeclineId === item.id ? (
                     <>
                       <input
@@ -214,7 +240,10 @@ export function PharmacyHome() {
                       className="btn btnGhost"
                       type="button"
                       disabled={refillBusy === item.id}
-                      onClick={() => setConfirmDeclineId(item.id)}
+                      onClick={() => {
+                        setConfirmFulfillId(null);
+                        setConfirmDeclineId(item.id);
+                      }}
                     >
                       Decline
                     </button>

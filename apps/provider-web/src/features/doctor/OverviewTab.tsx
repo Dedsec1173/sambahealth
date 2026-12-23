@@ -123,6 +123,11 @@ export function OverviewTab({
                   <span className="muted">
                     {item.reason} · {item.patientPhone}
                   </span>
+                  {item.proposalNote ? (
+                    <span className="muted">
+                      {t("doctor.counterNote", { note: item.proposalNote })}
+                    </span>
+                  ) : null}
                 </div>
                 <div className="scheduleActions">
                   {confirmTimeId === item.id ? (

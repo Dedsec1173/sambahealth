@@ -110,7 +110,6 @@ export function PharmacyProfileEditor() {
   return (
     <div className="stack">
       {error ? <ErrorBanner message={error} /> : null}
-      {message ? <p className="chip chipInfo">{message}</p> : null}
       <Card
         kicker={t("pharmacyDesk.profileKicker")}
         title={name}
@@ -256,6 +255,11 @@ export function PharmacyProfileEditor() {
           </button>
         )}
       </div>
+      {message ? (
+        <p className="chip chipInfo" role="status">
+          {message}
+        </p>
+      ) : null}
       <p className="muted">{t("pharmacyDesk.publishHint")}</p>
     </div>
   );

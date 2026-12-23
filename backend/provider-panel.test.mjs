@@ -190,15 +190,41 @@ after(async () => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
-test("the public sign-up cannot create an admin account", async () => {
-  const res = await call("POST", "/v1/auth/provider/register", {
-    body: { ...OTHER_DOCTOR, username: "selfadmin", licenseNumber: "CM-SELF-ADMIN", role: "admin" },
+test("the public sign-up creates doctor accounts only", async () => {
+  for (const role of ["admin", "pharmacist", "lab"]) {
+    const username = `self${role}`;
+    const res = await call("POST", "/v1/auth/provider/register", {
+      body: {
+        ...OTHER_DOCTOR,
+        username,
+        licenseNumber: `CM-SELF-${role.toUpperCase()}`,
+        phone: "677900399",
+        email: `${username}@example.com`,
+        role,
+      },
+    });
+    assert.equal(res.status, 403, `${role}: ${JSON.stringify(res.json)}`);
+    const login = await call("POST", "/v1/auth/provider", {
+      body: { username, pin: OTHER_DOCTOR.pin },
+    });
+    assert.equal(login.status, 401, `no ${role} account was created`);
+  }
+});
+
+test("a login code sign-in marks the patient's email as verified", async () => {
+  const email = "ngwa.test@example.com";
+  const requested = await call("POST", "/v1/auth/otp/request", {
+    body: { identifier: email, audience: "patient", purpose: "login", channel: "email" },
   });
-  assert.equal(res.status, 403, JSON.stringify(res.json));
-  const login = await call("POST", "/v1/auth/provider", {
-    body: { username: "selfadmin", pin: OTHER_DOCTOR.pin },
+  assert.equal(requested.status, 200, JSON.stringify(requested.json));
+  assert.ok(requested.json.devOtp, "test server echoes the OTP");
+  const verified = await call("POST", "/v1/auth/otp/verify", {
+    body: { identifier: email, audience: "patient", purpose: "login", code: requested.json.devOtp },
   });
-  assert.equal(login.status, 401, "no account was created");
+  assert.equal(verified.status, 200, JSON.stringify(verified.json));
+  assert.equal(verified.json.verification.email.verified, true);
+  const wallet = await call("GET", "/v1/wallet", { token: verified.json.token });
+  assert.equal(wallet.json.verification.email.verified, true);
 });
 
 test("provider routes require a clinician token", async () => {
@@ -462,13 +488,28 @@ test("lab orders validate input, require a care link, and close exactly once", a
   });
   assert.equal(badStatus.status, 400);
 
-  const closed = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+  const noResult = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
     token: doctorToken,
     body: { status: "completed" },
+  });
+  assert.equal(noResult.status, 400, "completing an order needs a result");
+
+  const closed = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
+    token: doctorToken,
+    body: {
+      status: "completed",
+      summary: "HbA1c above target",
+      values: [{ name: "HbA1c", value: "8.2", unit: "%", range: "4.0-5.6", flag: "high" }],
+    },
   });
   assert.equal(closed.status, 200, JSON.stringify(closed.json));
   assert.equal(closed.json.order.status, "completed");
   assert.ok(closed.json.order.closedAt);
+  assert.ok(closed.json.order.resultRecordId, "the order points at its result record");
+  assert.equal(closed.json.record.kind, "lab");
+  assert.equal(closed.json.record.title, "HbA1c");
+  assert.match(closed.json.record.summary, /HbA1c above target/);
+  assert.match(closed.json.record.details.HbA1c, /8\.2 %/);
 
   const again = await call("POST", `/v1/provider/lab-orders/${order.id}/close`, {
     token: doctorToken,
@@ -804,6 +845,14 @@ test("a doctor only works refills for patients on their own roster", async () =>
     "an unrelated doctor must not see this patient's refill",
   );
 
+  const otherOverview = await call("GET", "/v1/provider/overview", { token: otherDoctorToken });
+  assert.equal(otherOverview.status, 200);
+  assert.equal(
+    otherOverview.json.overview.counts.pendingRefills,
+    0,
+    "the overview counter uses the same roster scope as the refill tab",
+  );
+
   const denied = await call("POST", `/v1/provider/refills/${refillId}/decline`, {
     token: otherDoctorToken,
     body: {},
@@ -856,13 +905,22 @@ test("a lab order a doctor places is visible in the patient's own wallet", async
 
   const closed = await call("POST", `/v1/provider/lab-orders/${orderId}/close`, {
     token: doctorToken,
-    body: { status: "completed" },
+    body: {
+      status: "completed",
+      summary: "White cell count normal",
+      values: [{ name: "WBC", value: "6.4", unit: "10^9/L" }],
+    },
   });
   assert.equal(closed.status, 200, JSON.stringify(closed.json));
 
   const after = await call("GET", "/v1/wallet", { token: patientToken });
   const updated = (after.json.labOrders || []).find((item) => item.id === orderId);
   assert.equal(updated.status, "completed", "closing the order updates what the patient sees");
+  const result = (after.json.records || []).find(
+    (item) => item.id === closed.json.record.id && item.kind === "lab",
+  );
+  assert.ok(result, "a completed lab order must produce a patient-visible result");
+  assert.match(result.summary, /White cell count normal/);
 });
 
 test("GET /v1/provider/access reports the scope, the expiry and the audit trail", async () => {
@@ -1139,6 +1197,14 @@ test("the doctor can close a care relationship and it leaves every roster", asyn
   const ended = await call("POST", `/v1/care/link/${entry.linkId}/end`, { token: doctorToken });
   assert.equal(ended.status, 200, JSON.stringify(ended.json));
   assert.equal(ended.json.link.status, "ended");
+
+  const wallet = await call("GET", "/v1/wallet", { token: patientToken });
+  const grant = (wallet.json.consents || []).find((item) => item.id === consentId);
+  assert.equal(
+    grant?.status,
+    "revoked",
+    "ending the relationship revokes the share grant so the code cannot be reused",
+  );
 
   const after = await call("GET", "/v1/provider/access", { token: doctorToken });
   assert.ok(

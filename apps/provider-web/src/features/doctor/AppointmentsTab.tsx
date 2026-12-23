@@ -110,6 +110,11 @@ export function AppointmentsTab({
                   <p className="muted">
                     {t("doctor.preferredTime")}: {formatWhen(item.when)} · {item.reason}
                   </p>
+                  {item.proposalNote ? (
+                    <p className="muted">
+                      {t("doctor.counterNote", { note: item.proposalNote })}
+                    </p>
+                  ) : null}
                 </div>
                 <StatusPill status={item.status} label={t(`doctor.status.${item.status}`, item.status)} />
               </div>

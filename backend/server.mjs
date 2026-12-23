@@ -572,6 +572,7 @@ const {
   ensureReferrals,
   ensureRefills,
   formatWhenLabel,
+  nextAppointmentFor,
   openSlotsFor,
   syncWalletAppointment,
 } = createScheduling({
@@ -754,6 +755,7 @@ const {
   normalizePhone,
   normalizePatientRecord,
   emptyAppointment,
+  nextAppointmentFor,
   ensureRefills,
   ensureVerification,
   patientChannels,

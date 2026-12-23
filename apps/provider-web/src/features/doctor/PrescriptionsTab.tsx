@@ -48,6 +48,7 @@ export function PrescriptionsTab({
   const [refillsError, setRefillsError] = useState<string | null>(null);
   const [refillBusy, setRefillBusy] = useState<string | null>(null);
   const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [confirmFulfillId, setConfirmFulfillId] = useState<string | null>(null);
   const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -129,6 +130,8 @@ export function PrescriptionsTab({
         await api.declineRefill(request.id, reason);
       }
       setDeclineReasons((current) => ({ ...current, [request.id]: "" }));
+      setConfirmFulfillId(null);
+      setConfirmDeclineId(null);
       await loadRefills();
       onChanged();
     } catch (err) {
@@ -471,14 +474,37 @@ export function PrescriptionsTab({
                 <span className="threadMeta">{formatDateTime(request.requestedAt)}</span>
               </div>
               <div className="scheduleActions">
-                <button
-                  className="btn btnPrimary btnSmall"
-                  type="button"
-                  disabled={refillBusy === request.id}
-                  onClick={() => void decideRefill(request, "fulfill")}
-                >
-                  {t("doctor.fulfill")}
-                </button>
+                {confirmFulfillId === request.id ? (
+                  <>
+                    <button
+                      className="btn btnPrimary btnSmall"
+                      type="button"
+                      disabled={refillBusy === request.id}
+                      onClick={() => void decideRefill(request, "fulfill")}
+                    >
+                      {t("common.confirmYes")}
+                    </button>
+                    <button
+                      className="btn btnGhost btnSmall"
+                      type="button"
+                      onClick={() => setConfirmFulfillId(null)}
+                    >
+                      {t("common.cancel")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    className="btn btnPrimary btnSmall"
+                    type="button"
+                    disabled={refillBusy === request.id}
+                    onClick={() => {
+                      setConfirmDeclineId(null);
+                      setConfirmFulfillId(request.id);
+                    }}
+                  >
+                    {t("doctor.fulfill")}
+                  </button>
+                )}
                 {confirmDeclineId === request.id ? (
                   <>
                     <input
@@ -516,7 +542,10 @@ export function PrescriptionsTab({
                     className="btn btnGhost btnSmall"
                     type="button"
                     disabled={refillBusy === request.id}
-                    onClick={() => setConfirmDeclineId(request.id)}
+                    onClick={() => {
+                      setConfirmFulfillId(null);
+                      setConfirmDeclineId(request.id);
+                    }}
                   >
                     {t("doctor.decline")}
                   </button>

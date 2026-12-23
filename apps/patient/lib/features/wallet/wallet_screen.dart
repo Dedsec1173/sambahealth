@@ -27,7 +27,7 @@ class WalletScreen extends ConsumerWidget {
     final visit = records.where((item) => item.kind == RecordKind.visit).firstOrNull ??
         records.firstOrNull;
     final slot = wallet.appointment;
-    final firstName = patient.fullName.split(' ').first;
+    final firstName = patient.fullName.trim();
 
     return Scaffold(
       body: SambaBackground(
