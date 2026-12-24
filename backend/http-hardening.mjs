@@ -79,7 +79,9 @@ export function securityHeaders({ production = false, html = false } = {}) {
   const headers = {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
-    "Referrer-Policy": "no-referrer",
+    // Cross-origin requests reveal only the origin (required by the OSM tile policy);
+    // paths and query strings are never sent to other sites.
+    "Referrer-Policy": "strict-origin-when-cross-origin",
     "Permissions-Policy": "camera=(), microphone=(), geolocation=(self), payment=()",
     "Cross-Origin-Opener-Policy": "same-origin",
   };
@@ -88,9 +90,10 @@ export function securityHeaders({ production = false, html = false } = {}) {
       "default-src 'self'",
       "script-src 'self' 'wasm-unsafe-eval'",
       "style-src 'self' 'unsafe-inline'",
-      "img-src 'self' data: blob:",
+      // Map cards load OpenStreetMap tiles directly; no other external image is allowed.
+      "img-src 'self' data: blob: https://tile.openstreetmap.org",
       "font-src 'self' data:",
-      "connect-src 'self'",
+      "connect-src 'self' https://tile.openstreetmap.org",
       "worker-src 'self' blob:",
       "media-src 'self' blob:",
       "object-src 'none'",

@@ -80,6 +80,14 @@ export function LoginPage() {
           <p className="authSwitch">
             {t("login.newDoctor")} <Link to="/register">{t("login.createProfile")}</Link>
           </p>
+          <p className="authSwitch">
+            <Link to="/lab/login">Laboratory sign in</Link> ·{" "}
+            <Link to="/lab/register">Register a laboratory</Link>
+          </p>
+          <p className="authSwitch">
+            <Link to="/pharmacy/login">Pharmacy sign in</Link> ·{" "}
+            <Link to="/pharmacy/register">Register a pharmacy</Link>
+          </p>
         </form>
       </main>
     </div>

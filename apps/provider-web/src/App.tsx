@@ -41,7 +41,31 @@ export function App() {
         element={user ? <Navigate to="/" replace /> : <LoginPage />}
       />
       <Route
+        path="/lab/login"
+        element={user ? <Navigate to="/" replace /> : <LoginPage />}
+      />
+      <Route
+        path="/pharmacy/login"
+        element={user ? <Navigate to="/" replace /> : <LoginPage />}
+      />
+      <Route
+        path="/provider/login"
+        element={user ? <Navigate to="/" replace /> : <LoginPage />}
+      />
+      <Route
         path="/register"
+        element={user ? <Navigate to="/" replace /> : <RegisterPage />}
+      />
+      <Route
+        path="/provider/register"
+        element={user ? <Navigate to="/" replace /> : <RegisterPage />}
+      />
+      <Route
+        path="/lab/register"
+        element={user ? <Navigate to="/" replace /> : <RegisterPage />}
+      />
+      <Route
+        path="/pharmacy/register"
         element={user ? <Navigate to="/" replace /> : <RegisterPage />}
       />
       <Route

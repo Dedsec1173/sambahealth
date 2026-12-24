@@ -9,6 +9,7 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/map_view.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
@@ -221,7 +222,9 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                       _InfoRow(
                         icon: Icons.schedule_rounded,
                         text: lab.hoursLabel.isEmpty
-                            ? (fr ? 'Horaires non publiés' : 'Hours not published')
+                            ? (fr
+                                  ? 'Horaires non publiés'
+                                  : 'Hours not published')
                             : lab.hoursLabel,
                       ),
                       if (lab.phone.isNotEmpty)
@@ -249,6 +252,24 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                     ],
                   ),
                 ),
+                if (lab.lat != null && lab.lng != null) ...[
+                  const SizedBox(height: 12),
+                  SambaCard(
+                    padding: const EdgeInsets.all(10),
+                    child: SambaMapView(
+                      markers: [
+                        SambaMapMarker(
+                          id: lab.id,
+                          lat: lab.lat!,
+                          lng: lab.lng!,
+                          label: lab.name,
+                        ),
+                      ],
+                      height: 170,
+                      emptyLabel: fr ? 'Carte indisponible' : 'Map unavailable',
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 SectionLabel(fr ? 'Examens et tarifs' : 'Tests and prices'),
                 const SizedBox(height: 8),
@@ -270,7 +291,9 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                               : null,
                           title: Text(
                             exam.label(fr),
-                            style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                            style: GoogleFonts.manrope(
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                           subtitle: Text(
                             [
@@ -295,7 +318,8 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: _days.length,
-                      separatorBuilder: (context, index) => const SizedBox(width: 8),
+                      separatorBuilder: (context, index) =>
+                          const SizedBox(width: 8),
                       itemBuilder: (context, index) {
                         final day = _days[index];
                         return ChoiceChip(
@@ -332,9 +356,9 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                         for (final slot in _slots)
                           ChoiceChip(
                             label: Text(
-                              DateFormat('HH:mm').format(
-                                toDoualaTime(DateTime.parse(slot)),
-                              ),
+                              DateFormat(
+                                'HH:mm',
+                              ).format(toDoualaTime(DateTime.parse(slot))),
                             ),
                             selected: _slot == slot,
                             onSelected: (_) => setState(() => _slot = slot),
@@ -380,7 +404,9 @@ class _LabDetailScreenState extends ConsumerState<LabDetailScreen> {
                           ? (fr
                                 ? 'Réserver · ${formatFcfa(total)}'
                                 : 'Book · ${formatFcfa(total)}')
-                          : (fr ? 'Réserver le prélèvement' : 'Book the sample'),
+                          : (fr
+                                ? 'Réserver le prélèvement'
+                                : 'Book the sample'),
                     ),
                   ),
                   const SizedBox(height: 6),

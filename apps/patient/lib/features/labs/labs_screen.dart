@@ -9,6 +9,7 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/map_view.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
@@ -119,7 +120,11 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
       selected ??= orders.where((order) => order.needsBooking).firstOrNull;
       setState(() {
         _orders = orders;
-        _bookings = bookings;
+        // Cancelled visits leave "My lab visits" here and in the Visits hub,
+        // so the two screens never disagree after a cancellation.
+        _bookings = bookings
+            .where((item) => item.status != 'cancelled')
+            .toList();
         _order = selected;
         _loading = false;
       });
@@ -153,7 +158,9 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
     });
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
-      _position ??= await LocationService.current();
+      // Do not pop the permission prompt automatically: the patient taps
+      // "Use my location" when they want GPS distances.
+      _position ??= await LocationService.current(prompt: false);
       final typed = _examText.text.trim();
       final result = await api.searchLabs(
         exams: codes ?? (typed.isEmpty ? const [] : [typed]),
@@ -299,7 +306,9 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                   if (pendingOrders.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     SectionLabel(
-                      fr ? 'Prescrits par votre médecin' : 'Ordered by your doctor',
+                      fr
+                          ? 'Prescrits par votre médecin'
+                          : 'Ordered by your doctor',
                     ),
                     const SizedBox(height: 8),
                     for (final order in pendingOrders)
@@ -343,7 +352,9 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                       ),
                   ],
                   const SizedBox(height: 16),
-                  SectionLabel(fr ? 'Trouver un laboratoire' : 'Find a laboratory'),
+                  SectionLabel(
+                    fr ? 'Trouver un laboratoire' : 'Find a laboratory',
+                  ),
                   const SizedBox(height: 8),
                   SambaCard(
                     padding: const EdgeInsets.all(16),
@@ -432,8 +443,8 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                                           ? 'Triés par distance depuis votre position'
                                           : 'Sorted by distance from where you are')
                                     : (fr
-                                          ? 'Triés depuis votre ville (activez la localisation pour plus de précision)'
-                                          : 'Sorted from your city (turn on location for more precision)'),
+                                          ? 'Triés depuis votre ville'
+                                          : 'Sorted from your city'),
                                 style: GoogleFonts.manrope(
                                   fontSize: 12,
                                   color: AppColors.muted,
@@ -515,7 +526,43 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                         style: GoogleFonts.manrope(color: AppColors.muted),
                       ),
                     )
-                  else if (result != null)
+                  else if (result != null) ...[
+                    if (result.labs.any(
+                      (lab) => lab.lat != null && lab.lng != null,
+                    )) ...[
+                      SambaCard(
+                        padding: const EdgeInsets.all(10),
+                        child: Builder(
+                          builder: (context) {
+                            final mapLabs = nearbyMapPlaces(
+                              result.labs
+                                  .where(
+                                    (lab) => lab.lat != null && lab.lng != null,
+                                  )
+                                  .toList(),
+                              distanceKm: (lab) => lab.distanceKm,
+                            );
+                            return SambaMapView(
+                              markers: [
+                                for (final lab in mapLabs)
+                                  SambaMapMarker(
+                                    id: lab.id,
+                                    lat: lab.lat!,
+                                    lng: lab.lng!,
+                                    label: lab.name,
+                                  ),
+                              ],
+                              height: 180,
+                              emptyLabel: fr
+                                  ? 'Carte indisponible'
+                                  : 'Map unavailable',
+                              onMarkerTap: (index) => _openLab(mapLabs[index]),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                    ],
                     for (var i = 0; i < result.labs.length; i++)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
@@ -529,6 +576,7 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                           ),
                         ),
                       ),
+                  ],
                 ],
               ],
             ),
@@ -618,9 +666,7 @@ class _OrderCard extends StatelessWidget {
             FilledButton.tonalIcon(
               onPressed: onFindLab,
               icon: const Icon(Icons.near_me_outlined, size: 18),
-              label: Text(
-                fr ? 'Laboratoires près de moi' : 'Labs near me',
-              ),
+              label: Text(fr ? 'Laboratoires près de moi' : 'Labs near me'),
             ),
         ],
       ),
@@ -675,10 +721,7 @@ class _LabCard extends StatelessWidget {
           ),
           if (lab.hoursLabel.isNotEmpty) ...[
             const SizedBox(height: 2),
-            Text(
-              lab.hoursLabel,
-              style: GoogleFonts.manrope(fontSize: 13),
-            ),
+            Text(lab.hoursLabel, style: GoogleFonts.manrope(fontSize: 13)),
           ],
           Align(
             alignment: Alignment.centerLeft,
@@ -797,10 +840,14 @@ class LabBookingCard extends StatelessWidget {
           if (booking.labAddress.isNotEmpty || booking.labPhone.isNotEmpty) ...[
             const SizedBox(height: 4),
             SelectableText(
-              [booking.labAddress, booking.labPhone]
-                  .where((part) => part.isNotEmpty)
-                  .join(' · '),
-              style: GoogleFonts.manrope(fontSize: 12.5, color: AppColors.muted),
+              [
+                booking.labAddress,
+                booking.labPhone,
+              ].where((part) => part.isNotEmpty).join(' · '),
+              style: GoogleFonts.manrope(
+                fontSize: 12.5,
+                color: AppColors.muted,
+              ),
             ),
           ],
           if (onCancel != null || onResult != null) ...[

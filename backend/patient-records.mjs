@@ -47,10 +47,44 @@ export function createPatientRecords({
   appendAuditEvent,
   RETENTION_INACTIVE_DAYS,
 }) {
+  /**
+   * Reminders the patient should see: every confirmed upcoming visit plus
+   * their active personal reminders. This is the single source for the Home
+   * counter and the Reminders page, so the two can never disagree. Old
+   * prescriptions and past results are not reminders and are left out.
+   */
   function buildReminders(wallet) {
     const reminders = [];
-    const appointment = wallet.appointment;
-    if (!unscheduledAppointment(wallet, appointment)) {
+    const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+    const s = getStore();
+    const now = Date.now();
+    const appointments = (Array.isArray(s.appointments) ? s.appointments : [])
+      .filter(
+        (item) =>
+          item &&
+          (normalizePhone(item.patientPhone) === phone || item.patientPhone === phone),
+      )
+      .filter((item) => ['approved', 'confirmed'].includes(String(item.status || '').toLowerCase()))
+      .filter((item) => {
+        const when = Date.parse(String(item.when || ''));
+        return Number.isFinite(when) && when > now;
+      })
+      .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+    for (const item of appointments) {
+      reminders.push({
+        id: `rem-appt-${item.id}`,
+        kind: 'appointment',
+        title: 'Upcoming visit',
+        body: `${item.clinician || item.clinicianName || 'Doctor'} · ${item.reason || 'Visit'}`,
+        when: item.when,
+        route: item.threadId
+          ? `/messages/${encodeURIComponent(item.threadId)}`
+          : '/visits',
+      });
+    }
+    // Fall back to the wallet snapshot for legacy data with no appointments list.
+    if (!appointments.length && !unscheduledAppointment(wallet, wallet.appointment)) {
+      const appointment = wallet.appointment;
       reminders.push({
         id: `rem-appt-${appointment.id}`,
         kind: 'appointment',
@@ -60,7 +94,6 @@ export function createPatientRecords({
         route: '/visits',
       });
     }
-    const phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
     const personal = (getStore().patientReminders || [])
       .filter((item) => item.patientPhone === phone && item.active)
       .sort((a, b) => String(a.nextAt).localeCompare(String(b.nextAt)));
@@ -74,29 +107,7 @@ export function createPatientRecords({
         route: '/reminders',
       });
     }
-    for (const item of wallet.records || []) {
-      if (item.kind === 'prescription') {
-        reminders.push({
-          id: `rem-rx-${item.id}`,
-          kind: 'medication',
-          title: 'Medication',
-          body: `${item.title} · ${item.subtitle || 'Follow prescribed dose'}`,
-          when: item.date,
-          route: '/medications',
-        });
-      }
-      if (item.kind === 'lab') {
-        reminders.push({
-          id: `rem-lab-${item.id}`,
-          kind: 'result',
-          title: 'Test result ready',
-          body: item.title,
-          when: item.date,
-          route: '/results',
-        });
-      }
-    }
-    return reminders.slice(0, 6);
+    return reminders.slice(0, 20);
   }
 
   function ensureWalletClinicalRecords(wallet) {

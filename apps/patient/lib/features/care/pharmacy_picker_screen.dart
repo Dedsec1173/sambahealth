@@ -7,6 +7,7 @@ import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/widgets/map_view.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
@@ -61,6 +62,7 @@ class PharmacyPickerScreen extends ConsumerStatefulWidget {
 }
 
 class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
+  final _search = TextEditingController();
   List<PharmacyOption> _pharmacies = const [];
   PharmacyOption? _selected;
   var _delivery = false;
@@ -68,7 +70,6 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
   var _usedGps = false;
   var _locating = false;
   String _locationNote = '';
-  String _filter = '';
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
@@ -77,6 +78,12 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
   void initState() {
     super.initState();
     _load();
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
   }
 
   Future<void> _useMyLocation() async {
@@ -92,21 +99,21 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
           ? locationProblemText(LocationService.lastProblem, _fr)
           : '';
     });
-    if (position != null) await _load();
+    if (position != null) await _load(position: position);
   }
 
-  Future<void> _load() async {
+  Future<void> _load({RoughPosition? position}) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
-      final position = await LocationService.current();
+      final where = position ?? await LocationService.current(prompt: false);
       final list = await api.pharmaciesNear(
         medication: widget.medication,
-        lat: position?.lat,
-        lng: position?.lng,
+        lat: where?.lat,
+        lng: where?.lng,
       );
       if (!mounted) return;
       setState(() {
@@ -114,7 +121,7 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
         // Nothing is chosen for the patient: they pick the pharmacy.
         _selected = null;
         _delivery = false;
-        _usedGps = position != null;
+        _usedGps = where != null;
         _loading = false;
       });
     } catch (error) {
@@ -126,16 +133,90 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
     }
   }
 
-  List<PharmacyOption> get _visible {
-    final q = _filter.trim().toLowerCase();
-    if (q.isEmpty) return _pharmacies;
-    return _pharmacies
-        .where(
-          (item) => '${item.name} ${item.address} ${item.city}'
-              .toLowerCase()
-              .contains(q),
-        )
-        .toList();
+  void _showDetails(PharmacyOption pharmacy) {
+    final fr = _fr;
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(pharmacy.name),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${pharmacy.address}${pharmacy.city.isNotEmpty ? ', ${pharmacy.city}' : ''}',
+              ),
+              if (pharmacy.phone.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: SelectableText(pharmacy.phone),
+                ),
+              if (pharmacy.hoursLabel.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(pharmacy.hoursLabel),
+                ),
+              const SizedBox(height: 8),
+              Text(
+                '${pharmacyAvailabilityLabel(pharmacy.availability, fr)}'
+                '${pharmacy.price != null ? ' · ${formatFcfa(pharmacy.price)}' : ''}',
+                style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+              ),
+              if (pharmacy.onDuty || pharmacy.delivery)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                    [
+                      if (pharmacy.onDuty) fr ? 'De garde' : 'On duty',
+                      if (pharmacy.delivery)
+                        fr ? 'Livraison possible' : 'Delivery available',
+                    ].join(' · '),
+                  ),
+                ),
+              if (pharmacy.distanceKm != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(formatDistance(pharmacy.distanceKm)),
+                ),
+              if (pharmacy.lat != null && pharmacy.lng != null) ...[
+                const SizedBox(height: 10),
+                SambaMapView(
+                  markers: [
+                    SambaMapMarker(
+                      id: pharmacy.id,
+                      lat: pharmacy.lat!,
+                      lng: pharmacy.lng!,
+                      label: pharmacy.name,
+                    ),
+                  ],
+                  height: 140,
+                  emptyLabel: fr ? 'Carte indisponible' : 'Map unavailable',
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(),
+            child: Text(fr ? 'Fermer' : 'Close'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              if (pharmacy.availability != 'out') {
+                setState(() {
+                  _selected = pharmacy;
+                  _delivery = false;
+                });
+              }
+            },
+            child: Text(fr ? 'Choisir' : 'Choose'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -143,6 +224,17 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
     final l10n = context.l10n;
     final fr = _fr;
     final selected = _selected;
+    final query = _search.text.trim().toLowerCase();
+    final visible = query.isEmpty
+        ? _pharmacies
+        : _pharmacies
+              .where(
+                (item) =>
+                    '${item.name} ${item.address} ${item.city} ${item.phone}'
+                        .toLowerCase()
+                        .contains(query),
+              )
+              .toList();
 
     return Scaffold(
       body: SambaBackground(
@@ -194,7 +286,9 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                           ),
                           if (!_usedGps)
                             TextButton.icon(
-                              onPressed: _locating ? null : _useMyLocation,
+                              onPressed: _locating || _loading
+                                  ? null
+                                  : _useMyLocation,
                               icon: const Icon(Icons.my_location_rounded, size: 16),
                               label: Text(
                                 fr ? 'Utiliser ma position' : 'Use my location',
@@ -213,7 +307,8 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                         ),
                       const SizedBox(height: 8),
                       TextField(
-                        onChanged: (value) => setState(() => _filter = value),
+                        controller: _search,
+                        onChanged: (_) => setState(() {}),
                         decoration: InputDecoration(
                           prefixIcon: const Icon(Icons.search_rounded),
                           labelText: fr
@@ -223,38 +318,91 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 10),
-                        ErrorBanner(message: _error!, hint: l10n.errorBannerHint),
+                        ErrorBanner(
+                          message: _error!,
+                          hint: l10n.errorBannerHint,
+                        ),
                       ],
                       const SizedBox(height: 12),
+                      if (!_loading &&
+                          visible.any(
+                            (item) => item.lat != null && item.lng != null,
+                          )) ...[
+                        SambaCard(
+                          padding: const EdgeInsets.all(10),
+                          child: Builder(
+                            builder: (context) {
+                              final mapPharmacies = nearbyMapPlaces(
+                                visible
+                                    .where(
+                                      (item) =>
+                                          item.lat != null && item.lng != null,
+                                    )
+                                    .toList(),
+                                distanceKm: (item) => item.distanceKm,
+                              );
+                              final selectedIndex = mapPharmacies.indexWhere(
+                                (item) => item.id == selected?.id,
+                              );
+                              return SambaMapView(
+                                markers: [
+                                  for (final pharmacy in mapPharmacies)
+                                    SambaMapMarker(
+                                      id: pharmacy.id,
+                                      lat: pharmacy.lat!,
+                                      lng: pharmacy.lng!,
+                                      label: pharmacy.name,
+                                    ),
+                                ],
+                                height: 170,
+                                selectedIndex: selectedIndex < 0
+                                    ? null
+                                    : selectedIndex,
+                                emptyLabel: fr
+                                    ? 'Carte indisponible'
+                                    : 'Map unavailable',
+                                onMarkerTap: (index) =>
+                                    _showDetails(mapPharmacies[index]),
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       if (_loading)
                         const Padding(
                           padding: EdgeInsets.symmetric(vertical: 32),
                           child: Center(child: CircularProgressIndicator()),
                         )
-                      else if (_pharmacies.isEmpty)
+                      else if (visible.isEmpty)
                         SambaCard(
                           child: Text(
-                            fr
-                                ? 'Aucune pharmacie trouvée près de vous.'
-                                : 'No pharmacy found near you.',
+                            _pharmacies.isEmpty
+                                ? (fr
+                                      ? 'Aucune pharmacie trouvée près de vous.'
+                                      : 'No pharmacy found near you.')
+                                : (fr
+                                      ? 'Aucune pharmacie ne correspond à cette recherche.'
+                                      : 'No pharmacy matches this search.'),
                             style: GoogleFonts.manrope(color: AppColors.muted),
                           ),
                         )
                       else
-                        for (final (i, pharmacy) in _visible.indexed)
+                        for (var i = 0; i < visible.length; i++)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 10),
                             child: FadeSlideIn(
-                              key: ValueKey('pharmacy-${pharmacy.id}'),
+                              key: ValueKey('pharmacy-${visible[i].id}'),
                               order: i,
                               child: _PharmacyCard(
-                                pharmacy: pharmacy,
-                                selected: selected?.id == pharmacy.id,
+                                pharmacy: visible[i],
+                                selected: selected?.id == visible[i].id,
                                 fr: fr,
-                                onTap: pharmacy.availability == 'out'
+                                onInfo: () => _showDetails(visible[i]),
+                                onTap: visible[i].availability == 'out'
                                     ? null
                                     : () => setState(() {
-                                        _selected = pharmacy;
+                                        _selected = visible[i];
                                         _delivery = false;
                                       }),
                               ),
@@ -281,7 +429,9 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                         onChanged: (value) => setState(() => _delivery = value),
                         title: Text(
                           fr ? 'Me faire livrer' : 'Deliver to me',
-                          style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                          style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
                       ),
                     FilledButton.icon(
@@ -296,7 +446,9 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                       icon: const Icon(Icons.send_rounded),
                       label: Text(
                         selected == null
-                            ? (fr ? 'Choisissez une pharmacie' : 'Choose a pharmacy')
+                            ? (fr
+                                  ? 'Choisissez une pharmacie'
+                                  : 'Choose a pharmacy')
                             : (fr
                                   ? 'Envoyer à ${selected.name}'
                                   : 'Send to ${selected.name}'),
@@ -328,12 +480,14 @@ class _PharmacyCard extends StatelessWidget {
     required this.selected,
     required this.fr,
     required this.onTap,
+    this.onInfo,
   });
 
   final PharmacyOption pharmacy;
   final bool selected;
   final bool fr;
   final VoidCallback? onTap;
+  final VoidCallback? onInfo;
 
   @override
   Widget build(BuildContext context) {
@@ -378,13 +532,23 @@ class _PharmacyCard extends StatelessWidget {
                             color: AppColors.forest,
                           ),
                         ),
+                      if (onInfo != null)
+                        IconButton(
+                          tooltip: fr ? 'Détails' : 'Details',
+                          onPressed: onInfo,
+                          icon: const Icon(
+                            Icons.info_outline_rounded,
+                            size: 20,
+                          ),
+                        ),
                     ],
                   ),
                   const SizedBox(height: 2),
                   Text(
-                    [pharmacy.address, pharmacy.city]
-                        .where((part) => part.isNotEmpty)
-                        .join(', '),
+                    [
+                      pharmacy.address,
+                      pharmacy.city,
+                    ].where((part) => part.isNotEmpty).join(', '),
                     style: GoogleFonts.manrope(
                       color: AppColors.muted,
                       fontSize: 13,

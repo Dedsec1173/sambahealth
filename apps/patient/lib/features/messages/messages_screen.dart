@@ -8,6 +8,7 @@ import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
+import '../../data/api/care_network_api.dart';
 import '../../data/models/models.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
@@ -19,6 +20,7 @@ class MessagesScreen extends ConsumerStatefulWidget {
 
 class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   List<MessageThread> _threads = const [];
+  NotificationFeed _feed = const NotificationFeed();
   var _loading = true;
   String? _error;
 
@@ -34,10 +36,18 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       _error = null;
     });
     try {
+      final api = ref.read(walletProvider.notifier).apiForCompanion;
+      var feed = const NotificationFeed();
+      try {
+        feed = await api.notifications();
+      } catch (_) {
+        // Older servers have no feed yet; the inbox still works.
+      }
       final threads = await ref.read(walletProvider.notifier).listMessageThreads();
       if (!mounted) return;
       setState(() {
         _threads = threads;
+        _feed = feed;
         _loading = false;
       });
     } catch (error) {
@@ -49,8 +59,30 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     }
   }
 
+  Future<void> _openNotification(PatientNotification item) async {
+    final api = ref.read(walletProvider.notifier).apiForCompanion;
+    try {
+      await api.markNotificationsRead(id: item.id);
+    } catch (_) {}
+    await _load();
+    if (!mounted) return;
+    if (item.route.startsWith('/')) {
+      await context.push(item.route);
+      if (mounted) _load();
+    }
+  }
+
+  Future<void> _markAllRead() async {
+    final api = ref.read(walletProvider.notifier).apiForCompanion;
+    try {
+      await api.markNotificationsRead();
+    } catch (_) {}
+    await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     return Scaffold(
       floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
       floatingActionButton: Padding(
@@ -75,14 +107,93 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 160),
               children: [
-                const FadeSlideIn(
+                FadeSlideIn(
                   child: ScreenTitle(
-                    title: 'Inbox',
-                    subtitle:
-                        'Message your doctors about visits, results and follow-up.',
+                    title: fr ? 'Boîte de réception' : 'Inbox',
+                    subtitle: fr
+                        ? 'Messages, résultats et rappels de vos soins.'
+                        : 'Messages, results and care updates.',
                   ),
                 ),
                 const SizedBox(height: 16),
+                if (_feed.items.isNotEmpty) ...[
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          fr ? 'Notifications' : 'Notifications',
+                          style: GoogleFonts.manrope(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      if (_feed.unread > 0)
+                        TextButton(
+                          onPressed: _markAllRead,
+                          child: Text(
+                            fr ? 'Tout marquer comme lu' : 'Mark all read',
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  for (final item in _feed.items.take(8))
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SambaCard(
+                        padding: EdgeInsets.zero,
+                        child: ListTile(
+                          leading: Icon(
+                            item.kind.contains('lab') ||
+                                    item.kind.contains('result')
+                                ? Icons.science_rounded
+                                : item.kind.contains('refill') ||
+                                      item.kind.contains('pharmacy')
+                                    ? Icons.medication_rounded
+                                    : item.kind.contains('reminder') ||
+                                          item.kind.contains('appointment')
+                                        ? Icons.event_available_rounded
+                                        : Icons.notifications_rounded,
+                            color: item.unread
+                                ? AppColors.forest
+                                : AppColors.muted,
+                          ),
+                          title: Text(
+                            item.title,
+                            style: GoogleFonts.manrope(
+                              fontWeight:
+                                  item.unread ? FontWeight.w800 : FontWeight.w600,
+                            ),
+                          ),
+                          subtitle: Text(
+                            item.body,
+                            style: GoogleFonts.manrope(
+                              fontSize: 12.5,
+                              color: AppColors.muted,
+                            ),
+                          ),
+                          trailing: item.unread
+                              ? const Icon(
+                                  Icons.circle,
+                                  size: 9,
+                                  color: AppColors.clay,
+                                )
+                              : null,
+                          onTap: () => _openNotification(item),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: 10),
+                  Text(
+                    fr ? 'Conversations' : 'Conversations',
+                    style: GoogleFonts.manrope(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                ],
                 if (_loading)
                   const Padding(
                     padding: EdgeInsets.symmetric(vertical: 40),

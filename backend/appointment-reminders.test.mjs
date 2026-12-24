@@ -5,10 +5,14 @@ import {
   appointmentReminderDue,
   appointmentReminderMarker,
   appointmentReminderTemplate,
+  clinicianReminderLeads,
+  dueReminderStage,
+  effectiveReminderLeads,
   normalizeNotificationPrefs,
   parseClock,
   quietDeferralMs,
   relativeVisitLabel,
+  updateClinicianReminderSettings,
   updateNotificationPrefs,
 } from "./appointment-reminders.mjs";
 
@@ -81,6 +85,29 @@ test("only approved appointments within the lead window are due, once", () => {
     false,
   );
   assert.equal(appointmentReminderMarker(appointment), `appt-1:${appointment.when}`);
+});
+
+test("doctor reminder stages intersect with the patient's stages", () => {
+  assert.deepEqual(clinicianReminderLeads(undefined), ["14d", "7d", "1d", "2h"]);
+  assert.deepEqual(clinicianReminderLeads(["2h", "7d"]), ["7d", "2h"]);
+  assert.deepEqual(effectiveReminderLeads(["14d", "1d"], ["1d", "2h"]), ["1d"]);
+  assert.deepEqual(effectiveReminderLeads(undefined, ["1d"]), ["1d"]);
+
+  const updated = updateClinicianReminderSettings({ reminderLeads: ["7d", "1d"] });
+  assert.equal(updated.ok, true);
+  assert.deepEqual(updated.settings.reminderLeads, ["7d", "1d"]);
+  assert.equal(updateClinicianReminderSettings({ reminderLeads: ["3d"] }).ok, false);
+  assert.equal(updateClinicianReminderSettings({}).ok, false);
+
+  const now = Date.parse("2026-11-08T10:00:00Z");
+  const appointment = {
+    id: "appt-stage",
+    status: "approved",
+    when: new Date(now + 20 * 60 * 60 * 1000).toISOString(),
+  };
+  assert.equal(dueReminderStage(appointment, now, ["14d", "7d", "1d", "2h"]), "1d");
+  assert.equal(dueReminderStage(appointment, now, ["14d", "7d"]), "7d");
+  assert.equal(dueReminderStage(appointment, now, []), null);
 });
 
 test("templates use the patient's language and first name", () => {

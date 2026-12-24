@@ -925,6 +925,70 @@ test("a lab order a doctor places is visible in the patient's own wallet", async
   assert.match(result.summary, /White cell count normal/);
 });
 
+test("a lab result the patient books alone stays private from the linked doctor", async () => {
+  let slot = "";
+  for (let offset = 1; offset <= 8 && !slot; offset += 1) {
+    const day = new Date(Date.now() + offset * 86400000 + 3600000).toISOString().slice(0, 10);
+    const res = await call("GET", `/v1/labs/directory/clin-bonanjo/slots?date=${day}`);
+    assert.equal(res.status, 200, JSON.stringify(res.json));
+    if (res.json.slots.length) slot = res.json.slots[0];
+  }
+  assert.ok(slot, "the seeded lab has an open slot in the next week");
+
+  const booked = await call("POST", "/v1/lab-bookings", {
+    token: patientToken,
+    body: { labId: "clin-bonanjo", exams: ["malaria"], when: slot },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  const booking = booked.json.booking;
+  const labToken = await login("bonanjo", "123456");
+  for (const action of ["confirm", "sample"]) {
+    const moved = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/${action}`, {
+      token: labToken,
+      body: {},
+    });
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+  }
+  const result = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/result`, {
+    token: labToken,
+    body: {
+      summary: "Malaria rapid test negative",
+      values: [{ name: "Malaria RDT", value: "Negative", flag: "normal" }],
+    },
+  });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  const recordId = result.json.booking.resultRecordId;
+  assert.ok(recordId);
+
+  const wallet = await call("GET", "/v1/wallet", { token: patientToken });
+  assert.ok(
+    (wallet.json.records || []).some((item) => item.id === recordId),
+    "the patient still sees their own result",
+  );
+
+  // The doctor has an active consent for this patient, but did not order this
+  // test: it must stay out of their labs list, while their own ordered result stays.
+  const doctorLabs = await call("GET", `/v1/provider/labs?phone=${PATIENT_PHONE}`, {
+    token: doctorToken,
+  });
+  assert.equal(doctorLabs.status, 200, JSON.stringify(doctorLabs.json));
+  assert.ok(
+    !doctorLabs.json.labs.some((item) => item.id === recordId || item.labBookingId === booking.id),
+    "a self-booked lab result must not reach a doctor",
+  );
+  const allDoctorLabs = await call("GET", "/v1/provider/labs", { token: doctorToken });
+  assert.ok(
+    !allDoctorLabs.json.labs.some((item) => item.id === recordId || item.labBookingId === booking.id),
+    "the unfiltered list also keeps it private",
+  );
+  assert.ok(
+    allDoctorLabs.json.labs.some((item) => item.kind === "lab" && item.labOrderId),
+    "the doctor still sees a result for a test they ordered",
+  );
+  const otherLabs = await call("GET", "/v1/provider/labs", { token: otherDoctorToken });
+  assert.ok(!otherLabs.json.labs.some((item) => item.id === recordId));
+});
+
 test("GET /v1/provider/access reports the scope, the expiry and the audit trail", async () => {
   const res = await call("GET", "/v1/provider/access", { token: doctorToken });
   assert.equal(res.status, 200);
@@ -1230,4 +1294,36 @@ test("a pharmacist cannot publish doctor availability", async () => {
     body: { weekly: [{ day: 1, start: "09:00", end: "10:00" }] },
   });
   assert.equal(res.status, 403);
+});
+
+test("a doctor can choose which visit reminder stages apply", async () => {
+  const initial = await call("GET", "/v1/provider/reminder-settings", { token: doctorToken });
+  assert.equal(initial.status, 200, JSON.stringify(initial.json));
+  assert.deepEqual(initial.json.settings.reminderLeads, ["14d", "7d", "1d", "2h"]);
+  assert.deepEqual(initial.json.stages, ["14d", "7d", "1d", "2h"]);
+
+  const saved = await call("PUT", "/v1/provider/reminder-settings", {
+    token: doctorToken,
+    body: { reminderLeads: ["2h", "1d"] },
+  });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.deepEqual(saved.json.settings.reminderLeads, ["1d", "2h"]);
+
+  const stored = await call("GET", "/v1/provider/reminder-settings", { token: doctorToken });
+  assert.deepEqual(stored.json.settings.reminderLeads, ["1d", "2h"]);
+
+  const invalid = await call("PUT", "/v1/provider/reminder-settings", {
+    token: doctorToken,
+    body: { reminderLeads: ["5m"] },
+  });
+  assert.equal(invalid.status, 400, JSON.stringify(invalid.json));
+
+  const pharmacistToken = await login("deido", "123456");
+  const forbidden = await call("GET", "/v1/provider/reminder-settings", {
+    token: pharmacistToken,
+  });
+  assert.equal(forbidden.status, 403);
+
+  const anonymous = await call("GET", "/v1/provider/reminder-settings");
+  assert.equal(anonymous.status, 401);
 });

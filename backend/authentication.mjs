@@ -616,8 +616,11 @@ export function createAuthentication({
     const session = sessionForToken(token, 'provider');
     if (!session) return null;
     const clinician = getStore().clinicians[session.accountId] || null;
-    // A closed account keeps its records but can no longer act.
-    return clinician && !clinician.closedAt ? clinician : null;
+    if (!clinician || clinician.closedAt) return null;
+    // A rejected account can no longer act, but a pending lab or pharmacy may
+    // sign in and prepare its profile until an administrator decides.
+    const status = String(clinician.approval?.status || clinician.status || 'approved').toLowerCase();
+    return status === 'rejected' ? null : clinician;
   }
 
   function requirePatientAuth(req, res) {

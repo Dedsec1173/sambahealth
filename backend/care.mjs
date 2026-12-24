@@ -57,6 +57,12 @@ export const careFacilities = [
     hours: "Daily 08:00-21:00",
     waitMinutes: 10,
     acceptsWalkIn: true,
+    stock: [
+      { name: "Amlodipine 5 mg", status: "in_stock", price: 1500 },
+      { name: "Paracetamol 500 mg", status: "in_stock", price: 500 },
+      { name: "Metformin 500 mg", status: "in_stock", price: 1800 },
+      { name: "Coartem", status: "in_stock", price: 3500 },
+    ],
   },
   {
     id: "fac-akwa-urgent",
@@ -163,6 +169,13 @@ export const careFacilities = [
     acceptsWalkIn: true,
     lat: 5.9631,
     lng: 10.1521,
+    stock: [
+      { name: "Amlodipine 5 mg", status: "in_stock", price: 1500 },
+      { name: "Paracetamol 500 mg", status: "in_stock", price: 500 },
+      { name: "Metformin 500 mg", status: "in_stock", price: 1800 },
+      { name: "Coartem", status: "low", price: 3500 },
+      { name: "Losartan 50 mg", status: "in_stock", price: 2500 },
+    ],
   },
   {
     id: "fac-ndop-pharm",
@@ -177,6 +190,12 @@ export const careFacilities = [
     acceptsWalkIn: true,
     lat: 5.9989,
     lng: 10.4188,
+    stock: [
+      { name: "Amlodipine 5 mg", status: "low", price: 1600 },
+      { name: "Paracetamol 500 mg", status: "in_stock", price: 500 },
+      { name: "Metformin 500 mg", status: "in_stock", price: 1750 },
+      { name: "Coartem", status: "in_stock", price: 3600 },
+    ],
   },
   {
     id: "fac-akwa-pharm",
@@ -191,6 +210,13 @@ export const careFacilities = [
     acceptsWalkIn: true,
     lat: 4.0489,
     lng: 9.7012,
+    stock: [
+      { name: "Amlodipine 5 mg", status: "in_stock", price: 1500 },
+      { name: "Paracetamol 500 mg", status: "in_stock", price: 500 },
+      { name: "Metformin 500 mg", status: "in_stock", price: 1800 },
+      { name: "Coartem", status: "in_stock", price: 3500 },
+      { name: "Losartan 50 mg", status: "in_stock", price: 2500 },
+    ],
   },
   {
     id: "fac-bastos-pharm",
@@ -205,6 +231,12 @@ export const careFacilities = [
     acceptsWalkIn: true,
     lat: 3.8885,
     lng: 11.5131,
+    stock: [
+      { name: "Amlodipine 5 mg", status: "in_stock", price: 1550 },
+      { name: "Paracetamol 500 mg", status: "in_stock", price: 550 },
+      { name: "Metformin 500 mg", status: "low", price: 1850 },
+      { name: "Losartan 50 mg", status: "in_stock", price: 2600 },
+    ],
   },
 ];
 

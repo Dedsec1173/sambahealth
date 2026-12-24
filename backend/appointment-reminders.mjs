@@ -34,6 +34,39 @@ export function normalizeReminderLeads(value) {
   return DEFAULT_REMINDER_LEADS.filter((id) => wanted.has(id));
 }
 
+/** Stages a doctor enables for their visits; missing settings mean every stage. */
+export function clinicianReminderLeads(value) {
+  return normalizeReminderLeads(value) ?? [...DEFAULT_REMINDER_LEADS];
+}
+
+/** Stages that are on for both the patient and the doctor of the visit. */
+export function effectiveReminderLeads(patientLeads, clinicianLeads) {
+  const patient = clinicianReminderLeads(patientLeads);
+  const doctor = clinicianReminderLeads(clinicianLeads);
+  return DEFAULT_REMINDER_LEADS.filter((id) => patient.includes(id) && doctor.includes(id));
+}
+
+/** Validate a doctor's reminder-stage update. */
+export function updateClinicianReminderSettings(patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) {
+    return { ok: false, error: "Send a JSON object with reminderLeads." };
+  }
+  if (!Array.isArray(patch.reminderLeads)) {
+    return { ok: false, error: "reminderLeads must be a list of reminder stages." };
+  }
+  if (patch.reminderLeads.some((id) => !DEFAULT_REMINDER_LEADS.includes(String(id)))) {
+    return {
+      ok: false,
+      error: `reminderLeads must list stages among ${DEFAULT_REMINDER_LEADS.join(", ")}.`,
+    };
+  }
+  return {
+    ok: true,
+    settings: { reminderLeads: normalizeReminderLeads(patch.reminderLeads) },
+    error: "",
+  };
+}
+
 export function normalizeNotificationPrefs(raw = {}) {
   const source = raw && typeof raw === "object" ? raw : {};
   const quiet = source.quietHours && typeof source.quietHours === "object" ? source.quietHours : {};

@@ -10,6 +10,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
+import 'lab_visits_section.dart';
 
 class VisitsHubScreen extends ConsumerWidget {
   const VisitsHubScreen({super.key});
@@ -207,6 +208,8 @@ class VisitsHubScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              const SizedBox(height: 18),
+              const LabVisitsSection(),
               const SizedBox(height: 18),
               FadeSlideIn(
                 order: 2,

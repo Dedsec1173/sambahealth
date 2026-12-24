@@ -96,6 +96,7 @@ test("security headers include HSTS in production and CSP only for HTML", () => 
   const plain = securityHeaders({ production: true });
   assert.equal(plain["X-Content-Type-Options"], "nosniff");
   assert.equal(plain["X-Frame-Options"], "DENY");
+  assert.equal(plain["Referrer-Policy"], "strict-origin-when-cross-origin");
   assert.match(plain["Strict-Transport-Security"], /max-age=31536000/);
   assert.equal(plain["Content-Security-Policy"], undefined);
 
@@ -104,6 +105,8 @@ test("security headers include HSTS in production and CSP only for HTML", () => 
   assert.doesNotMatch(html["Content-Security-Policy"], /'unsafe-eval'/);
   assert.doesNotMatch(html["Content-Security-Policy"], /script-src[^;]*'unsafe-inline'/);
   assert.match(html["Content-Security-Policy"], /script-src 'self' 'wasm-unsafe-eval'/);
+  assert.match(html["Content-Security-Policy"], /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org/);
+  assert.match(html["Content-Security-Policy"], /connect-src 'self' https:\/\/tile\.openstreetmap\.org/);
   assert.equal(html["Strict-Transport-Security"], undefined);
 });
 

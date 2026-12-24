@@ -3,6 +3,8 @@
     <!-- Nearest labs and pharmacies. Coarse is enough; the app never tracks. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
+    <!-- Visit, lab and refill push notifications (Android 13+ asks the patient). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="Samba Health"
         android:name="${applicationName}"

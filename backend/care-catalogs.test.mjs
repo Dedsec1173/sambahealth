@@ -14,6 +14,8 @@ import {
   matchExams,
   normalizeLabProfile,
   normalizeLabResult,
+  parseFacilityHours,
+  referenceLabProfile,
   resolveExamCodes,
 } from "./lab-catalog.mjs";
 import {
@@ -190,4 +192,108 @@ test("appointment reminders: 14 days, 7 days, the day before and 2 hours before"
 
   assert.deepEqual(normalizeReminderLeads(["2h", "1d", "bogus"]), ["1d", "2h"]);
   assert.equal(normalizeReminderLeads("1d"), null);
+});
+
+test("lab prices reject blank, zero, negative and non-numeric values", () => {
+  for (const bad of ["abc", "", " -100", -100, 0, null, undefined]) {
+    const res = normalizeLabProfile({
+      lat: 4.05,
+      lng: 9.7,
+      exams: [{ code: "nfs", price: bad }],
+    });
+    assert.equal(res.ok, false, `price ${JSON.stringify(bad)} must be rejected`);
+  }
+  const good = normalizeLabProfile({
+    lat: 4.05,
+    lng: 9.7,
+    exams: [{ code: "nfs", price: 5000 }],
+  });
+  assert.equal(good.ok, true);
+  assert.equal(good.profile.exams[0].price, 5000);
+});
+
+test("a laboratory open all seven days gets Sunday slots and a daily label", () => {
+  const profile = normalizeLabProfile({
+    lat: 4.05,
+    lng: 9.7,
+    hours: { open: "08:00", close: "10:00", days: [0, 1, 2, 3, 4, 5, 6] },
+    exams: [{ code: "nfs", price: 5000 }],
+  }).profile;
+  assert.match(hoursLabel(profile.hours, "en"), /Daily/);
+  assert.match(hoursLabel(profile.hours, "fr"), /Tous les jours/);
+  // 2030-01-06 is a Sunday.
+  const sunday = labSlotsFor(profile, "2030-01-06", [], Date.parse("2030-01-01T00:00:00Z"));
+  assert.ok(sunday.length > 0, "Sunday slots exist");
+});
+
+test("reference lab opening days follow the facility's own hours line", () => {
+  const weekdays = parseFacilityHours("Mon-Sat 07:00-18:00");
+  assert.deepEqual(weekdays.days, [1, 2, 3, 4, 5, 6]);
+  assert.equal(weekdays.open, "07:00");
+  assert.equal(weekdays.close, "18:00");
+  assert.equal(hoursLabel(weekdays, "en"), "Mon–Sat 07:00–18:00");
+
+  const weekdaysOnly = parseFacilityHours("Mon-Fri 08:00-17:00");
+  assert.deepEqual(weekdaysOnly.days, [1, 2, 3, 4, 5]);
+  assert.equal(hoursLabel(weekdaysOnly, "en"), "Mon–Fri 08:00–17:00");
+
+  const daily = parseFacilityHours("Daily 08:00-21:00");
+  assert.deepEqual(daily.days, [0, 1, 2, 3, 4, 5, 6]);
+  assert.equal(hoursLabel(daily, "en"), "Daily 08:00–21:00");
+
+  const open24 = parseFacilityHours("Open 24 hours");
+  assert.deepEqual(open24.days, [0, 1, 2, 3, 4, 5, 6]);
+  assert.ok(open24.close > open24.open);
+  assert.deepEqual(parseFacilityHours("").days, [0, 1, 2, 3, 4, 5, 6]);
+
+  const profile = referenceLabProfile({
+    lat: 4.0521,
+    lng: 9.6978,
+    hours: "Mon-Fri 08:00-17:00",
+    exams: ["nfs"],
+  });
+  assert.deepEqual(profile.hours.days, [1, 2, 3, 4, 5], "Sunday is not offered when the lab is closed");
+  assert.equal(profile.exams[0].price, 5000);
+});
+
+test("a new lab profile is open all seven days unless the owner changes the days", () => {
+  const profile = normalizeLabProfile({
+    lat: 4.05,
+    lng: 9.7,
+    published: true,
+    exams: [{ code: "nfs", price: 5000 }],
+  }).profile;
+  assert.deepEqual(profile.hours.days, [0, 1, 2, 3, 4, 5, 6]);
+  assert.match(hoursLabel(profile.hours, "en"), /^Daily /);
+  // 2030-01-06 is a Sunday: the default profile still offers slots that day.
+  const sunday = labSlotsFor(profile, "2030-01-06", [], Date.parse("2030-01-01T00:00:00Z"));
+  assert.ok(sunday.length > 0, "Sunday slots exist by default");
+});
+
+test("reminder wording is based on the real time left, not the stage name", async () => {
+  const { appointmentReminderTemplate } = await import("./appointment-reminders.mjs");
+  const now = Date.parse("2026-12-23T10:00:00Z");
+  const tomorrow = new Date(now + 25 * HOUR).toISOString();
+  const en = appointmentReminderTemplate({
+    language: "en",
+    patientName: "Amina Fouda",
+    clinicianName: "Dr Nkomo",
+    facility: "Bonanjo Clinic",
+    when: tomorrow,
+    stage: "7d",
+    now,
+  });
+  assert.match(en.message, /tomorrow/);
+  assert.doesNotMatch(en.message, /in one week/);
+  const fr = appointmentReminderTemplate({
+    language: "fr",
+    patientName: "Amina Fouda",
+    clinicianName: "Dr Nkomo",
+    facility: "Bonanjo Clinic",
+    when: tomorrow,
+    stage: "7d",
+    now,
+  });
+  assert.match(fr.message, /demain/);
+  assert.doesNotMatch(fr.message, /dans une semaine/);
 });

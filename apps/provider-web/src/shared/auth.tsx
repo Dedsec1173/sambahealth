@@ -7,7 +7,9 @@ interface AuthContextValue {
   profile: ClinicianProfile | null;
   token: string;
   login: (identifier: string, pin: string) => Promise<string | null>;
-  register: (payload: Record<string, unknown>) => Promise<string | null>;
+  register: (
+    payload: Record<string, unknown>,
+  ) => Promise<{ error: string | null; pending: boolean; message: string }>;
   updateProfile: (payload: Record<string, unknown>) => Promise<string | null>;
   refreshProfile: () => Promise<void>;
   logout: () => void;
@@ -92,6 +94,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       register: async (payload) => {
         try {
           const data = await api.providerRegister(payload);
+          if (data.pending) {
+            return {
+              error: null,
+              pending: true,
+              message:
+                String(data.message || "") ||
+                "Your account request was sent. An administrator must approve it before you can sign in.",
+            };
+          }
           const next: SessionUser = {
             name: data.name,
             role: asRole(String(data.role || "doctor")),
@@ -104,9 +115,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfile(nextProfile);
           setToken(nextToken);
           persist(next, nextProfile, nextToken);
-          return null;
+          return { error: null, pending: false, message: "" };
         } catch (err) {
-          return err instanceof Error ? err.message : "Could not create clinician profile.";
+          return {
+            error: err instanceof Error ? err.message : "Could not create clinician profile.",
+            pending: false,
+            message: "",
+          };
         }
       },
       updateProfile: async (payload) => {

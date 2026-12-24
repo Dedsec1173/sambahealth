@@ -9,5 +9,6 @@ export type DoctorTabId =
   | "referrals"
   | "appointments"
   | "availability"
+  | "reminders"
   | "finance"
   | "messages";

@@ -252,8 +252,7 @@ class PatientLabOrder {
   final String? resultRecordId;
 
   bool get isPending => status == 'pending';
-  bool get needsBooking =>
-      isPending && (booking == null || !booking!.isActive);
+  bool get needsBooking => isPending && (booking == null || !booking!.isActive);
 
   factory PatientLabOrder.fromJson(Map<String, dynamic> json) {
     final booking = json['booking'];
@@ -288,10 +287,10 @@ class PharmacyOption {
     this.onDuty = false,
     this.delivery = false,
     this.price,
-    this.distanceKm,
-    this.stockUpdatedAt,
     this.lat,
     this.lng,
+    this.distanceKm,
+    this.stockUpdatedAt,
   });
 
   final String id;
@@ -307,12 +306,13 @@ class PharmacyOption {
   final bool onDuty;
   final bool delivery;
   final int? price;
-  final double? distanceKm;
-  final DateTime? stockUpdatedAt;
   final double? lat;
   final double? lng;
+  final double? distanceKm;
+  final DateTime? stockUpdatedAt;
 
   bool get onSamba => source == 'samba';
+  bool get hasMapPoint => lat != null && lng != null;
 
   factory PharmacyOption.fromJson(Map<String, dynamic> json) {
     return PharmacyOption(
@@ -329,10 +329,10 @@ class PharmacyOption {
       onDuty: json['onDuty'] == true,
       delivery: json['delivery'] == true,
       price: _i(json['price']),
-      distanceKm: _d(json['distanceKm']),
-      stockUpdatedAt: _date(json['stockUpdatedAt']),
       lat: _d(json['lat']),
       lng: _d(json['lng']),
+      distanceKm: _d(json['distanceKm']),
+      stockUpdatedAt: _date(json['stockUpdatedAt']),
     );
   }
 }
@@ -364,7 +364,9 @@ class MedicationLookup {
       generic: _s(med['generic']),
       medicationClass: _s(med['class']),
       dose: _s(med['usualAdultDose']),
-      warnings: [for (final item in med['warnings'] as List? ?? const []) '$item'],
+      warnings: [
+        for (final item in med['warnings'] as List? ?? const []) '$item',
+      ],
       closest: [
         for (final item in _maps(json['closestCatalogMatches']))
           _s(item['generic']),
@@ -530,4 +532,73 @@ DateTime? parseClinicWallClock(String raw) {
     return DateTime(wall.year, wall.month, wall.day, wall.hour, wall.minute);
   }
   return parsed;
+}
+
+class PatientNotification {
+  const PatientNotification({
+    required this.id,
+    required this.title,
+    required this.body,
+    required this.kind,
+    required this.createdAt,
+    this.route = '',
+    this.readAt,
+  });
+
+  final String id;
+  final String title;
+  final String body;
+  final String kind;
+  final DateTime createdAt;
+  final String route;
+  final DateTime? readAt;
+
+  bool get unread => readAt == null;
+
+  factory PatientNotification.fromJson(Map<String, dynamic> json) {
+    final read = _s(json['readAt']);
+    return PatientNotification(
+      id: _s(json['id']),
+      title: _s(json['title']),
+      body: _s(json['body']),
+      kind: _s(json['kind']).isEmpty ? 'info' : _s(json['kind']),
+      createdAt: DateTime.tryParse(_s(json['createdAt'])) ?? DateTime.now(),
+      route: _s(json['route']),
+      readAt: read.isEmpty ? null : DateTime.tryParse(read),
+    );
+  }
+}
+
+class NotificationFeed {
+  const NotificationFeed({this.items = const [], this.unread = 0});
+
+  final List<PatientNotification> items;
+  final int unread;
+}
+
+class NotificationPreferences {
+  const NotificationPreferences({
+    this.appointmentReminders = true,
+    this.reminderLeads = const ['14d', '7d', '1d', '2h'],
+    this.quietStart = '21:00',
+    this.quietEnd = '08:00',
+  });
+
+  final bool appointmentReminders;
+  final List<String> reminderLeads;
+  final String quietStart;
+  final String quietEnd;
+
+  factory NotificationPreferences.fromJson(Map<String, dynamic> json) {
+    final quiet = json['quietHours'];
+    final leads = json['reminderLeads'];
+    return NotificationPreferences(
+      appointmentReminders: json['appointmentReminders'] != false,
+      reminderLeads: leads is List
+          ? [for (final item in leads) '$item']
+          : const ['14d', '7d', '1d', '2h'],
+      quietStart: quiet is Map ? _s(quiet['start']) : '21:00',
+      quietEnd: quiet is Map ? _s(quiet['end']) : '08:00',
+    );
+  }
 }

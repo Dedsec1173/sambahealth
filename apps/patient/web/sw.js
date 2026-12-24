@@ -20,6 +20,7 @@ var CORE = [
   'version.json',
   'flutter-fallbacks/roboto/v32/KFOmCnqEu92Fr1Me4GZLCzYlKw.woff2',
   'flutter-fallbacks/notosanssymbols/v43/rP2up3q65FkAtHfwd-eIS2brbDN6gxP34F9jRRCe4W3gfQ8gb_VFRkzrbQ.woff2',
+  'flutter-fallbacks/notosans/v37/o-0mIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjcz6L1SoM-jCpoiyD9A99Y41P6zHtY.woff2',
 ];
 
 self.addEventListener('install', function (event) {
@@ -101,6 +102,7 @@ self.addEventListener('fetch', function (event) {
   if (
     url.pathname.indexOf('/assets/') !== -1 ||
     url.pathname.indexOf('/canvaskit/') !== -1 ||
+    url.pathname.indexOf('/flutter-fallbacks/') !== -1 ||
     url.pathname.endsWith('/main.dart.js') ||
     url.pathname.endsWith('/flutter_bootstrap.js') ||
     url.pathname.endsWith('/manifest.json') ||

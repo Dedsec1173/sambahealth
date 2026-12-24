@@ -146,6 +146,17 @@ extension CareNetworkApi on SambaApi {
     await postJson('/v1/refills/${Uri.encodeComponent(id)}/cancel', const {});
   }
 
+  /// Patient withdraws a refill request and gets the updated request back.
+  Future<RefillRequest> cancelRefillAt(String id) async {
+    final json = await postJson(
+      '/v1/refills/${Uri.encodeComponent(id)}/cancel',
+      const {},
+    );
+    return refillRequestFromJson(
+      (json['refillRequest'] as Map).cast<String, dynamic>(),
+    );
+  }
+
   /// Which visit reminders the patient wants: any of 14d, 7d, 1d, 2h.
   Future<List<String>> visitReminderLeads() async {
     final json = await getJson('/v1/patient/notification-preferences');
@@ -163,6 +174,50 @@ extension CareNetworkApi on SambaApi {
     final prefs = json['preferences'];
     if (prefs is! Map || prefs['appointmentReminders'] == false) return const [];
     return [for (final item in prefs['reminderLeads'] as List? ?? const []) '$item'];
+  }
+
+  // ----- In-app notifications (lab updates, refills, reminders) -----
+
+  Future<NotificationFeed> notifications() async {
+    final json = await getJson('/v1/patient/notifications');
+    return NotificationFeed(
+      items: [
+        for (final item in _list(json['notifications']))
+          PatientNotification.fromJson(item),
+      ],
+      unread: (json['unread'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  Future<void> markNotificationsRead({String id = ''}) async {
+    await postJson('/v1/patient/notifications/read', {
+      if (id.isNotEmpty) 'id': id,
+    });
+  }
+
+  // ----- Appointment reminder settings -----
+
+  Future<NotificationPreferences> notificationPreferences() async {
+    final json = await getJson('/v1/patient/notification-preferences');
+    final prefs = json['preferences'];
+    return NotificationPreferences.fromJson(
+      prefs is Map ? prefs.cast<String, dynamic>() : const {},
+    );
+  }
+
+  Future<NotificationPreferences> saveNotificationPreferences(
+    NotificationPreferences prefs,
+  ) async {
+    final json = await putJson('/v1/patient/notification-preferences', {
+      'appointmentReminders': prefs.appointmentReminders,
+      'reminderLeads': prefs.reminderLeads,
+      'quietStart': prefs.quietStart,
+      'quietEnd': prefs.quietEnd,
+    });
+    final saved = json['preferences'];
+    return NotificationPreferences.fromJson(
+      saved is Map ? saved.cast<String, dynamic>() : const {},
+    );
   }
 
   // ----- Personal reminders -----

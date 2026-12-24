@@ -244,9 +244,9 @@ class SambaApi {
     String path, [
     Map<String, String>? query,
   ]) async {
-    final uri = Uri.parse('$baseUrl$path').replace(
-      queryParameters: query == null || query.isEmpty ? null : query,
-    );
+    final uri = Uri.parse(
+      '$baseUrl$path',
+    ).replace(queryParameters: query == null || query.isEmpty ? null : query);
     final response = await http
         .get(uri, headers: _headers)
         .timeout(const Duration(seconds: 20));
@@ -259,10 +259,12 @@ class SambaApi {
     String? idempotencyKey,
   }) => _post(path, body, idempotencyKey: idempotencyKey);
 
-  Future<Map<String, dynamic>> deleteJson(String path) => _delete(path);
+  Future<Map<String, dynamic>> putJson(
+    String path,
+    Map<String, dynamic> body,
+  ) => _put(path, body);
 
-  Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) =>
-      _put(path, body);
+  Future<Map<String, dynamic>> deleteJson(String path) => _delete(path);
 
   Future<bool> ping() async {
     try {
@@ -273,6 +275,25 @@ class SambaApi {
     } catch (_) {
       return false;
     }
+  }
+
+  /// Register this device's push token for visit and lab notifications.
+  Future<void> registerPushToken({
+    required String token,
+    required String platform,
+  }) async {
+    await _post('/v1/patient/push-tokens', {
+      'token': token,
+      'platform': platform,
+    });
+  }
+
+  /// Remove this device's push token when the patient signs out.
+  Future<void> removePushToken(String token) async {
+    await _delete(
+      '/v1/patient/push-tokens',
+      body: jsonEncode({'token': token}),
+    );
   }
 
   /// Request a verification code for the signed-in account (WS-1).
@@ -1060,7 +1081,9 @@ LabOrder labOrderFromJson(Map<String, dynamic> json) {
     clinicianName: json['clinicianName'] as String? ?? '',
     facility: json['facility'] as String? ?? '',
     createdAt: _date(json['createdAt'] ?? DateTime.now().toIso8601String()),
-    closedAt: closed is String && closed.isNotEmpty ? DateTime.tryParse(closed) : null,
+    closedAt: closed is String && closed.isNotEmpty
+        ? DateTime.tryParse(closed)
+        : null,
   );
 }
 

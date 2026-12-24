@@ -33,6 +33,7 @@ import {
   LAB_EXAMS,
   LAB_UTC_OFFSET,
 } from './lab-catalog.mjs';
+import { clinicianApprovalStatus, isTestClinician } from './account-filter.mjs';
 import {
   STOCK_RANK,
   checkInteractions,
@@ -156,6 +157,7 @@ export function createCareNetwork({
     if (!Array.isArray(s.labBookings)) s.labBookings = [];
     if (!Array.isArray(s.labReports)) s.labReports = [];
     if (!Array.isArray(s.patientReminders)) s.patientReminders = [];
+    if (!Array.isArray(s.patientNotifications)) s.patientNotifications = [];
   }
 
   const languageOf = (wallet) =>
@@ -169,11 +171,37 @@ export function createCareNetwork({
     });
   }
 
-  /** Push to the patient's devices; best effort, never an SMS (cost). */
-  function notifyPatient(phone, title, text, kind) {
+  /**
+   * Record an in-app notification for the patient and push it to their
+   * devices; best effort, never an SMS (cost). The in-app copy is what the app
+   * shows in its notification list when push is not configured.
+   */
+  function notifyPatient(phone, title, text, kind, route = '') {
+    const target = normalizePhone(phone) || phone;
+    try {
+      ensureCollections();
+      const s = store();
+      s.patientNotifications.unshift({
+        id: randomUUID(),
+        patientPhone: target,
+        title,
+        body: text,
+        kind: kind || 'info',
+        route: route || '',
+        createdAt: new Date().toISOString(),
+        readAt: null,
+      });
+      const mine = s.patientNotifications.filter((item) => item.patientPhone === target);
+      if (mine.length > 100) {
+        const drop = new Set(mine.slice(100).map((item) => item.id));
+        s.patientNotifications = s.patientNotifications.filter((item) => !drop.has(item.id));
+      }
+    } catch {
+      // A notification failure must never fail the action that caused it.
+    }
     try {
       const tokens = ensurePushTokens().filter(
-        (item) => normalizePhone(item.patientPhone) === phone && item.token,
+        (item) => normalizePhone(item.patientPhone) === target && item.token,
       );
       for (const item of tokens) {
         queueOutbox({
@@ -215,6 +243,30 @@ export function createCareNetwork({
     });
   }
 
+  function listPatientNotifications(phone, limit = 50) {
+    ensureCollections();
+    const target = normalizePhone(phone) || phone;
+    return store()
+      .patientNotifications.filter((item) => item.patientPhone === target)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, Math.min(Math.max(Number(limit) || 50, 1), 100));
+  }
+
+  function markNotificationsRead(phone, id = '') {
+    ensureCollections();
+    const target = normalizePhone(phone) || phone;
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    for (const item of store().patientNotifications) {
+      if (item.patientPhone !== target || item.readAt) continue;
+      if (id && item.id !== id) continue;
+      item.readAt = nowIso;
+      changed = true;
+    }
+    if (changed) persist();
+    return { ok: true };
+  }
+
   // -------------------------------------------------------------------------
   // Laboratory directory
   // -------------------------------------------------------------------------
@@ -227,7 +279,7 @@ export function createCareNetwork({
 
   function labAccounts() {
     return Object.values(store().clinicians || {}).filter(
-      (item) => item?.role === 'lab' && item.labProfile?.published && isApproved(item),
+      (item) => item?.role === 'lab' && item.labProfile?.published && isApproved(item) && !isTestClinician(item),
     );
   }
 
@@ -365,6 +417,8 @@ export function createCareNetwork({
       note: booking.note || '',
       resultRecordId: booking.resultRecordId || null,
       reportId: booking.reportId || null,
+      sampleAt: booking.sampleAt || null,
+      declineReason: booking.declineReason || '',
       createdAt: booking.createdAt,
       updatedAt: booking.updatedAt,
     };
@@ -426,6 +480,8 @@ export function createCareNetwork({
     if (!lab.labProfile?.published || !isApproved(lab)) {
       return { ok: false, status: 409, error: 'That laboratory is not taking bookings right now.' };
     }
+    const labName = lab.facility || lab.fullName;
+    const profile = lab.labProfile;
 
     let order = null;
     if (input.labOrderId) {
@@ -459,7 +515,7 @@ export function createCareNetwork({
       return {
         ok: false,
         status: 409,
-        error: `${lab.facility || lab.fullName} does not do: ${names}. Choose another laboratory for ${notOffered.length > 1 ? 'those exams' : 'that exam'}.`,
+        error: `${labName} does not do: ${names}. Choose another laboratory for ${notOffered.length > 1 ? 'those exams' : 'that exam'}.`,
       };
     }
 
@@ -474,14 +530,13 @@ export function createCareNetwork({
       return { ok: false, status: 409, error: 'That slot is full or has passed. Pick another time.' };
     }
 
-    const profile = lab.labProfile;
     const booking = {
       id: randomUUID(),
       patientPhone: phone,
       patientName: wallet.patient.fullName || 'Patient',
       patientSambaId: wallet.patient.sambaId || '',
       labId: lab.id,
-      labName: lab.facility || lab.fullName,
+      labName,
       labAddress: [profile.address, profile.city].filter(Boolean).join(', '),
       labPhone: profile.phone || lab.phone || '',
       exams,
@@ -503,6 +558,16 @@ export function createCareNetwork({
       wallet,
       wallet.patient.fullName,
       `Booked ${exams.map((item) => item.name).join(', ')} at ${booking.labName}`,
+    );
+    const fr = languageOf(wallet) === 'fr';
+    notifyPatient(
+      phone,
+      fr ? 'Prélèvement demandé' : 'Lab booking requested',
+      fr
+        ? `${booking.labName} doit confirmer votre prélèvement du ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
+        : `${booking.labName} must confirm your sample collection on ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`,
+      'lab',
+      '/labs',
     );
     persist();
     return { ok: true, booking: publicBooking(booking) };
@@ -554,12 +619,12 @@ export function createCareNetwork({
       if (!wallet?.patient) return { ok: false, status: 404, error: 'The patient wallet no longer exists.' };
       const { summary, values } = parsed.value;
       const details = {};
+      const flagLabel = { normal: 'Normal', low: 'Low', high: 'High', abnormal: 'Abnormal' };
       for (const item of values) {
+        const flag = item.flag ? flagLabel[item.flag] || item.flag : '';
         details[item.name] = [item.value, item.unit].filter(Boolean).join(' ') +
           (item.range ? ` (ref ${item.range})` : '') +
-          // Every flag the lab chose is kept, "normal" included, so the
-          // patient sees Normal / Low / High next to the value.
-          (item.flag ? ` [${item.flag}]` : '');
+          (flag ? ` [${flag}]` : '');
       }
       let reportId = null;
       if (pdf.file) {
@@ -579,6 +644,7 @@ export function createCareNetwork({
         details.Report = `PDF attached (${pdf.file.name})`;
       }
       const title = booking.exams.map((item) => item.name).join(', ') || 'Laboratory result';
+      const sampleDate = booking.sampleAt || booking.when || nowIso;
       const record = {
         id: randomUUID(),
         kind: 'lab',
@@ -586,13 +652,14 @@ export function createCareNetwork({
         subtitle: `Result from ${booking.labName}`,
         facility: booking.labName,
         actor: clinician.fullName || booking.labName,
-        // The clinical date of a result is when the sample was taken, not
-        // when the lab typed it in.
-        date: sampleTakenAt(booking) || nowIso,
+        // The clinical date is the sample date; postedAt keeps the upload time.
+        date: sampleDate,
+        sampleAt: booking.sampleAt || booking.when || null,
         postedAt: nowIso,
         summary: summary || values.map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ''}`).join(', '),
         hash: integrityHash({ summary, values, lab: booking.labId, booking: booking.id }),
         details,
+        values,
         reportId,
         labBookingId: booking.id,
         labOrderId: booking.labOrderId || null,
@@ -620,6 +687,7 @@ export function createCareNetwork({
           ? `Vos résultats de ${booking.labName} sont dans votre dossier Samba Health.`
           : `Your results from ${booking.labName} are in your Samba Health record.`,
         'lab',
+        `/records/${record.id}`,
       );
     } else if (action === 'confirm') {
       notifyPatient(
@@ -629,6 +697,18 @@ export function createCareNetwork({
           ? `${booking.labName} confirme votre prélèvement le ${formatWhenLabel(booking.when)}.`
           : `${booking.labName} confirmed your sample collection on ${formatWhenLabel(booking.when)}.`,
         'lab',
+        '/labs',
+      );
+    } else if (action === 'sample') {
+      booking.sampleAt = nowIso;
+      notifyPatient(
+        booking.patientPhone,
+        fr ? 'Échantillon reçu' : 'Sample received',
+        fr
+          ? `${booking.labName} a reçu votre échantillon. Les résultats arrivent bientôt dans votre dossier.`
+          : `${booking.labName} received your sample. The results will arrive in your record soon.`,
+        'lab',
+        '/labs',
       );
     } else if (action === 'decline') {
       const reason = String(body.reason || '').trim().slice(0, 200);
@@ -640,6 +720,7 @@ export function createCareNetwork({
           ? `${booking.labName} ne peut pas vous recevoir${reason ? ` : ${reason}` : ''}. Choisissez un autre laboratoire dans Samba Health.`
           : `${booking.labName} cannot take this booking${reason ? `: ${reason}` : ''}. Choose another laboratory in Samba Health.`,
         'lab',
+        '/labs',
       );
     }
     booking.status = move.to;
@@ -680,7 +761,8 @@ export function createCareNetwork({
 
   function pharmacyAccounts() {
     return Object.values(store().clinicians || {}).filter(
-      (item) => item?.role === 'pharmacist' && item.pharmacyProfile?.published && isApproved(item),
+      (item) =>
+        item?.role === 'pharmacist' && item.pharmacyProfile?.published && isApproved(item) && !isTestClinician(item),
     );
   }
 
@@ -717,9 +799,9 @@ export function createCareNetwork({
         phone: item.phone || '',
         hoursLabel: item.hours || '',
         onDuty: /24/.test(String(item.hours || '')),
-        delivery: false,
+        delivery: item.delivery === true,
         stockUpdatedAt: null,
-        profile: null,
+        profile: Array.isArray(item.stock) && item.stock.length ? { stock: item.stock } : null,
       }));
     return [...accounts, ...reference];
   }
@@ -852,6 +934,15 @@ export function createCareNetwork({
       wallet.patient.fullName,
       `Requested refill for ${record.title}${pharmacy ? ` at ${pharmacy.name}` : ''}`,
     );
+    notifyPatient(
+      wallet.auth.phone,
+      fr ? 'Demande de renouvellement envoyée' : 'Refill request sent',
+      fr
+        ? `Votre demande pour ${record.title}${pharmacy ? ` chez ${pharmacy.name}` : ''} attend une réponse. Vous pouvez la retirer dans Médicaments.`
+        : `Your request for ${record.title}${pharmacy ? ` at ${pharmacy.name}` : ''} is waiting for an answer. You can withdraw it in Medications.`,
+      'refill',
+      '/medications',
+    );
     persist();
     return { ok: true, refillRequest: request };
   }
@@ -866,10 +957,23 @@ export function createCareNetwork({
     if (request.status !== 'pending') {
       return { ok: false, status: 409, error: 'This refill request was already handled and can no longer be withdrawn.' };
     }
+    const nowIso = new Date().toISOString();
     request.status = 'cancelled';
-    request.decidedAt = new Date().toISOString();
+    request.cancelledAt = nowIso;
+    request.cancelledBy = 'patient';
+    request.decidedAt = nowIso;
     request.decidedBy = 'patient';
     addLog(wallet, wallet.patient?.fullName || 'Patient', `Withdrew refill request for ${request.medication}`);
+    const fr = languageOf(wallet) === 'fr';
+    notifyPatient(
+      wallet.auth.phone,
+      fr ? 'Demande de renouvellement retirée' : 'Refill request withdrawn',
+      fr
+        ? `Votre demande pour ${request.medication} a été retirée.`
+        : `Your request for ${request.medication} was withdrawn.`,
+      'refill',
+      '/medications',
+    );
     persist();
     return { ok: true, refillRequest: request };
   }
@@ -957,13 +1061,34 @@ export function createCareNetwork({
       return { ok: false, status: 404, error: 'Appointment not found.' };
     }
     if (appointment.status !== 'approved') {
-      return { ok: false, status: 409, error: 'Only a confirmed visit can be answered from a reminder.' };
+      // The visit was cancelled or moved after this reminder was sent: hide the
+      // stale Confirm / Propose buttons on every reminder for it.
+      let changed = false;
+      for (const message of store().messages || []) {
+        if (message.kind === 'reminder' && message.meta?.appointmentId === appointment.id) {
+          if (Array.isArray(message.meta.actions) && message.meta.actions.length) {
+            message.meta = { ...message.meta, actions: [], cancelled: true, staleAt: new Date().toISOString() };
+            changed = true;
+          }
+        }
+      }
+      if (changed) persist();
+      return {
+        ok: false,
+        status: 409,
+        error: 'This visit is no longer confirmed, so this reminder is inactive. Open Messages to see the latest status.',
+      };
     }
     const action = String(input.action || '').toLowerCase();
     const markReminders = (response) => {
       for (const message of store().messages) {
         if (message.kind === 'reminder' && message.meta?.appointmentId === appointment.id) {
-          message.meta = { ...message.meta, response, respondedAt: new Date().toISOString() };
+          message.meta = {
+            ...message.meta,
+            response,
+            actions: [],
+            respondedAt: new Date().toISOString(),
+          };
         }
       }
     };
@@ -1157,6 +1282,21 @@ export function createCareNetwork({
         });
         report.queued += 1;
       }
+      try {
+        ensureCollections();
+        store().patientNotifications.unshift({
+          id: randomUUID(),
+          patientPhone: reminder.patientPhone,
+          title: fr ? 'Rappel Samba Health' : 'Samba Health reminder',
+          body: reminder.text,
+          kind: reminder.kind || 'custom',
+          route: '/reminders',
+          createdAt: new Date(now).toISOString(),
+          readAt: null,
+        });
+      } catch {
+        // The notification feed is best effort; the reminder is still marked sent.
+      }
       reminder.lastSentAt = new Date(now).toISOString();
       if (reminder.repeat === 'daily') {
         let next = Date.parse(reminder.nextAt);
@@ -1321,6 +1461,7 @@ export function createCareNetwork({
       search_labs: async ({ exams, city }) => {
         const result = searchLabs({ exams, ...near, city: city || near.city, language, limit: 5 });
         return {
+          ok: true,
           origin: result.origin?.source || 'none',
           exams: result.exams,
           labs: result.labs.map((lab) => ({
@@ -1376,6 +1517,7 @@ export function createCareNetwork({
       search_pharmacies: async ({ medication, city }) => {
         const result = searchPharmacies({ medication, ...near, city: city || near.city, limit: 5 });
         return {
+          ok: true,
           origin: result.origin?.source || 'none',
           medication: result.medication,
           pharmacies: result.pharmacies.map((item) => ({
@@ -1446,6 +1588,7 @@ export function createCareNetwork({
         };
       },
       find_doctors: async ({ query }) => ({
+        ok: true,
         doctors: (listPublicClinicians(String(query || ''), 'doctor') || []).slice(0, 5).map((item) => ({
           id: item.id,
           name: [item.title, item.fullName].filter(Boolean).join(' '),
@@ -1453,12 +1596,22 @@ export function createCareNetwork({
           facility: item.facility,
           city: item.city,
         })),
+        action: {
+          type: 'doctor',
+          label: language === 'fr' ? 'Trouver un médecin' : 'Find a doctor',
+          route: '/find-care',
+        },
       }),
       get_doctor_slots: async ({ doctor_id, date }) => {
         const clinician = findClinicianById(String(doctor_id || ''));
         if (!clinician || clinician.role !== 'doctor') return { ok: false, error: 'Doctor not found.' };
         if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return { ok: false, error: 'Use date YYYY-MM-DD.' };
-        return { doctorId: clinician.id, date, slots: (openSlotsFor(clinician, date) || []).slice(0, 12) };
+        const slots = (openSlotsFor(clinician, date) || []).slice(0, 12).map((slot) => ({
+          ...slot,
+          local: slot.label || douala(slot.when).time,
+          date: String(slot.when || '').slice(0, 10),
+        }));
+        return { ok: true, doctorId: clinician.id, date, slots };
       },
       book_doctor_visit: async ({ doctor_id, when, reason }) => {
         const result = bookDoctorVisit(wallet, { clinicianId: doctor_id, when, reason });
@@ -1469,9 +1622,12 @@ export function createCareNetwork({
             id: result.appointment.id,
             doctor: result.appointment.clinician,
             when: result.appointment.when,
+            whenLabel: formatWhenLabel(result.appointment.when),
+            localTime: douala(result.appointment.when).time,
+            localDate: douala(result.appointment.when).day,
             status: result.appointment.status,
           },
-          note: 'The doctor confirms the time in Messages; it is a request until then.',
+          note: 'This is a REQUEST, not a confirmed appointment. The doctor confirms the time in Messages.',
           action: {
             type: 'appointment',
             label: `${result.appointment.clinician} · ${formatWhenLabel(result.appointment.when)}`,
@@ -1606,6 +1762,25 @@ export function createCareNetwork({
       const [withDistance] = sortByDistance([lab], originFor(url, wallet));
       send(res, 200, { lab: withDistance });
       return true;
+    }
+
+    // ----- Patient notifications (in-app feed for lab, refill, reminders) -----
+    if (path === '/v1/patient/notifications' || path === '/v1/patient/notifications/read') {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      if (method === 'GET' && path === '/v1/patient/notifications') {
+        const notifications = listPatientNotifications(wallet.auth.phone);
+        send(res, 200, {
+          notifications,
+          unread: notifications.filter((item) => !item.readAt).length,
+        });
+        return true;
+      }
+      if (method === 'POST' && path === '/v1/patient/notifications/read') {
+        const body = await readBody(req);
+        reply(res, markNotificationsRead(wallet.auth.phone, String(body.id || '')));
+        return true;
+      }
     }
 
     // ----- Patient: orders, bookings, reports -----
@@ -1881,6 +2056,8 @@ export function createCareNetwork({
     createRefill,
     createReminder,
     labAction,
+    listPatientNotifications,
+    markNotificationsRead,
     nudgesFor,
     patientLabOrders,
     pharmacyForRefill,

@@ -613,8 +613,20 @@ class ThreadMessage {
   String get reminderResponse => meta['response'] as String? ?? '';
   /// open, cancelled, moved or past (sent by the server when the thread loads).
   String get reminderState => meta['state'] as String? ?? 'open';
-  bool get reminderOpen =>
-      isReminder && reminderResponse.isEmpty && reminderState == 'open';
+  bool get reminderCancelled => meta['cancelled'] == true;
+  bool get reminderOpen {
+    if (!isReminder || reminderResponse.isNotEmpty || reminderCancelled) {
+      return false;
+    }
+    if (reminderState != 'open') return false;
+    final actions = meta['actions'];
+    if (actions is! List || actions.isEmpty) return false;
+    // A reminder for a visit whose time has already passed is stale: hide the
+    // Confirm / Propose buttons instead of letting them fail on tap.
+    final when = DateTime.tryParse('${meta['when'] ?? ''}');
+    if (when != null && !when.isAfter(DateTime.now())) return false;
+    return true;
+  }
   bool get surveyPending =>
       isSurvey && (meta['status'] as String? ?? 'pending') != 'completed';
 }

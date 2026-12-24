@@ -28,6 +28,7 @@ function startServer() {
       ...process.env,
       NODE_ENV: "test",
       PORT: String(PORT),
+      TRUST_PROXY: "true",
       STORE_PATH: join(TMP, "store.json"),
       SAMBA_MEDIA_ROOT: join(TMP, "media"),
       SAMBA_WEB_ROOT: join(TMP, "no-web"),
@@ -71,12 +72,13 @@ async function waitForServer(timeoutMs = 15000) {
   throw new Error(`server did not start:\n${childLog}`);
 }
 
-async function call(method, path, { token, body } = {}) {
+async function call(method, path, { token, body, ip } = {}) {
   const res = await fetch(`${BASE}${path}`, {
     method,
     headers: {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(ip ? { "X-Forwarded-For": ip } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
@@ -264,7 +266,12 @@ test("the lab confirms, receives the sample and posts results to the wallet", as
     });
     assert.equal(res.status, 200, JSON.stringify(res.json));
     assert.equal(res.json.booking.status, status);
+    if (action === "sample") assert.ok(res.json.booking.sampleAt, "sample time is saved");
   }
+  const labNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(labNotes.status, 200);
+  assert.ok(labNotes.json.notifications.some((item) => item.kind === "lab" && /confirmed/i.test(item.title)));
+  assert.ok(labNotes.json.notifications.some((item) => item.kind === "lab" && /Sample received/i.test(item.title)));
 
   const pdf = Buffer.from("%PDF-1.4\n% test report\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
   const result = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/result`, {
@@ -304,6 +311,14 @@ test("the lab confirms, receives the sample and posts results to the wallet", as
   assert.ok(record, "the result is a wallet record");
   assert.equal(record.kind, "lab");
   assert.match(record.details.Haemoglobin, /10\.9 g\/dL/);
+  assert.match(record.details.Haemoglobin, /\[Low\]/, "the abnormal flag is visible");
+  assert.match(record.details["Fasting glucose"], /\[Normal\]/, "the normal flag is visible");
+  assert.equal(record.values.length, 2, "structured values are kept");
+  assert.ok(record.sampleAt, "the result carries its sample date");
+  assert.equal(record.date, record.sampleAt, "the record date is the sample date, not posting time");
+  assert.ok(record.postedAt, "the posting time is kept separately");
+  const resultNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.ok(resultNotes.json.notifications.some((item) => item.kind === "lab" && /Results ready/i.test(item.title)));
 });
 
 test("the PDF report is private to the patient, the lab and treating doctors", async () => {
@@ -519,6 +534,64 @@ test("the care team includes a doctor the patient only talks to in the Inbox", a
   assert.equal(listed.source, "messages");
 });
 
+test("two confirmed visits at the same date and time each get their own reminder", async () => {
+  const doctor = await call("POST", "/v1/auth/provider/register", {
+    ip: "10.0.0.101",
+    body: {
+      username: "dr.sameday",
+      pin: "123456",
+      fullName: "Dr. Same Day",
+      title: "Dr.",
+      specialty: "General practice",
+      licenseNumber: "CM-MED-SAMEDAY-1",
+      facility: "Same Day Clinic",
+      city: "Douala",
+      phone: "677000191",
+      email: "sameday@example.com",
+    },
+  });
+  assert.equal(doctor.status, 201, JSON.stringify(doctor.json));
+  const doctorToken = doctor.json.token;
+  const clinicianId = doctor.json.profile.id;
+  const when = new Date(Date.now() + 20 * 3600000).toISOString();
+  const appointmentIds = [];
+  let threadId = "";
+  for (const reason of ["Morning visit", "Second visit at the same time"]) {
+    const booked = await call("POST", "/v1/appointments", {
+      token: tokens.patient,
+      body: { clinicianId, when, reason },
+    });
+    assert.equal(booked.status, 201, JSON.stringify(booked.json));
+    appointmentIds.push(booked.json.request.id);
+    threadId = booked.json.threadId;
+    const approved = await call("POST", `/v1/appointments/${booked.json.request.id}/negotiate`, {
+      token: doctorToken,
+      body: { action: "confirm" },
+    });
+    assert.equal(approved.status, 200, JSON.stringify(approved.json));
+    assert.equal(approved.json.appointment.status, "approved");
+    assert.equal(approved.json.appointment.when, when);
+  }
+  const sweep = await call("POST", "/v1/admin/appointment-reminders/sweep", { token: tokens.admin });
+  assert.equal(sweep.status, 200, JSON.stringify(sweep.json));
+  const thread = await call("GET", `/v1/messages/threads/${encodeURIComponent(threadId)}`, {
+    token: tokens.patient,
+  });
+  assert.equal(thread.status, 200, JSON.stringify(thread.json));
+  const reminders = thread.json.messages.filter((item) => item.kind === "reminder");
+  assert.equal(reminders.length, 2, "each visit at the same time gets its own reminder");
+  assert.deepEqual(
+    [...new Set(reminders.map((item) => item.meta.appointmentId))].sort(),
+    [...appointmentIds].sort(),
+  );
+  const feed = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  const appointmentNotes = feed.json.notifications.filter((item) => item.kind === "appointment");
+  assert.ok(appointmentNotes.length >= 2, "both reminders reach the notification feed");
+  const remindersPage = await call("GET", "/v1/wallet", { token: tokens.patient });
+  const upcoming = (remindersPage.json.reminders || []).filter((item) => item.kind === "appointment");
+  assert.ok(upcoming.length >= 2, "the Reminders list shows both confirmed visits");
+});
+
 test("an appointment reminder lands in Messages and the patient can confirm or move the visit", async () => {
   const when = new Date(Date.now() + 20 * 3600000).toISOString();
   const booked = await call("POST", "/v1/appointments", {
@@ -575,6 +648,12 @@ test("an appointment reminder lands in Messages and the patient can confirm or m
   });
   assert.equal(moved.status, 200, JSON.stringify(moved.json));
   assert.equal(moved.json.appointment.status, "negotiating");
+
+  const afterMove = await call("GET", `/v1/messages/threads/${encodeURIComponent(threadId)}`, {
+    token: tokens.patient,
+  });
+  const stale = afterMove.json.messages.filter((item) => item.kind === "reminder");
+  for (const reminder of stale) assert.deepEqual(reminder.meta.actions, [], "stale reminder buttons are removed");
 });
 
 test("the companion offers proactive nudges", async () => {
@@ -693,7 +772,7 @@ test("a closed doctor account leaves the directory, takes no bookings and cannot
     body: {
       username: "dr.closing",
       pin: "246813",
-      fullName: "Closing Test Doctor",
+      fullName: "Closing Doctor",
       licenseNumber: "CM-MED-CLOSE-1",
       facility: "Closing Clinic",
       city: "Douala",
@@ -752,4 +831,238 @@ test("an admin closes a clinician account by search", async () => {
   assert.equal(again.status, 409);
   const listed = await call("GET", "/v1/clinicians?q=QA%20Doctor%20X");
   assert.equal(listed.json.clinicians.length, 0);
+});
+test("a patient can withdraw a pending refill and gets an in-app notice", async () => {
+  const prescribed = await call("POST", "/v1/prescriptions", {
+    token: tokens.admin,
+    body: { phone: PHONE, medication: "Metformin 500 mg", dose: "1 tablet twice daily", duration: "2 months" },
+  });
+  assert.equal(prescribed.status, 201, JSON.stringify(prescribed.json));
+  const recordId = prescribed.json.prescription.id;
+  const created = await call("POST", "/v1/refills", {
+    token: tokens.patient,
+    body: { recordId, pharmacyId: "clin-deido", delivery: false },
+  });
+  assert.equal(created.status, 201, JSON.stringify(created.json));
+  const refillId = created.json.refillRequest.id;
+
+  const notes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(notes.status, 200);
+  assert.ok(notes.json.notifications.some((item) => item.kind === "refill" && /Refill request sent/i.test(item.title)));
+
+  const queueBefore = await call("GET", "/v1/provider/refills", { token: tokens.pharmacy });
+  assert.ok(queueBefore.json.refillRequests.some((item) => item.id === refillId));
+
+  const withdrawn = await call("POST", `/v1/refills/${refillId}/cancel`, { token: tokens.patient });
+  assert.equal(withdrawn.status, 200, JSON.stringify(withdrawn.json));
+  assert.equal(withdrawn.json.refillRequest.status, "cancelled");
+
+  const queueAfter = await call("GET", "/v1/provider/refills", { token: tokens.pharmacy });
+  assert.equal(queueAfter.json.refillRequests.some((item) => item.id === refillId), false);
+
+  const again = await call("POST", `/v1/refills/${refillId}/cancel`, { token: tokens.patient });
+  assert.equal(again.status, 409);
+
+  const unread = await call("POST", "/v1/patient/notifications/read", {
+    token: tokens.patient,
+    body: {},
+  });
+  assert.equal(unread.status, 200);
+});
+
+test("a new laboratory registers, waits for approval, publishes and completes a booking end to end", async () => {
+  const registered = await call("POST", "/v1/auth/provider/register", {
+    ip: "10.0.0.102",
+    body: {
+      username: "newlab2",
+      pin: "123456",
+      fullName: "New Life Laboratory",
+      title: "Dr.",
+      specialty: "",
+      licenseNumber: "CM-LAB-NEW-2",
+      facility: "New Life Laboratory",
+      city: "Douala",
+      phone: "677000193",
+      email: "newlife2@example.com",
+      role: "lab",
+    },
+  });
+  assert.equal(registered.status, 201, JSON.stringify(registered.json));
+  assert.equal(registered.json.profile.title, "", "a laboratory never gets the Dr. title");
+  assert.equal(registered.json.profile.specialty, "Medical laboratory");
+  assert.equal(registered.json.profile.approval.status, "pending");
+  const labToken = registered.json.token;
+  assert.ok(labToken, "a pending lab can sign in to prepare its profile");
+
+  const profile = {
+    lat: 4.0512,
+    lng: 9.7088,
+    address: "Rue des Ecoles, Douala",
+    city: "Douala",
+    phone: "677000193",
+    hours: { open: "08:00", close: "12:00", days: [0, 1, 2, 3, 4, 5, 6] },
+    published: true,
+    exams: [{ code: "malaria", price: 2500, turnaroundHours: 4 }],
+  };
+  const early = await call("PUT", "/v1/lab-workspace/profile", { token: labToken, body: profile });
+  assert.equal(early.status, 403);
+  assert.equal(early.json.code, "APPROVAL_PENDING");
+  const draft = await call("PUT", "/v1/lab-workspace/profile", {
+    token: labToken,
+    body: { ...profile, published: false },
+  });
+  assert.equal(draft.status, 200, JSON.stringify(draft.json));
+
+  const approved = await call("POST", "/v1/admin/clinicians/clin-newlab2/approve", {
+    token: tokens.admin,
+    body: {},
+  });
+  assert.equal(approved.status, 200, JSON.stringify(approved.json));
+  const me = await call("GET", "/v1/provider/me", { token: labToken });
+  assert.equal(me.status, 200, JSON.stringify(me.json));
+  assert.equal(me.json.profile.title, "", "a laboratory never gets the Dr. title");
+  assert.equal(me.json.profile.availability, null, "a laboratory has no doctor hours");
+
+  const saved = await call("PUT", "/v1/lab-workspace/profile", { token: labToken, body: profile });
+  assert.equal(saved.status, 200, JSON.stringify(saved.json));
+  assert.equal(saved.json.profile.published, true);
+
+  const search = await call(
+    "GET",
+    `/v1/labs/directory?exams=malaria&lat=${DOUALA.lat}&lng=${DOUALA.lng}`,
+    { token: tokens.patient },
+  );
+  assert.equal(search.status, 200, JSON.stringify(search.json));
+  const found = search.json.labs.find((item) => item.id === "clin-newlab2");
+  assert.ok(found, "the newly published lab appears in the lab search");
+  assert.equal(found.bookable, true);
+  assert.equal(found.totalPrice, 2500, "the published price is shown");
+  assert.match(found.hoursLabel, /Daily/, "all seven opening days are shown");
+
+  let sunday = "";
+  for (let offset = 1; offset <= 8 && !sunday; offset += 1) {
+    const day = new Date(Date.now() + offset * 86400000 + 3600000).toISOString().slice(0, 10);
+    if (new Date(`${day}T12:00:00Z`).getUTCDay() === 0) sunday = day;
+  }
+  assert.ok(sunday, "compute the next Sunday");
+  const slots = await call("GET", `/v1/labs/directory/clin-newlab2/slots?date=${sunday}`);
+  assert.equal(slots.status, 200, JSON.stringify(slots.json));
+  assert.ok(slots.json.slots.length > 0, "a lab open all seven days offers Sunday slots");
+
+  const booked = await call("POST", "/v1/lab-bookings", {
+    token: tokens.patient,
+    body: { labId: "clin-newlab2", exams: ["malaria"], when: slots.json.slots[0] },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  const booking = booked.json.booking;
+  assert.equal(booking.status, "requested");
+  assert.equal(booking.totalPrice, 2500);
+
+  const mine = await call("GET", "/v1/lab-bookings", { token: tokens.patient });
+  assert.ok(mine.json.bookings.some((item) => item.id === booking.id), "My lab visits lists the new booking");
+  const bookedNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.ok(jobNotesContains(bookedNotes, /Lab booking requested/i), "the booking reaches the Inbox feed");
+
+  const queue = await call("GET", "/v1/lab-workspace/bookings?status=active", { token: labToken });
+  assert.ok(queue.json.bookings.some((item) => item.id === booking.id), "the lab receives the booking");
+
+  for (const action of ["confirm", "sample"]) {
+    const moved = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/${action}`, {
+      token: labToken,
+      body: {},
+    });
+    assert.equal(moved.status, 200, JSON.stringify(moved.json));
+  }
+  const result = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/result`, {
+    token: labToken,
+    body: {
+      summary: "Malaria rapid test negative",
+      values: [{ name: "Malaria RDT", value: "Negative", flag: "high" }],
+    },
+  });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  assert.equal(result.json.booking.status, "completed");
+  assert.ok(result.json.booking.sampleAt);
+
+  const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  const record = (wallet.json.records || []).find((item) => item.id === result.json.booking.resultRecordId);
+  assert.ok(record, "the posted result is in the patient's wallet immediately");
+  assert.equal(record.kind, "lab");
+  assert.match(record.details["Malaria RDT"], /\[High\]/, "the flag is visible to the patient");
+  assert.equal(record.date, record.sampleAt, "the result date is the sample date");
+  const afterNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  for (const pattern of [/Lab visit confirmed/i, /Sample received/i, /Results ready/i]) {
+    assert.ok(jobNotesContains(afterNotes, pattern), `notification ${pattern} is present`);
+  }
+});
+
+function jobNotesContains(response, pattern) {
+  return (response.json.notifications || []).some(
+    (item) => item.kind === "lab" && pattern.test(item.title),
+  );
+}
+
+test("marking notifications read clears one item or all, and never another patient's", async () => {
+  // Start from a fresh unread notification: an earlier test marked everything read.
+  const prescribed = await call("POST", "/v1/prescriptions", {
+    token: tokens.admin,
+    body: { phone: PHONE, medication: "Amlodipine 5 mg", dose: "1 tablet in the morning", duration: "1 month" },
+  });
+  assert.equal(prescribed.status, 201, JSON.stringify(prescribed.json));
+  const refilled = await call("POST", "/v1/refills", {
+    token: tokens.patient,
+    body: { recordId: prescribed.json.prescription.id, pharmacyId: "clin-deido", delivery: false },
+  });
+  assert.equal(refilled.status, 201, JSON.stringify(refilled.json));
+
+  const before = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(before.status, 200, JSON.stringify(before.json));
+  assert.ok(before.json.unread > 0, "there are unread notifications to clear");
+  const firstUnread = before.json.notifications.find((item) => !item.readAt);
+  assert.ok(firstUnread);
+
+  const other = await call("POST", "/v1/auth/register", {
+    ip: "10.0.0.103",
+    body: {
+      fullName: "Other Notify Patient",
+      username: "othernotify",
+      phone: "677000877",
+      email: "othernotify@example.com",
+      pin: "246810",
+      city: "Douala",
+      birthDate: "1991-01-01",
+      bloodType: "O+",
+      sex: "female",
+      emergencyContactName: "Test Contact",
+      emergencyContactPhone: "677000113",
+      language: "en",
+    },
+  });
+  assert.equal(other.status, 201, JSON.stringify(other.json));
+  const stranger = await call("POST", "/v1/patient/notifications/read", {
+    token: other.json.token,
+    body: { id: firstUnread.id },
+  });
+  assert.equal(stranger.status, 200);
+  const unchanged = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(unchanged.json.unread, before.json.unread, "another patient cannot mark this item read");
+  assert.equal(unchanged.json.notifications.find((item) => item.id === firstUnread.id).readAt, null);
+
+  const one = await call("POST", "/v1/patient/notifications/read", {
+    token: tokens.patient,
+    body: { id: firstUnread.id },
+  });
+  assert.equal(one.status, 200);
+  const afterOne = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(afterOne.json.unread, before.json.unread - 1);
+  assert.ok(afterOne.json.notifications.find((item) => item.id === firstUnread.id).readAt);
+
+  const all = await call("POST", "/v1/patient/notifications/read", {
+    token: tokens.patient,
+    body: {},
+  });
+  assert.equal(all.status, 200);
+  const afterAll = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.equal(afterAll.json.unread, 0);
+  assert.ok(afterAll.json.notifications.every((item) => item.readAt));
 });

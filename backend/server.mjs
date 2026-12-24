@@ -101,13 +101,18 @@ import {
   appointmentReminderDue,
   appointmentReminderMarker,
   appointmentReminderTemplate,
+  clinicianReminderLeads,
+  DEFAULT_REMINDER_LEADS,
   dueReminderStage,
+  effectiveReminderLeads,
   normalizeNotificationPrefs,
   quietDeferralMs,
+  updateClinicianReminderSettings,
   updateNotificationPrefs,
 } from "./appointment-reminders.mjs";
 import { createCareNetwork } from "./care-network.mjs";
 import { normalizeLabProfile } from "./lab-catalog.mjs";
+import { clinicianApprovalStatus, isTestClinician } from "./account-filter.mjs";
 import { normalizePharmacyProfile } from "./formulary.mjs";
 import { createPushSender } from "./push.mjs";
 import { queueMediaErasure, retryMediaErasures } from "./media-erasure-queue.mjs";
@@ -668,6 +673,7 @@ const {
   appointmentReminderMarker,
   appointmentReminderTemplate,
   normalizeNotificationPrefs,
+  effectiveReminderLeads,
   quietDeferralMs,
 });
 const {
@@ -1306,6 +1312,8 @@ function listPublicClinicians(query = "", role = "doctor") {
     .filter((item) => {
       if (role && item.role !== role) return false;
       if (item.closedAt) return false;
+      if (clinicianApprovalStatus(item) !== "approved") return false;
+      if (isTestClinician(item)) return false;
       if (!needle) return true;
       const haystack = [
         item.fullName,
@@ -1368,7 +1376,7 @@ function ensureSeedClinicians() {
         address: "Rue Joss, Bonanjo",
         city: "Douala",
         phone: "677000300",
-        hours: { open: "07:30", close: "16:30", days: [1, 2, 3, 4, 5, 6] },
+        hours: { open: "07:30", close: "16:30", days: [0, 1, 2, 3, 4, 5, 6] },
         homeCollection: true,
         published: true,
         exams: [
@@ -1412,6 +1420,17 @@ function ensureSeedClinicians() {
     if (clinician.role === "doctor" && !clinician.availability) {
       clinician.availability = defaultAvailability();
       changed = true;
+    }
+    // Laboratories and pharmacies never carry a doctor title or clinic hours.
+    if (clinician.role !== "doctor") {
+      if (/^dr\.?$/i.test(String(clinician.title || "").trim())) {
+        clinician.title = clinician.role === "lab" ? "Lab." : clinician.role === "pharmacist" ? "Pharm." : "";
+        changed = true;
+      }
+      if (clinician.availability) {
+        clinician.availability = null;
+        changed = true;
+      }
     }
   }
   if (SEED_DEMO && walletByPhone("677124408")?.patient) {
@@ -1867,6 +1886,8 @@ const routeRequest = createRoutes({
   normalizeEmail,
   normalizeLabOrder,
   normalizeLanguage,
+  clinicianReminderLeads,
+  DEFAULT_REMINDER_LEADS,
   normalizeNotificationPrefs,
   normalizePatientRecord,
   normalizePhone,
@@ -1943,6 +1964,7 @@ const routeRequest = createRoutes({
   threadIdFor,
   tokenFingerprint,
   TRUST_PROXY,
+  updateClinicianReminderSettings,
   updateNotificationPrefs,
   verificationLockOk,
   verifyAuditChain,

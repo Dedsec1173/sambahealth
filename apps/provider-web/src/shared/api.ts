@@ -321,6 +321,15 @@ export const api = {
       "/v1/provider/availability",
       { method: "PUT", body: JSON.stringify(availability) },
     ),
+  providerReminderSettings: () =>
+    requestTyped<{ settings: DoctorReminderSettings; stages: string[] }>(
+      "/v1/provider/reminder-settings",
+    ),
+  saveProviderReminderSettings: (reminderLeads: string[]) =>
+    requestTyped<{ settings: DoctorReminderSettings; stages: string[]; message: string }>(
+      "/v1/provider/reminder-settings",
+      { method: "PUT", body: JSON.stringify({ reminderLeads }) },
+    ),
   ops: () => requestTyped<OpsSnapshot>("/v1/admin/ops"),
   clinicFinance: () => requestTyped<ClinicFinanceSnapshot>("/v1/provider/finance"),
   addLedgerEntry: (payload: {
@@ -548,6 +557,10 @@ export type DoctorAvailability = {
 };
 
 export type AppointmentStatus = "negotiating" | "approved" | "declined" | "cancelled" | string;
+
+export type DoctorReminderSettings = {
+  reminderLeads: string[];
+};
 
 export type DoctorAppointment = {
   id: string;

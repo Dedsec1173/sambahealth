@@ -29,61 +29,10 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   var _daily = true;
   DateTime? _date;
   List<PatientReminder> _reminders = const [];
+  NotificationPreferences _prefs = const NotificationPreferences();
   var _loading = true;
   var _saving = false;
-  List<String>? _leads;
-  var _leadsBusy = false;
-
-  static const _leadOrder = ['14d', '7d', '1d', '2h'];
-
-  String _leadLabel(String id) {
-    final fr = _fr;
-    switch (id) {
-      case '14d':
-        return fr ? '2 semaines avant' : '2 weeks before';
-      case '7d':
-        return fr ? '1 semaine avant' : '1 week before';
-      case '1d':
-        return fr ? 'La veille' : 'The day before';
-      default:
-        return fr ? '2 heures avant' : '2 hours before';
-    }
-  }
-
-  Future<void> _loadLeads() async {
-    final api = ref.read(walletProvider.notifier).apiForCompanion;
-    try {
-      final leads = await api.visitReminderLeads();
-      if (mounted) setState(() => _leads = leads);
-    } catch (_) {
-      // The settings card stays hidden when the preferences cannot be read.
-    }
-  }
-
-  Future<void> _toggleLead(String id, bool on) async {
-    final current = _leads ?? const <String>[];
-    final next = [
-      for (final item in _leadOrder)
-        if (item == id ? on : current.contains(item)) item,
-    ];
-    setState(() {
-      _leads = next;
-      _leadsBusy = true;
-    });
-    final api = ref.read(walletProvider.notifier).apiForCompanion;
-    try {
-      final saved = await api.saveVisitReminderLeads(next);
-      if (mounted) setState(() => _leads = saved);
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _leads = current;
-        _error = context.l10n.friendlyError(error);
-      });
-    } finally {
-      if (mounted) setState(() => _leadsBusy = false);
-    }
-  }
+  var _savingPrefs = false;
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
@@ -93,7 +42,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     super.initState();
     _text = TextEditingController(text: widget.initialText ?? '');
     _load();
-    _loadLeads();
   }
 
   @override
@@ -108,9 +56,16 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
       final list = await api.reminders();
+      var prefs = const NotificationPreferences();
+      try {
+        prefs = await api.notificationPreferences();
+      } catch (_) {
+        // Keep defaults when the preferences endpoint is unavailable.
+      }
       if (!mounted) return;
       setState(() {
         _reminders = list;
+        _prefs = prefs;
         _loading = false;
       });
     } catch (error) {
@@ -125,6 +80,70 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   Future<void> _pickTime() async {
     final picked = await showTimePicker(context: context, initialTime: _time);
     if (picked != null && mounted) setState(() => _time = picked);
+  }
+
+  Future<void> _savePrefs(NotificationPreferences next) async {
+    final api = ref.read(walletProvider.notifier).apiForCompanion;
+    setState(() {
+      _prefs = next;
+      _savingPrefs = true;
+      _error = null;
+    });
+    try {
+      final saved = await api.saveNotificationPreferences(next);
+      if (!mounted) return;
+      setState(() {
+        _prefs = saved;
+        _savingPrefs = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _savingPrefs = false;
+        _error = context.l10n.friendlyError(error);
+      });
+      await _load();
+    }
+  }
+
+  Future<void> _pickQuiet({required bool start}) async {
+    final raw = start ? _prefs.quietStart : _prefs.quietEnd;
+    final parts = raw.split(':');
+    final initial = TimeOfDay(
+      hour: int.tryParse(parts.first) ?? 21,
+      minute: parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0,
+    );
+    final picked = await showTimePicker(context: context, initialTime: initial);
+    if (picked == null || !mounted) return;
+    final value = '${_two(picked.hour)}:${_two(picked.minute)}';
+    await _savePrefs(
+      NotificationPreferences(
+        appointmentReminders: _prefs.appointmentReminders,
+        reminderLeads: _prefs.reminderLeads,
+        quietStart: start ? value : _prefs.quietStart,
+        quietEnd: start ? _prefs.quietEnd : value,
+      ),
+    );
+  }
+
+  Future<void> _toggleLead(String lead) async {
+    final next = [..._prefs.reminderLeads];
+    if (next.contains(lead)) {
+      if (next.length <= 1) return;
+      next.remove(lead);
+    } else {
+      next.add(lead);
+    }
+    const order = ['14d', '7d', '1d', '2h'];
+    next.sort((a, b) => order.indexOf(a).compareTo(order.indexOf(b)));
+    await _savePrefs(
+      NotificationPreferences(
+        appointmentReminders: _prefs.appointmentReminders,
+        reminderLeads: next,
+        quietStart: _prefs.quietStart,
+        quietEnd: _prefs.quietEnd,
+      ),
+    );
   }
 
   Future<void> _pickDate() async {
@@ -299,29 +318,6 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
               const SizedBox(height: 16),
               // The Home card counts these care reminders (visits, refills,
               // lab tests); list them here too so both screens agree.
-              if (_leads != null) ...[
-                SectionLabel(
-                  fr ? 'Rappels de rendez-vous' : 'Visit reminders',
-                ),
-                const SizedBox(height: 8),
-                SambaCard(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: Column(
-                    children: [
-                      for (final id in _leadOrder)
-                        SwitchListTile(
-                          dense: true,
-                          title: Text(_leadLabel(id)),
-                          value: _leads!.contains(id),
-                          onChanged: _leadsBusy
-                              ? null
-                              : (on) => _toggleLead(id, on),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-              ],
               if (careReminders.isNotEmpty) ...[
                 SectionLabel(fr ? 'À venir' : 'Coming up'),
                 const SizedBox(height: 8),
@@ -422,6 +418,92 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                       ),
                     ),
                   ),
+              const SizedBox(height: 18),
+              SectionLabel(
+                fr ? 'Réglages des rappels de rendez-vous' : 'Appointment reminder settings',
+              ),
+              const SizedBox(height: 8),
+              SambaCard(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        fr ? 'Rappels de rendez-vous' : 'Appointment reminders',
+                        style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        fr
+                            ? 'Recevoir un rappel avant chaque visite confirmée.'
+                            : 'Get a reminder before each confirmed visit.',
+                        style: GoogleFonts.manrope(fontSize: 12.5, color: AppColors.muted),
+                      ),
+                      value: _prefs.appointmentReminders,
+                      onChanged: _savingPrefs
+                          ? null
+                          : (value) => _savePrefs(
+                                NotificationPreferences(
+                                  appointmentReminders: value,
+                                  reminderLeads: _prefs.reminderLeads,
+                                  quietStart: _prefs.quietStart,
+                                  quietEnd: _prefs.quietEnd,
+                                ),
+                              ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      fr ? 'Quand recevoir le rappel' : 'When to send the reminder',
+                      style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final lead in const ['14d', '7d', '1d', '2h'])
+                          FilterChip(
+                            label: Text(
+                              switch (lead) {
+                                '14d' => fr ? '14 jours avant' : '14 days before',
+                                '7d' => fr ? '7 jours avant' : '7 days before',
+                                '1d' => fr ? 'La veille' : '1 day before',
+                                _ => fr ? '2 heures avant' : '2 hours before',
+                              },
+                            ),
+                            selected: _prefs.reminderLeads.contains(lead),
+                            onSelected: _savingPrefs || !_prefs.appointmentReminders
+                                ? null
+                                : (_) => _toggleLead(lead),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      fr ? 'Heures calmes (pas de notification)' : 'Quiet hours (no notification)',
+                      style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        ActionChip(
+                          avatar: const Icon(Icons.bedtime_rounded, size: 18),
+                          label: Text('${fr ? 'De' : 'From'} ${_prefs.quietStart}'),
+                          onPressed: _savingPrefs ? null : () => _pickQuiet(start: true),
+                        ),
+                        ActionChip(
+                          avatar: const Icon(Icons.wb_sunny_rounded, size: 18),
+                          label: Text('${fr ? "À" : 'To'} ${_prefs.quietEnd}'),
+                          onPressed: _savingPrefs ? null : () => _pickQuiet(start: false),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

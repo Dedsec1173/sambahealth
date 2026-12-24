@@ -147,6 +147,8 @@ export function createRoutes(deps) {
     normalizeEmail,
     normalizeLabOrder,
     normalizeLanguage,
+    clinicianReminderLeads,
+    DEFAULT_REMINDER_LEADS,
     normalizeNotificationPrefs,
     normalizePatientRecord,
     normalizePhone,
@@ -223,6 +225,7 @@ export function createRoutes(deps) {
     threadIdFor,
     tokenFingerprint,
     TRUST_PROXY,
+    updateClinicianReminderSettings,
     updateNotificationPrefs,
     verificationLockOk,
     verifyAuditChain,
@@ -595,6 +598,19 @@ export function createRoutes(deps) {
         return true;
       }
       send(res, 201, { refillRequest: result.refillRequest, wallet: walletPayload(wallet) });
+      return true;
+    }
+
+    const refillCancelMatch = path.match(/^\/v1\/refills\/([^/]+)\/cancel$/);
+    if ((method === "POST" || method === "DELETE") && refillCancelMatch) {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      const result = careNetwork.cancelRefill(wallet, decodeURIComponent(refillCancelMatch[1]));
+      if (!result.ok) {
+        send(res, result.status || 400, { error: result.error });
+        return true;
+      }
+      send(res, 200, { refillRequest: result.refillRequest, wallet: walletPayload(wallet) });
       return true;
     }
 
@@ -1047,6 +1063,12 @@ export function createRoutes(deps) {
       appointment.status = "cancelled";
       appointment.decidedAt = new Date().toISOString();
       appointment.decidedBy = asDoctor ? clinician.id : appointment.patientPhone;
+      // Old reminders for this visit must stop showing Confirm / Propose.
+      for (const old of store.messages || []) {
+        if (old.kind === "reminder" && old.meta?.appointmentId === appointment.id) {
+          old.meta = { ...old.meta, actions: [], cancelled: true, staleAt: appointment.decidedAt };
+        }
+      }
       const message = postAvailabilityMessage({
         patientPhone: appointment.patientPhone,
         clinicianId: appointment.clinicianId,
@@ -1472,13 +1494,12 @@ export function createRoutes(deps) {
       const username = String(body.username || "").trim().toLowerCase();
       const pin = String(body.pin || "").trim();
       const fullName = String(body.fullName || "").trim();
-      const roleRequested = String(body.role || "doctor").trim().toLowerCase();
-      // Only doctors carry "Dr." by default; a lab or pharmacy is named by
-      // its facility.
-      const title = String(body.title || (roleRequested === "doctor" ? "Dr." : "")).trim();
-      const specialty = String(
-        body.specialty || (roleRequested === "lab" ? "Laboratory" : roleRequested === "pharmacist" ? "Pharmacy" : ""),
-      ).trim();
+      const role = String(body.role || "doctor").trim().toLowerCase();
+      // Titles, specialties and hours depend on the role: only doctors are "Dr.".
+      const title = role === "doctor" ? String(body.title || "Dr.").trim() || "Dr." : "";
+      const defaultSpecialty =
+        role === "lab" ? "Medical laboratory" : role === "pharmacist" ? "Community pharmacy" : "";
+      const specialty = String(body.specialty || "").trim() || defaultSpecialty;
       const licenseNumber = String(body.licenseNumber || "").trim().toUpperCase();
       const facility = String(body.facility || "").trim();
       const city = String(body.city || "").trim();
@@ -1492,7 +1513,6 @@ export function createRoutes(deps) {
             .map((item) => item.trim())
             .filter(Boolean);
       const bio = String(body.bio || "").trim();
-      const role = String(body.role || "doctor").trim().toLowerCase();
       if (!/^[a-z0-9._-]{3,32}$/.test(username)) {
         send(res, 400, {
           error:
@@ -1530,8 +1550,9 @@ export function createRoutes(deps) {
       }
       // Admin accounts bypass care links and open privileged routes, so the
       // public sign-up never creates one. A laboratory or pharmacy may sign
-      // up, but its account starts pending: it cannot publish a profile or
-      // appear to patients until an admin has checked its license.
+      // up, but its account starts pending: it can prepare a draft profile,
+      // but cannot publish or appear to patients until an admin has checked
+      // its license.
       if (role === "admin") {
         send(res, 403, { error: "Admin accounts cannot be created from the sign-up form." });
         return true;
@@ -1573,10 +1594,11 @@ export function createRoutes(deps) {
           : { approval: { status: "pending", requestedAt: new Date().toISOString() } }),
       };
       store.clinicians[username] = clinician;
-      const session = issueProviderSession(clinician);
+      persist();
       // Recorded before the reply so a slow cache cannot leave the response
       // open; a failure inside record() falls back to the in-process window.
       await signupThrottle.record(signupKey);
+      const session = issueProviderSession(clinician);
       send(res, 201, {
         token: session.token,
         sessionExpiresAt: session.expiresAt,
@@ -1622,6 +1644,14 @@ export function createRoutes(deps) {
       }
       if (found.closedAt) {
         send(res, 403, { error: "This account was closed.", code: "ACCOUNT_CLOSED" });
+        return true;
+      }
+      const approval = String(found.approval?.status || found.status || "approved").toLowerCase();
+      if (approval === "rejected") {
+        send(res, 403, {
+          error: "This account request was declined. Contact Samba Health support.",
+          code: "ACCOUNT_REJECTED",
+        });
         return true;
       }
       if (found.pinResetRequired) {
@@ -1720,6 +1750,45 @@ export function createRoutes(deps) {
         message: availability.weekly.length
           ? "Availability saved. Patients only see open slots inside these hours."
           : "Availability saved. You are not taking new bookings until you add a window.",
+      });
+      return true;
+    }
+
+    // --- Doctor workspace: visit reminder stages ----------------------------
+
+    if (method === "GET" && path === "/v1/provider/reminder-settings") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors manage visit reminder settings." });
+        return true;
+      }
+      send(res, 200, {
+        settings: { reminderLeads: clinicianReminderLeads(clinician.reminderLeads) },
+        stages: DEFAULT_REMINDER_LEADS,
+      });
+      return true;
+    }
+
+    if (method === "PUT" && path === "/v1/provider/reminder-settings") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      if (clinician.role !== "doctor" && clinician.role !== "admin") {
+        send(res, 403, { error: "Only doctors manage visit reminder settings." });
+        return true;
+      }
+      const body = await readBody(req);
+      const updated = updateClinicianReminderSettings(body);
+      if (!updated.ok) {
+        send(res, 400, { error: updated.error });
+        return true;
+      }
+      clinician.reminderLeads = updated.settings.reminderLeads;
+      persist();
+      send(res, 200, {
+        settings: updated.settings,
+        stages: DEFAULT_REMINDER_LEADS,
+        message: "Reminder settings saved. They apply to your confirmed visits.",
       });
       return true;
     }
@@ -2473,10 +2542,12 @@ export function createRoutes(deps) {
         decidedBy: admin.id,
         note: String(body.note || "").trim().slice(0, 240),
       };
-      // A rejected lab or pharmacy disappears from patient searches at once.
+      // A rejected lab or pharmacy disappears from patient searches at once
+      // and its open sessions stop working.
       if (!approve) {
         if (target.labProfile) target.labProfile = { ...target.labProfile, published: false };
         if (target.pharmacyProfile) target.pharmacyProfile = { ...target.pharmacyProfile, published: false };
+        revokeAllSessions("provider", target.username);
       }
       persist();
       send(res, 200, { clinician: { ...clinicianPublic(target), approval: target.approval } });

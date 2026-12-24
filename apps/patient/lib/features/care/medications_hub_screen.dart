@@ -41,6 +41,52 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
       .refillRequests
       .any((item) => item.recordId == med.id && item.isPending);
 
+  Future<void> _withdrawRefill(RefillRequest item) async {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(fr ? 'Retirer la demande ?' : 'Withdraw this request?'),
+        content: Text(
+          fr
+              ? 'La pharmacie ne recevra plus cette demande de renouvellement pour ${item.medication}.'
+              : 'The pharmacy will no longer receive this refill request for ${item.medication}.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(fr ? 'Garder' : 'Keep it'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(fr ? 'Retirer la demande' : 'Withdraw request'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _busyId = item.id;
+      _message = null;
+    });
+    try {
+      await ref.read(walletProvider.notifier).withdrawRefill(item.id);
+      if (!mounted) return;
+      setState(() {
+        _busyId = null;
+        _message = fr
+            ? 'Demande de renouvellement retirée.'
+            : 'Refill request withdrawn.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = null;
+        _message = context.l10n.friendlyError(error);
+      });
+    }
+  }
+
   Future<void> _requestRefill(HealthEvent med) async {
     final l10n = context.l10n;
     final fr = Localizations.localeOf(context).languageCode == 'fr';
@@ -81,53 +127,6 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
             : (fr
                   ? 'Demande de renouvellement de ${med.title} envoyée à ${pharmacy.name}.'
                   : 'Renewal request for ${med.title} sent to ${pharmacy.name}.');
-      });
-    } catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _busyId = null;
-        _message = l10n.friendlyError(error);
-      });
-    }
-  }
-
-  Future<void> _withdrawRefill(RefillRequest item) async {
-    final l10n = context.l10n;
-    final fr = Localizations.localeOf(context).languageCode == 'fr';
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(fr ? 'Retirer la demande ?' : 'Withdraw this request?'),
-        content: Text(
-          fr
-              ? 'La demande de renouvellement de ${item.medication} sera annulée.'
-              : 'The refill request for ${item.medication} will be cancelled.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(fr ? 'Garder' : 'Keep'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(fr ? 'Retirer' : 'Withdraw'),
-          ),
-        ],
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() {
-      _busyId = item.id;
-      _message = null;
-    });
-    try {
-      await ref.read(walletProvider.notifier).cancelRefill(item.id);
-      if (!mounted) return;
-      setState(() {
-        _busyId = null;
-        _message = fr
-            ? 'Demande pour ${item.medication} retirée.'
-            : 'Request for ${item.medication} withdrawn.';
       });
     } catch (error) {
       if (!mounted) return;
@@ -222,13 +221,6 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                               ),
                             ),
                           ),
-                          if (item.isPending)
-                            TextButton(
-                              onPressed: _busyId == item.id
-                                  ? null
-                                  : () => _withdrawRefill(item),
-                              child: Text(fr ? 'Retirer' : 'Withdraw'),
-                            ),
                           Text(
                             DateFormat.MMMd(
                               locale,
@@ -238,6 +230,21 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                               fontSize: 12,
                             ),
                           ),
+                          if (item.isPending) ...[
+                            const SizedBox(width: 4),
+                            IconButton(
+                              tooltip: fr
+                                  ? 'Retirer la demande'
+                                  : 'Withdraw request',
+                              onPressed: _busyId == item.id
+                                  ? null
+                                  : () => _withdrawRefill(item),
+                              icon: const Icon(
+                                Icons.close_rounded,
+                                color: AppColors.danger,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -356,6 +363,8 @@ String _refillStatus(String status, bool fr) {
     case 'declined':
     case 'rejected':
       return fr ? 'refusé' : 'declined';
+    case 'fulfilled':
+      return fr ? 'servie' : 'fulfilled';
     default:
       return status;
   }

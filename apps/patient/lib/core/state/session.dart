@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api/care_network_api.dart';
 import '../platform/location.dart';
+import '../platform/push_service.dart';
 import '../../data/api/samba_api.dart';
 import '../../data/local/local_store.dart';
 import '../../data/models/models.dart';
@@ -51,8 +52,9 @@ class SessionState {
 }
 
 class SessionNotifier extends StateNotifier<SessionState> {
-  SessionNotifier(this._wallet, this._store)
-    : super(
+  SessionNotifier(this._wallet, this._store, {PushRegistrar? push})
+    : _push = push ?? FirebasePushRegistrar(),
+      super(
         const SessionState(
           onboarded: false,
           registered: false,
@@ -65,6 +67,9 @@ class SessionNotifier extends StateNotifier<SessionState> {
 
   final WalletController _wallet;
   final LocalStore _store;
+  final PushRegistrar _push;
+  StreamSubscription<PushCredentials>? _pushSub;
+  String? _pushToken;
 
   void _restore() {
     final raw = _store.get(LocalStore.sessionKey);
@@ -105,6 +110,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       await _wallet.refreshFromApi();
       state = state.copyWith(offline: false);
       await _persist();
+      unawaited(_syncPushToken());
     } catch (error) {
       final message = '$error';
       if (message.contains('Sign in required') ||
@@ -175,6 +181,67 @@ class SessionNotifier extends StateNotifier<SessionState> {
       token: result.token,
     );
     await _persist();
+    unawaited(_syncPushToken());
+  }
+
+  /// Ask Firebase for this device's FCM token and store it on the account.
+  /// Best effort: missing Firebase config or a denied permission never blocks
+  /// sign-in.
+  Future<void> _syncPushToken() async {
+    if (!_push.isConfigured) return;
+    final authToken = state.token;
+    if (!state.signedIn || authToken.isEmpty) return;
+    try {
+      final credentials = await _push.requestToken();
+      if (credentials == null) return;
+      if (!state.signedIn || state.token != authToken) return;
+      await _wallet.registerPushToken(
+        token: credentials.token,
+        platform: credentials.platform,
+      );
+      if (!state.signedIn || state.token != authToken) return;
+      _pushToken = credentials.token;
+      _pushSub ??= _push.onTokenRefresh.listen(_onPushTokenRefresh);
+    } catch (_) {
+      // The app keeps working offline or when the push service is unavailable.
+    }
+  }
+
+  Future<void> _onPushTokenRefresh(PushCredentials next) async {
+    if (!state.signedIn || state.token.isEmpty) return;
+    final previous = _pushToken;
+    if (previous != null && previous != next.token) {
+      try {
+        await _wallet.removePushToken(previous);
+      } catch (_) {
+        // The old token may already be gone on the server.
+      }
+    }
+    if (!state.signedIn || state.token.isEmpty) return;
+    try {
+      await _wallet.registerPushToken(
+        token: next.token,
+        platform: next.platform,
+      );
+      _pushToken = next.token;
+    } catch (_) {
+      // The next sign-in tries again with the new token.
+    }
+  }
+
+  Future<void> _dropPushToken() async {
+    final token = _pushToken;
+    _pushToken = null;
+    // Start the removal while the bearer token is still attached.
+    final removal = token == null ? null : _wallet.removePushToken(token);
+    await _pushSub?.cancel();
+    _pushSub = null;
+    if (removal == null) return;
+    try {
+      await removal;
+    } catch (_) {
+      // Signing out must still succeed offline.
+    }
   }
 
   Future<void> signIn({required String identifier, required String pin}) async {
@@ -189,6 +256,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       token: result.token,
     );
     await _persist();
+    unawaited(_syncPushToken());
   }
 
   Future<OtpChallenge> requestLoginCode({
@@ -220,6 +288,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       token: result.token,
     );
     await _persist();
+    unawaited(_syncPushToken());
   }
 
   Future<OtpChallenge> requestResetCode({
@@ -258,6 +327,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       token: result.token,
     );
     await _persist();
+    unawaited(_syncPushToken());
   }
 
   Future<void> updateProfile({
@@ -294,8 +364,9 @@ class SessionNotifier extends StateNotifier<SessionState> {
   Future<void> saveLanguage(String code) => _wallet.syncLanguage(code);
 
   void signOut({bool everywhere = false}) {
-    // Fire the revoke before the local token is cleared: the request captures
-    // the current bearer token synchronously, so the call cannot race below.
+    // Fire the revoke and device removal before the local token is cleared:
+    // both requests capture the current bearer token synchronously.
+    unawaited(_dropPushToken());
     unawaited(_wallet.endSession(everywhere: everywhere));
     _wallet.clearAuthToken();
     state = state.copyWith(signedIn: false, token: '');
@@ -304,6 +375,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
 
   /// Delete the remote account, then remove every local trace of it.
   Future<void> deleteAccount({required String pin}) async {
+    await _dropPushToken();
     await _wallet.deleteAccount(pin: pin);
     state = const SessionState(
       onboarded: true,
@@ -321,6 +393,14 @@ class SessionNotifier extends StateNotifier<SessionState> {
     if (goingOnline) {
       _wallet.replayAndRefresh();
     }
+  }
+
+  @override
+  void dispose() {
+    _pushSub?.cancel();
+    _pushSub = null;
+    unawaited(_push.dispose());
+    super.dispose();
   }
 }
 
@@ -510,6 +590,13 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   /// Mirror the UI language to the API so server-sent messages (renewal
   /// reminders) match it. Best effort: offline or an older API must never
   /// break the local language switch.
+  Future<void> registerPushToken({
+    required String token,
+    required String platform,
+  }) => _api.registerPushToken(token: token, platform: platform);
+
+  Future<void> removePushToken(String token) => _api.removePushToken(token);
+
   Future<void> syncLanguage(String code) async {
     final token = _store.get(LocalStore.tokenKey) ?? '';
     if (token.isEmpty) return;
@@ -1262,6 +1349,12 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   Future<void> cancelRefill(String id) async {
     await _api.cancelRefill(id);
     await refreshFromApi();
+  }
+
+  Future<RefillRequest> withdrawRefill(String id) async {
+    final request = await _api.cancelRefillAt(id);
+    await refreshFromApi();
+    return request;
   }
 
   Future<BillingSummary> fetchBillingSummary() {

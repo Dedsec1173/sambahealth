@@ -35,6 +35,7 @@ export function createNotifications({
   appointmentReminderMarker,
   appointmentReminderTemplate,
   normalizeNotificationPrefs,
+  effectiveReminderLeads,
   quietDeferralMs,
 }) {
   function ensureOutbox() {
@@ -351,9 +352,11 @@ export function createNotifications({
         const phone = normalizePhone(appointment.patientPhone);
         const wallet = walletByPhone(phone);
         const prefs = normalizeNotificationPrefs(wallet?.patient?.notificationPrefs);
-        // Stages the patient switched off are never due (14 days, 7 days,
-        // the day before and two hours before by default).
-        const stage = dueReminderStage(appointment, now, prefs.reminderLeads);
+        // Stages the patient or the doctor switched off are never due (14
+        // days, 7 days, the day before and two hours before by default).
+        const doctor = findClinicianById(appointment.clinicianId);
+        const leads = effectiveReminderLeads(prefs.reminderLeads, doctor?.reminderLeads);
+        const stage = dueReminderStage(appointment, now, leads);
         if (!stage) continue;
         report.checked += 1;
         if (!wallet?.patient) {
@@ -406,6 +409,22 @@ export function createNotifications({
           readAt: null,
         });
         report.messages = (report.messages || 0) + 1;
+
+        // The in-app notification list (bell icon) mirrors the reminder even
+        // when push is not configured on this server.
+        if (!Array.isArray(store.patientNotifications)) store.patientNotifications = [];
+        store.patientNotifications.unshift({
+          id: randomUUID(),
+          patientPhone: phone,
+          title: template.title,
+          body: template.message,
+          kind: 'appointment',
+          route: `/messages/${encodeURIComponent(
+            appointment.threadId || threadIdFor(phone, appointment.clinicianId),
+          )}`,
+          createdAt: new Date(now).toISOString(),
+          readAt: null,
+        });
 
         // A push notification too, unless quiet hours would push it past the
         // visit. SMS only stands in for push on the day-before reminder, so a

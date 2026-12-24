@@ -282,7 +282,9 @@ export function resolveExamCodes(input) {
 // ---------------------------------------------------------------------------
 
 const HHMM = /^([01]\d|2[0-3]):([0-5]\d)$/;
-export const DEFAULT_LAB_HOURS = { open: "07:30", close: "16:30", days: [1, 2, 3, 4, 5, 6] };
+// New laboratories are open every day until the owner changes the opening days:
+// a display default must not silently hide Sunday slots from patients.
+export const DEFAULT_LAB_HOURS = { open: "07:30", close: "16:30", days: [0, 1, 2, 3, 4, 5, 6] };
 export const LAB_SLOT_MINUTES = 30;
 export const DEFAULT_SLOT_CAPACITY = 4;
 
@@ -566,4 +568,113 @@ export function decodeLabReport(attachment) {
   }
   const name = cleanText(raw.name, 80).replace(/[^\w .()-]/g, "") || "lab-report.pdf";
   return { ok: true, file: { name, mime: "application/pdf", data, bytes: bytes.length } };
+}
+
+// ---------------------------------------------------------------------------
+// Reference laboratories (walk-in facilities from the care directory)
+// ---------------------------------------------------------------------------
+
+/** Indicative FCFA prices so a reference lab can be booked online too. */
+export const REFERENCE_LAB_PRICES = {
+  nfs: 5000,
+  glycemie: 2500,
+  hba1c: 9000,
+  malaria: 2500,
+  widal: 4000,
+  creatinine: 3500,
+  ionogram: 6000,
+  lipids: 8000,
+  liver: 8000,
+  crp: 5000,
+  hiv: 4000,
+  hepb: 5000,
+  blood_group: 3000,
+  tsh: 12000,
+  psa: 10000,
+  pregnancy: 2500,
+  urine: 2500,
+  stool: 3000,
+  covid_pcr: 15000,
+  ultrasound: 15000,
+  xray_chest: 12000,
+  ecg: 8000,
+};
+
+export const REFERENCE_LAB_HOURS = { open: "07:30", close: "16:30", days: [0, 1, 2, 3, 4, 5, 6] };
+
+const WEEKDAY_NAMES = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  wed: 3,
+  thu: 4,
+  fri: 5,
+  sat: 6,
+};
+
+/**
+ * Read a human hours line ("Mon-Sat 07:00-18:00", "Mon-Fri 08:00-17:00",
+ * "Daily 08:00-21:00", "Open 24 hours") into the structured lab hours shape,
+ * so a reference lab's real opening days drive the slots patients see.
+ */
+export function parseFacilityHours(text) {
+  const fallback = { open: REFERENCE_LAB_HOURS.open, close: REFERENCE_LAB_HOURS.close, days: [...REFERENCE_LAB_HOURS.days] };
+  const raw = cleanText(text, 120).toLowerCase().replace(/[\u2013\u2014]/g, "-");
+  if (!raw) return fallback;
+
+  let days = [];
+  if (/\b(daily|every\s*day|tous\s*les\s*jours|7\s*\/\s*7|24\s*\/\s*7|open\s*24|24\s*h(ours)?)\b/.test(raw)) {
+    days = [0, 1, 2, 3, 4, 5, 6];
+  } else {
+    const pattern = /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*(?:-\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*)?/g;
+    for (const match of raw.matchAll(pattern)) {
+      const start = WEEKDAY_NAMES[match[1]];
+      const end = match[2] ? WEEKDAY_NAMES[match[2]] : start;
+      if (start == null || end == null) continue;
+      for (let day = start; ; day = (day + 1) % 7) {
+        days.push(day);
+        if (day === end) break;
+      }
+    }
+  }
+  days = [...new Set(days)].sort((a, b) => a - b);
+  if (!days.length) days = [...fallback.days];
+
+  const times = [...raw.matchAll(/(\d{1,2})\s*[:h]\s*(\d{2})/g)]
+    .map((match) => `${String(Number(match[1])).padStart(2, "0")}:${match[2]}`)
+    .filter((value) => HHMM.test(value));
+  let open = times[0] || fallback.open;
+  let close = times[1] || fallback.close;
+  if (clockMinutes(close) <= clockMinutes(open)) {
+    open = fallback.open;
+    close = fallback.close;
+  }
+  return { open, close, days };
+}
+
+/** Build a bookable profile for a reference facility so patients can book it. */
+export function referenceLabProfile(facility = {}) {
+  const lat = Number(facility.lat);
+  const lng = Number(facility.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) return null;
+  const codes = (Array.isArray(facility.exams) ? facility.exams : []).filter((code) => examByCode(code));
+  if (!codes.length) return null;
+  return {
+    lat,
+    lng,
+    address: cleanText(facility.address, 160),
+    city: cleanText(facility.city, 60),
+    phone: cleanText(facility.phone, 30),
+    hours: parseFacilityHours(facility.hours),
+    exams: codes.map((code) => ({
+      code,
+      price: REFERENCE_LAB_PRICES[code] || 5000,
+      turnaroundHours: 24,
+    })),
+    homeCollection: false,
+    slotCapacity: 5,
+    published: true,
+    updatedAt: null,
+    reference: true,
+  };
 }

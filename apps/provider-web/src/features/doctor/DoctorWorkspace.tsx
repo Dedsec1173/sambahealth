@@ -14,6 +14,7 @@ import { PatientContextStrip } from "./PatientContextStrip";
 import { PatientsTab } from "./PatientsTab";
 import { PrescriptionsTab } from "./PrescriptionsTab";
 import { ReferralsTab } from "./ReferralsTab";
+import { RemindersTab } from "./RemindersTab";
 import { VisitNotesTab } from "./VisitNotesTab";
 import { FinanceTab } from "./FinanceTab";
 import { useDoctorChart } from "./useDoctorChart";
@@ -29,6 +30,7 @@ const TABS: { id: DoctorTabId; labelKey: string; icon: string }[] = [
   { id: "referrals", labelKey: "doctor.tabReferrals", icon: "M14 4h6v6h-2V7.4l-7.3 7.3-1.4-1.4L16.6 6H14V4ZM4 6h6v2H6v10h10v-4h2v6H4V6Z" },
   { id: "appointments", labelKey: "doctor.tabAppointments", icon: "M7 2v2H5v18h14V4h-2V2h-2v2H9V2H7Zm-1 7h12v10H6V9Z" },
   { id: "availability", labelKey: "doctor.tabAvailability", icon: "M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2Zm1 15h-2v-2h2v2Zm0-4h-2V7h2v6Z" },
+  { id: "reminders", labelKey: "doctor.tabReminders", icon: "M12 22a2.2 2.2 0 0 0 2.2-2.2H9.8A2.2 2.2 0 0 0 12 22Zm6.5-6V11a6.5 6.5 0 0 0-5-6.3V4a1.5 1.5 0 0 0-3 0v.7A6.5 6.5 0 0 0 5.5 11v5L4 17.5v1h16v-1L18.5 16Z" },
   { id: "finance", labelKey: "doctor.tabFinance", icon: "M11.8 2.4 3 7v2h18V7l-9.2-4.6ZM5 11v6h2v-6H5Zm4 0v6h2v-6H9Zm4 0v6h2v-6h-2Zm4 0v6h2v-6h-2ZM3 19v2h18v-2H3Z" },
   { id: "messages", labelKey: "doctor.tabMessages", icon: "M4 4h16v12H7.2L4 19.2V4Zm2 2v9.1l1.5-1.1H18V6H6Z" },
 ];
@@ -263,6 +265,8 @@ export function DoctorWorkspace() {
         ) : null}
 
         {tab === "availability" ? <AvailabilityTab /> : null}
+
+        {tab === "reminders" ? <RemindersTab /> : null}
 
         {tab === "finance" ? <FinanceTab /> : null}
 

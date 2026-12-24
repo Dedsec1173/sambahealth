@@ -15,11 +15,13 @@ type RefillRequest = {
   dose?: string;
   facility?: string;
   note?: string;
-  status: string;
-  requestedAt: string;
+  pharmacyId?: string | null;
   pharmacyName?: string;
   pharmacyAddress?: string;
+  pharmacyPhone?: string;
   delivery?: boolean;
+  status: string;
+  requestedAt: string;
 };
 
 /** Prescriptions tab: write Rx into the wallet and work the refill queue. */
@@ -473,15 +475,22 @@ export function PrescriptionsTab({
                   {request.patientName} · {request.patientPhone}
                   {request.dose ? ` · ${request.dose}` : ""}
                 </span>
-                <span className="muted">
+                <span className="chip chipInfo">
                   {request.pharmacyName
                     ? t("doctor.refillPharmacy", {
                         name: request.pharmacyName,
                         address: request.pharmacyAddress ? ` (${request.pharmacyAddress})` : "",
                       })
                     : t("doctor.refillNoPharmacy")}
-                  {request.delivery ? ` · ${t("doctor.refillDelivery")}` : ""}
                 </span>
+                <span className="chip">
+                  {request.delivery
+                    ? t("doctor.refillDelivery")
+                    : t("doctor.refillPickup")}
+                </span>
+                {request.pharmacyName && request.pharmacyPhone ? (
+                  <span className="muted">{request.pharmacyPhone}</span>
+                ) : null}
                 {request.note ? <p className="muted">{request.note}</p> : null}
                 <span className="threadMeta">{formatDateTime(request.requestedAt)}</span>
               </div>

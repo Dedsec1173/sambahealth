@@ -2716,3 +2716,30 @@ label {
   gap: 8px;
   font-weight: 600;
 }
+
+/* Doctor reminder settings */
+.reminderStages {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  gap: 10px;
+}
+.reminderStages legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted, #6b7c8f);
+}
+.reminderStage {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 10px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.reminderStage input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--forest, #1f513f);
+}

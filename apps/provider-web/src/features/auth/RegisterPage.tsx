@@ -34,6 +34,12 @@ const roleChoices: { value: AccountRole; label: string; hint: string }[] = [
   { value: "pharmacist", label: "Pharmacy", hint: "Prepares refills and deliveries" },
 ];
 
+const ROLE_DEFAULTS: Record<AccountRole, { title: string; specialty: string; facility: string }> = {
+  doctor: { title: "Dr.", specialty: "General practice", facility: "Deido Health Centre" },
+  lab: { title: "", specialty: "Medical laboratory", facility: "" },
+  pharmacist: { title: "", specialty: "Community pharmacy", facility: "" },
+};
+
 export function RegisterPage() {
   const [role, setRole] = useState<AccountRole>("doctor");
   const isDoctor = role === "doctor";
@@ -82,6 +88,20 @@ export function RegisterPage() {
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  function chooseRole(next: AccountRole) {
+    setRole(next);
+    setError(null);
+    setForm((current) => ({
+      ...current,
+      title: ROLE_DEFAULTS[next].title,
+      specialty: ROLE_DEFAULTS[next].specialty,
+      facility:
+        current.facility && current.facility !== ROLE_DEFAULTS[role].facility
+          ? current.facility
+          : ROLE_DEFAULTS[next].facility,
+    }));
+  }
+
   function scrollToField(name: string) {
     const root = formRef.current;
     if (!root) return;
@@ -113,11 +133,11 @@ export function RegisterPage() {
 
     setBusy(true);
     setError(null);
-    const message = await register({
+    const result = await register({
       fullName: form.fullName.trim(),
-      title: isDoctor ? form.title.trim() : "",
+      title: isDoctor ? form.title.trim() || "Dr." : "",
       username: form.username.trim().toLowerCase(),
-      specialty: isDoctor ? form.specialty.trim() : role === "lab" ? "Laboratory" : "Pharmacy",
+      specialty: form.specialty.trim() || ROLE_DEFAULTS[role].specialty,
       licenseNumber: form.licenseNumber.trim(),
       facility: form.facility.trim(),
       city: form.city.trim(),
@@ -130,8 +150,12 @@ export function RegisterPage() {
       role,
     });
     setBusy(false);
-    if (message) {
-      setError(message);
+    if (result.error) {
+      setError(result.error);
+      return;
+    }
+    if (result.pending) {
+      setError(result.message);
       return;
     }
     navigate("/");
@@ -177,7 +201,7 @@ export function RegisterPage() {
                     name="role"
                     value={choice.value}
                     checked={role === choice.value}
-                    onChange={() => setRole(choice.value)}
+                    onChange={() => chooseRole(choice.value)}
                   />{" "}
                   <strong>{choice.label}</strong>
                   <span className="fieldHint">{choice.hint}</span>
@@ -282,7 +306,7 @@ export function RegisterPage() {
                   required
                   value={form.licenseNumber}
                   onChange={(e) => setField("licenseNumber", e.target.value)}
-                  placeholder="CM-MED-004821"
+                  placeholder={isDoctor ? "CM-MED-004821" : "CM-LAB-000123"}
                 />
               </label>
             </div>
@@ -359,7 +383,7 @@ export function RegisterPage() {
                   type="email"
                   value={form.email}
                   onChange={(e) => setField("email", e.target.value)}
-                  placeholder="doctor@clinic.cm"
+                  placeholder={isDoctor ? "doctor@clinic.cm" : "facility@example.com"}
                 />
               </label>
             </div>
