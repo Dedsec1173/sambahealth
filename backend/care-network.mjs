@@ -221,6 +221,7 @@ export function createCareNetwork({
 
   /** Accounts created before approvals existed count as approved. */
   function isApproved(clinician) {
+    if (clinician?.closedAt) return false;
     return (clinician?.approval?.status || 'approved') === 'approved';
   }
 

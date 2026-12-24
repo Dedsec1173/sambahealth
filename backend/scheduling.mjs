@@ -51,6 +51,8 @@ export function createScheduling({
    * wall-clock maths to `availability.mjs`.
    */
   function openSlotsFor(clinician, dayYmd) {
+    // A closed account takes no new visits.
+    if (clinician?.closedAt) return [];
     ensureAppointments();
     const takenWhens = getStore()
       .appointments.filter(

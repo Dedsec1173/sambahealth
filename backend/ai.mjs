@@ -154,6 +154,16 @@ export function loadAiConfig(env = process.env) {
     // Waits after an upstream "rate limited" answer before giving up.
     rateLimitRetries: clampNumber(env.AI_RATE_LIMIT_RETRIES, 2, 0, 4),
     rateLimitMaxWaitMs: clampNumber(env.AI_RATE_LIMIT_MAX_WAIT_MS, 20_000, 0, 60_000),
+    // Models to try, in order, when the main one is rate limited. Each model
+    // has its own per-minute quota with most providers (comma separated).
+    fallbackModels: String(env.AI_FALLBACK_MODELS || "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+    // The provider's tokens-per-minute quota for one model. When set, the
+    // server paces its own requests under it instead of hitting a 429.
+    // 0 turns pacing off.
+    tokensPerMinute: clampNumber(env.AI_TOKENS_PER_MINUTE, 0, 0, 100_000_000),
     threadMaxTurns: clampNumber(env.AI_THREAD_MAX_TURNS, 40, 2, 200),
     dailyMessageLimit: clampNumber(env.AI_DAILY_MESSAGE_LIMIT, 40, 1, 1_000),
     // P0-17: a hard per-patient daily spend ceiling, priced per million tokens.
@@ -877,6 +887,46 @@ function combineSignals(timeoutMs, externalSignal) {
  * One provider round-trip. Returns `{ content, toolCalls }`.
  * `config.fetchImpl` lets tests inject a fake transport.
  */
+// Tokens sent to each model in the last minute, so the server can pace
+// itself under the provider's per-minute quota. One process, one window.
+const tokenWindows = new Map();
+const WINDOW_MS = 60_000;
+
+/** Forget pacing history (tests). */
+export function resetTokenPacing() {
+  tokenWindows.clear();
+}
+
+/**
+ * Book `tokens` against `model` for the coming minute. Returns how long to
+ * wait before sending (0 = now), or null when the wait would exceed maxWaitMs.
+ */
+export function reserveTokens(model, tokens, { tokensPerMinute, maxWaitMs, now }) {
+  if (!tokensPerMinute) return { waitMs: 0, entry: null };
+  const window = (tokenWindows.get(model) || []).filter((item) => item.at > now - WINDOW_MS);
+  tokenWindows.set(model, window);
+  const used = window.reduce((sum, item) => sum + item.tokens, 0);
+  let waitMs = 0;
+  if (window.length && used + tokens > tokensPerMinute) {
+    // Wait until enough earlier requests leave the one-minute window.
+    const sorted = [...window].sort((a, b) => a.at - b.at);
+    let freed = 0;
+    waitMs = null;
+    for (const item of sorted) {
+      freed += item.tokens;
+      if (used - freed + tokens <= tokensPerMinute) {
+        waitMs = Math.max(0, item.at + WINDOW_MS - now);
+        break;
+      }
+    }
+    if (waitMs == null) waitMs = Math.max(0, sorted[sorted.length - 1].at + WINDOW_MS - now);
+  }
+  if (waitMs > maxWaitMs) return null;
+  const entry = { at: now + waitMs, tokens };
+  window.push(entry);
+  return { waitMs, entry };
+}
+
 export async function requestCompletion({
   messages,
   tools = [],
@@ -887,30 +937,71 @@ export async function requestCompletion({
   toolsEnabled = true,
 }) {
   const fetchImpl = config.fetchImpl || globalThis.fetch;
+  const sleep = config.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const clock = config.now || Date.now;
   const url = `${config.baseUrl}/chat/completions`;
-  const body = {
-    model: config.model,
+  const base = {
     messages,
     temperature: config.temperature,
     max_tokens: config.maxTokens,
   };
   if (toolsEnabled && tools.length) {
-    body.tools = tools;
-    body.tool_choice = "auto";
+    base.tools = tools;
+    base.tool_choice = "auto";
   }
-  if (stream) body.stream = true;
+  if (stream) base.stream = true;
+  // What the provider will count against the quota: the prompt plus the
+  // most the answer may use.
+  const estimate =
+    estimateTokens(JSON.stringify(messages)) +
+    (base.tools ? estimateTokens(JSON.stringify(base.tools)) : 0) +
+    (config.maxTokens || 0);
+  const models = [...new Set([config.model, ...(config.fallbackModels || [])].filter(Boolean))];
+  const maxWaitMs = config.rateLimitMaxWaitMs ?? 20_000;
+  let lastError = null;
 
-  for (let attempt = 0; ; attempt += 1) {
-    try {
-      return await requestOnce({ url, body, config, fetchImpl, signal, stream, onDelta });
-    } catch (error) {
-      const wait = error?.code === "AI_RATE_LIMITED_UPSTREAM" ? error.retryAfterMs : null;
-      if (wait == null || attempt >= (config.rateLimitRetries ?? 2) || wait > (config.rateLimitMaxWaitMs ?? 20_000)) {
-        throw error;
+  for (let index = 0; index < models.length; index += 1) {
+    const model = models[index];
+    const hasFallback = index < models.length - 1;
+    const body = { model, ...base };
+    for (let attempt = 0; ; attempt += 1) {
+      const booking = reserveTokens(model, estimate, {
+        tokensPerMinute: config.tokensPerMinute || 0,
+        // With a backup model, switch rather than make the patient wait.
+        maxWaitMs: hasFallback ? 0 : maxWaitMs,
+        now: clock(),
+      });
+      if (!booking) {
+        lastError = new AiError("The assistant is busy right now. Please wait a minute and try again.", {
+          status: 429,
+          code: "AI_RATE_LIMITED_UPSTREAM",
+        });
+        break;
       }
-      await (config.sleep || ((ms) => new Promise((resolve) => setTimeout(resolve, ms))))(wait);
+      if (booking.waitMs > 0) await sleep(booking.waitMs);
+      try {
+        const result = await requestOnce({ url, body, config, fetchImpl, signal, stream, onDelta });
+        const actual = Number(result?.usage?.total_tokens) || 0;
+        if (booking.entry && actual > 0) booking.entry.tokens = actual;
+        return { ...result, model };
+      } catch (error) {
+        const limited = error?.code === "AI_RATE_LIMITED_UPSTREAM";
+        if (!limited) throw error;
+        lastError = error;
+        // The quota is spent: count this model as full until the provider
+        // says it frees up (a minute when it does not say).
+        if (booking.entry && config.tokensPerMinute) {
+          booking.entry.tokens = Math.max(booking.entry.tokens, config.tokensPerMinute);
+          booking.entry.at = clock() - WINDOW_MS + (error.retryAfterMs ?? WINDOW_MS);
+        }
+        if (hasFallback) break;
+        const wait = error.retryAfterMs;
+        if (wait == null || attempt >= (config.rateLimitRetries ?? 2) || wait > maxWaitMs) throw error;
+        await sleep(wait);
+      }
     }
   }
+  throw lastError;
 }
 
 /**
@@ -1077,11 +1168,12 @@ export async function runCompanionAgent(options = {}) {
     usage.total_tokens += Number(entry.total_tokens ?? prompt + completion) || 0;
   };
 
+  let answeredBy = config.model;
   let content = "";
   for (let step = 0; step < config.maxSteps; step += 1) {
     const isLastStep = step === config.maxSteps - 1;
     // On the final round, withhold tools so the model must produce an answer.
-    const { content: chunk, toolCalls, usage: roundUsage } = await requestCompletion({
+    const { content: chunk, toolCalls, usage: roundUsage, model: roundModel } = await requestCompletion({
       messages,
       tools,
       toolsEnabled: !isLastStep,
@@ -1090,6 +1182,7 @@ export async function runCompanionAgent(options = {}) {
       config,
       signal: options.signal,
     });
+    if (roundModel) answeredBy = roundModel;
     addUsage(roundUsage);
 
     if (!isLastStep && toolCalls.length) {
@@ -1183,7 +1276,7 @@ export async function runCompanionAgent(options = {}) {
         .slice(0, Math.max(0, 4 - performed.length)),
     ],
     guardrailCorrected,
-    model: config.model,
+    model: answeredBy,
     usage,
     estimatedCostUsd,
   };

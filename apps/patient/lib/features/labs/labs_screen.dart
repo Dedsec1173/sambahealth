@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/platform/maps.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
@@ -679,6 +680,16 @@ class _LabCard extends StatelessWidget {
               style: GoogleFonts.manrope(fontSize: 13),
             ),
           ],
+          Align(
+            alignment: Alignment.centerLeft,
+            child: DirectionsButton(
+              lat: lab.lat,
+              lng: lab.lng,
+              name: lab.name,
+              address: lab.address,
+              city: lab.city,
+            ),
+          ),
           const SizedBox(height: 8),
           Wrap(
             spacing: 6,

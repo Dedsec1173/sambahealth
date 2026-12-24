@@ -703,7 +703,7 @@ export function createRoutes(deps) {
       if (rest.endsWith("/slots")) {
         const id = rest.slice(0, -"/slots".length);
         const clinician = findClinicianById(id);
-        if (!clinician || clinician.role !== "doctor") {
+        if (!clinician || clinician.role !== "doctor" || clinician.closedAt) {
           send(res, 404, { error: "Clinician profile not found." });
           return true;
         }
@@ -721,7 +721,7 @@ export function createRoutes(deps) {
         return true;
       }
       const clinician = findClinicianById(rest);
-      if (!clinician) {
+      if (!clinician || clinician.closedAt) {
         send(res, 404, { error: "Clinician profile not found." });
         return true;
       }
@@ -785,7 +785,7 @@ export function createRoutes(deps) {
         return true;
       }
       const clinician = findClinicianById(clinicianId);
-      if (!clinician || clinician.role !== "doctor") {
+      if (!clinician || clinician.role !== "doctor" || clinician.closedAt) {
         send(res, 404, { error: "That doctor profile was not found." });
         return true;
       }
@@ -1620,6 +1620,10 @@ export function createRoutes(deps) {
         send(res, 401, { error: "Incorrect username or PIN." });
         return true;
       }
+      if (found.closedAt) {
+        send(res, 403, { error: "This account was closed.", code: "ACCOUNT_CLOSED" });
+        return true;
+      }
       if (found.pinResetRequired) {
         send(res, 403, {
           error: "This account must reset its PIN before signing in. Request a reset code from the sign-in screen.",
@@ -2369,12 +2373,85 @@ export function createRoutes(deps) {
       const admin = requireAdmin(req, res);
       if (!admin) return true;
       const status = String(url.searchParams.get("status") || "pending").toLowerCase();
+      const needle = String(url.searchParams.get("q") || "").trim().toLowerCase();
       const items = Object.values(store.clinicians || {})
         .filter((item) => item.role !== "admin")
-        .filter((item) => (status === "all" ? true : (item.approval?.status || "approved") === status))
+        .filter((item) => {
+          if (status === "closed") return Boolean(item.closedAt);
+          if (status === "all") return true;
+          return !item.closedAt && (item.approval?.status || "approved") === status;
+        })
+        .filter((item) => {
+          if (!needle) return true;
+          return [item.fullName, item.username, item.facility, item.city, item.phone, item.email]
+            .join(" ")
+            .toLowerCase()
+            .includes(needle);
+        })
         .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
-        .map((item) => ({ ...clinicianPublic(item), approval: item.approval || { status: "approved" }, createdAt: item.createdAt || null }));
+        .slice(0, 200)
+        .map((item) => ({
+          ...clinicianPublic(item),
+          username: item.username,
+          approval: item.approval || { status: "approved" },
+          createdAt: item.createdAt || null,
+          closedAt: item.closedAt || null,
+        }));
       send(res, 200, { clinicians: items });
+      return true;
+    }
+
+    // Closing a clinician account: it leaves every patient search, takes no
+    // new bookings and can no longer sign in. Records it wrote stay in the
+    // patients' wallets, because medical history must not disappear.
+    function closeClinicianAccount(target, closedBy, reason) {
+      target.closedAt = new Date().toISOString();
+      target.closedBy = closedBy;
+      target.closedReason = String(reason || "").trim().slice(0, 240);
+      if (target.labProfile) target.labProfile = { ...target.labProfile, published: false };
+      if (target.pharmacyProfile) target.pharmacyProfile = { ...target.pharmacyProfile, published: false };
+      revokeAllSessions("provider", target.username);
+      persist();
+    }
+
+    if (method === "POST" && path === "/v1/provider/account/close") {
+      const clinician = requireClinicianAuth(req, res);
+      if (!clinician) return true;
+      if (clinician.role === "admin") {
+        send(res, 403, { error: "Administrator accounts cannot be closed from here." });
+        return true;
+      }
+      const body = await readBody(req);
+      if (String(body.confirm || "").trim().toUpperCase() !== "CLOSE") {
+        send(res, 400, { error: "Type CLOSE in the confirmation field to close your account." });
+        return true;
+      }
+      const verified = await verifyPin(String(body.pin || "").trim(), clinician.pinHash, PIN_PEPPER);
+      if (!verified.ok) {
+        send(res, 401, { error: "Incorrect PIN." });
+        return true;
+      }
+      closeClinicianAccount(clinician, clinician.id, body.reason);
+      send(res, 200, { closed: true, closedAt: clinician.closedAt });
+      return true;
+    }
+
+    const adminCloseMatch = path.match(/^\/v1\/admin\/clinicians\/([^/]+)\/close$/);
+    if (method === "POST" && adminCloseMatch) {
+      const admin = requireAdmin(req, res);
+      if (!admin) return true;
+      const target = findClinicianById(decodeURIComponent(adminCloseMatch[1]));
+      if (!target || target.role === "admin") {
+        send(res, 404, { error: "Account not found." });
+        return true;
+      }
+      if (target.closedAt) {
+        send(res, 409, { error: "This account is already closed." });
+        return true;
+      }
+      const body = await readBody(req);
+      closeClinicianAccount(target, admin.id, body.reason);
+      send(res, 200, { clinician: { ...clinicianPublic(target), closedAt: target.closedAt } });
       return true;
     }
 
@@ -3973,7 +4050,7 @@ export function createRoutes(deps) {
       let clinician = null;
       if (requestedClinicianId) {
         clinician = findClinicianById(requestedClinicianId);
-        if (!clinician) {
+        if (!clinician || clinician.closedAt) {
           send(res, 404, { error: "No registered clinician has that ID." });
           return true;
         }

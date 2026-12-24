@@ -1305,6 +1305,7 @@ function listPublicClinicians(query = "", role = "doctor") {
   return Object.values(store.clinicians || {})
     .filter((item) => {
       if (role && item.role !== role) return false;
+      if (item.closedAt) return false;
       if (!needle) return true;
       const haystack = [
         item.fullName,

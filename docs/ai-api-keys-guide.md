@@ -127,6 +127,8 @@ optional beyond those three:
 | `AI_MAX_TOKENS` | `700` | You want shorter (cheaper) answers |
 | `AI_TIMEOUT_MS` | `30000` | The provider is slow |
 | `AI_TEMPERATURE` | `0.4` | You want it more factual (lower) or looser (higher) |
+| `AI_TOKENS_PER_MINUTE` | `0` (off) | Your plan has a tokens-per-minute cap (e.g. `8000`): the server paces itself under it |
+| `AI_FALLBACK_MODELS` | empty | Patients see "busy": list backup models (comma separated) to use when the main one is full |
 
 Then **redeploy**. There is no code change and no new dependency.
 

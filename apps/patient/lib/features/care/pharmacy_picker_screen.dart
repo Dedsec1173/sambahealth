@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import '../../core/platform/maps.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
@@ -432,6 +433,16 @@ class _PharmacyCard extends StatelessWidget {
                       style: GoogleFonts.manrope(fontSize: 12.5),
                     ),
                   ],
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: DirectionsButton(
+                      lat: pharmacy.lat,
+                      lng: pharmacy.lng,
+                      name: pharmacy.name,
+                      address: pharmacy.address,
+                      city: pharmacy.city,
+                    ),
+                  ),
                 ],
               ),
             ),

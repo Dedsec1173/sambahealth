@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { grants as demoGrants, logs as demoLogs } from "../../data/demo";
 import { api, type OpsConsent, type OpsLedgerEntry, type OpsLog } from "../../shared/api";
 import { PendingAccounts } from "./PendingAccounts";
+import { CloseAccounts } from "./CloseAccounts";
 
 export function AdminHome() {
   // The API returns the live cross-wallet snapshot; the seeded demo rows keep
@@ -45,6 +46,7 @@ export function AdminHome() {
         {error ? <p className="chipAlert">{error}</p> : null}
       </div>
       <PendingAccounts />
+      <CloseAccounts />
       <section className="card">
         <h3>Enrolled providers</h3>
         <table className="table">

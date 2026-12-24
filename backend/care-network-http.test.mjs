@@ -687,3 +687,69 @@ test("a reminder for a visit that moved no longer offers Confirm", async () => {
   assert.ok(reminder);
   assert.equal(reminder.meta.state, "moved", "the patient proposed another time, so the old reminder is history");
 });
+
+test("a closed doctor account leaves the directory, takes no bookings and cannot sign in", async () => {
+  const signup = await call("POST", "/v1/auth/provider/register", {
+    body: {
+      username: "dr.closing",
+      pin: "246813",
+      fullName: "Closing Test Doctor",
+      licenseNumber: "CM-MED-CLOSE-1",
+      facility: "Closing Clinic",
+      city: "Douala",
+      phone: "677000955",
+      specialty: "General medicine",
+    },
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.json));
+  const id = signup.json.profile.id;
+  const token = signup.json.token;
+  const listed = await call("GET", "/v1/clinicians?q=Closing");
+  assert.ok(listed.json.clinicians.some((item) => item.id === id));
+
+  const wrongPin = await call("POST", "/v1/provider/account/close", { token, body: { confirm: "CLOSE", pin: "000000" } });
+  assert.equal(wrongPin.status, 401);
+  const unconfirmed = await call("POST", "/v1/provider/account/close", { token, body: { pin: "246813" } });
+  assert.equal(unconfirmed.status, 400);
+  const closed = await call("POST", "/v1/provider/account/close", { token, body: { confirm: "CLOSE", pin: "246813" } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+
+  assert.equal((await call("GET", "/v1/provider/me", { token })).status, 401, "the session ends");
+  const relog = await call("POST", "/v1/auth/provider", { body: { username: "dr.closing", pin: "246813" } });
+  assert.equal(relog.status, 403);
+  assert.equal(relog.json.code, "ACCOUNT_CLOSED");
+  const after = await call("GET", "/v1/clinicians?q=Closing");
+  assert.ok(!after.json.clinicians.some((item) => item.id === id), "gone from the directory");
+  assert.equal((await call("GET", `/v1/clinicians/${id}`)).status, 404);
+
+  const list = await call("GET", "/v1/admin/clinicians?status=closed&q=closing", { token: tokens.admin });
+  assert.equal(list.status, 200);
+  assert.ok(list.json.clinicians.some((item) => item.id === id && item.closedAt));
+});
+
+test("an admin closes a clinician account by search", async () => {
+  const signup = await call("POST", "/v1/auth/provider/register", {
+    body: {
+      username: "qa.doctor.x",
+      pin: "246813",
+      fullName: "QA Doctor X",
+      licenseNumber: "CM-MED-QA-1",
+      facility: "QA Clinic",
+      city: "Douala",
+      phone: "677000956",
+      specialty: "General medicine",
+    },
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.json));
+  const found = await call("GET", "/v1/admin/clinicians?status=approved&q=qa.doctor", { token: tokens.admin });
+  const target = found.json.clinicians.find((item) => item.username === "qa.doctor.x");
+  assert.ok(target, "found by username");
+  const notAdmin = await call("POST", `/v1/admin/clinicians/${target.id}/close`, { token: signup.json.token, body: {} });
+  assert.equal(notAdmin.status, 403);
+  const closed = await call("POST", `/v1/admin/clinicians/${target.id}/close`, { token: tokens.admin, body: { reason: "QA test account" } });
+  assert.equal(closed.status, 200, JSON.stringify(closed.json));
+  const again = await call("POST", `/v1/admin/clinicians/${target.id}/close`, { token: tokens.admin, body: {} });
+  assert.equal(again.status, 409);
+  const listed = await call("GET", "/v1/clinicians?q=QA%20Doctor%20X");
+  assert.equal(listed.json.clinicians.length, 0);
+});

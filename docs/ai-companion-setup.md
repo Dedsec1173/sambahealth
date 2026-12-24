@@ -47,7 +47,11 @@ Notes:
 | `AI_MAX_TOKENS` | `700` | Cap on the generated answer. |
 | `AI_TEMPERATURE` | `0.4` | Lower = more factual, less creative. |
 | `AI_MAX_STEPS` | `3` | Max tool-calling rounds before the model must answer. |
-| `AI_MAX_HISTORY` | `12` | Prior turns sent to the model. |
+| `AI_MAX_HISTORY` | `6` | Prior turns sent to the model. |
+| `AI_RATE_LIMIT_RETRIES` | `2` | Retries after a provider 429, waiting as long as it asks. |
+| `AI_RATE_LIMIT_MAX_WAIT_MS` | `20000` | Longest wait before telling the patient the assistant is busy. |
+| `AI_TOKENS_PER_MINUTE` | `0` (off) | The provider's per-minute token quota for one model (e.g. `8000`). The server paces its requests under it instead of getting a 429. |
+| `AI_FALLBACK_MODELS` | empty | Comma-separated backup models, tried in order when the main model is rate limited. Most providers give each model its own quota. |
 | `AI_THREAD_MAX_TURNS` | `40` | Turns kept per persisted thread. |
 | `AI_DAILY_MESSAGE_LIMIT` | `40` | Per-patient per-UTC-day message cap. |
 

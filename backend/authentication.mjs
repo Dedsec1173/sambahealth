@@ -615,7 +615,9 @@ export function createAuthentication({
   function clinicianByToken(token) {
     const session = sessionForToken(token, 'provider');
     if (!session) return null;
-    return getStore().clinicians[session.accountId] || null;
+    const clinician = getStore().clinicians[session.accountId] || null;
+    // A closed account keeps its records but can no longer act.
+    return clinician && !clinician.closedAt ? clinician : null;
   }
 
   function requirePatientAuth(req, res) {

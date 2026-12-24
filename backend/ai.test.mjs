@@ -18,6 +18,8 @@ import {
   buildEmergencyDirective,
   compactToolResult,
   retryAfterMs,
+  reserveTokens,
+  resetTokenPacing,
   buildRecordContext,
   buildSystemPrompt,
   COMPANION_TOOLS,
@@ -604,4 +606,53 @@ test("the agent reads weekdays from a calendar instead of computing them", () =>
   const calendar = agentCalendar(Date.parse("2026-12-24T09:00:00Z"));
   assert.match(calendar, /^Thu 2026-12-24 \(today\), Fri 2026-12-25 \(tomorrow\)/);
   assert.match(calendar, /Mon 2026-12-28/);
+});
+
+test("a rate-limited main model hands over to the backup model at once", async () => {
+  resetTokenPacing();
+  const limited = {
+    ok: false,
+    status: 429,
+    headers: { get: () => "" },
+    text: async () => JSON.stringify({ error: { message: "Rate limit reached. Please try again in 30s." } }),
+  };
+  const provider = mockProvider([limited, textResponse("Your next visit is on Wednesday. This is not a diagnosis.")]);
+  const waits = [];
+  const result = await runCompanionAgent({
+    context: buildRecordContext({}),
+    prompt: "When is my visit?",
+    config: {
+      ...TEST_CONFIG,
+      model: "main-model",
+      fallbackModels: ["backup-model"],
+      fetchImpl: provider.fetchImpl,
+      sleep: async (ms) => waits.push(ms),
+    },
+  });
+  assert.match(result.reply, /Wednesday/);
+  assert.deepEqual(provider.calls.map((call) => call.body.model), ["main-model", "backup-model"]);
+  assert.equal(waits.length, 0, "no waiting when a backup model is free");
+  assert.equal(result.model, "backup-model");
+});
+
+test("the server paces itself under the per-minute token quota", () => {
+  resetTokenPacing();
+  const opts = { tokensPerMinute: 8_000, maxWaitMs: 20_000, now: 1_000_000 };
+  assert.equal(reserveTokens("m", 5_000, opts).waitMs, 0);
+  // 5,000 + 5,000 is over 8,000: wait until the first leaves the window.
+  assert.equal(reserveTokens("m", 5_000, { ...opts, maxWaitMs: 60_000, now: 1_050_000 }).waitMs, 10_000);
+  // A third would need more than the allowed wait: refuse without calling.
+  assert.equal(reserveTokens("m", 5_000, { ...opts, now: 1_050_000 }), null);
+  // Another model has its own quota.
+  assert.equal(reserveTokens("other", 5_000, { ...opts, now: 1_050_000 }).waitMs, 0);
+  // Pacing off: never waits.
+  assert.equal(reserveTokens("m", 50_000, { ...opts, tokensPerMinute: 0 }).waitMs, 0);
+  resetTokenPacing();
+});
+
+test("loadAiConfig reads backup models and the token quota", () => {
+  const config = loadAiConfig({ AI_FALLBACK_MODELS: " a , b ,", AI_TOKENS_PER_MINUTE: "8000" });
+  assert.deepEqual(config.fallbackModels, ["a", "b"]);
+  assert.equal(config.tokensPerMinute, 8000);
+  assert.equal(loadAiConfig({}).tokensPerMinute, 0);
 });

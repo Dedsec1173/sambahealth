@@ -290,6 +290,8 @@ class PharmacyOption {
     this.price,
     this.distanceKm,
     this.stockUpdatedAt,
+    this.lat,
+    this.lng,
   });
 
   final String id;
@@ -307,6 +309,8 @@ class PharmacyOption {
   final int? price;
   final double? distanceKm;
   final DateTime? stockUpdatedAt;
+  final double? lat;
+  final double? lng;
 
   bool get onSamba => source == 'samba';
 
@@ -327,6 +331,8 @@ class PharmacyOption {
       price: _i(json['price']),
       distanceKm: _d(json['distanceKm']),
       stockUpdatedAt: _date(json['stockUpdatedAt']),
+      lat: _d(json['lat']),
+      lng: _d(json['lng']),
     );
   }
 }

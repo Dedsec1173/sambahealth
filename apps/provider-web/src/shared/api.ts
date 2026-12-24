@@ -76,6 +76,7 @@ export type ClinicianProfile = {
   verification?: VerificationBlock;
   approval?: { status: "pending" | "approved" | "rejected" | string; requestedAt?: string; note?: string };
   createdAt?: string | null;
+  closedAt?: string | null;
 };
 
 export type VitalsCertification = {
@@ -289,10 +290,20 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
-  adminClinicians: (status = "pending") =>
+  adminClinicians: (status = "pending", q = "") =>
     requestTyped<{ clinicians: ClinicianProfile[] }>(
-      `/v1/admin/clinicians?status=${encodeURIComponent(status)}`,
+      `/v1/admin/clinicians?status=${encodeURIComponent(status)}&q=${encodeURIComponent(q)}`,
     ),
+  adminCloseClinician: (id: string, reason = "") =>
+    requestTyped<{ clinician: ClinicianProfile }>(
+      `/v1/admin/clinicians/${encodeURIComponent(id)}/close`,
+      { method: "POST", body: JSON.stringify({ reason }) },
+    ),
+  closeOwnAccount: (pin: string, reason = "") =>
+    requestTyped<{ closed: boolean }>("/v1/provider/account/close", {
+      method: "POST",
+      body: JSON.stringify({ confirm: "CLOSE", pin, reason }),
+    }),
   adminDecideClinician: (id: string, decision: "approve" | "reject", note = "") =>
     requestTyped<{ clinician: ClinicianProfile }>(
       `/v1/admin/clinicians/${encodeURIComponent(id)}/${decision}`,
