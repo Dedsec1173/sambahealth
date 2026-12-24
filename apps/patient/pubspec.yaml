@@ -26,7 +26,7 @@ dependencies:
   geolocator: ^14.0.0
   google_fonts: ^6.2.1
   web: ^1.1.1
-  url_launcher: ^6.3.3
+  url_launcher: ^6.3.2 # Render builds with Flutter 3.35; 6.3.3 needs 3.41+
 
 dev_dependencies:
   flutter_test:
