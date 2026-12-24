@@ -141,6 +141,30 @@ extension CareNetworkApi on SambaApi {
     );
   }
 
+  /// Withdraw a refill request the pharmacy has not handled yet.
+  Future<void> cancelRefill(String id) async {
+    await postJson('/v1/refills/${Uri.encodeComponent(id)}/cancel', const {});
+  }
+
+  /// Which visit reminders the patient wants: any of 14d, 7d, 1d, 2h.
+  Future<List<String>> visitReminderLeads() async {
+    final json = await getJson('/v1/patient/notification-preferences');
+    final prefs = json['preferences'];
+    if (prefs is! Map) return const ['14d', '7d', '1d', '2h'];
+    if (prefs['appointmentReminders'] == false) return const [];
+    return [for (final item in prefs['reminderLeads'] as List? ?? const []) '$item'];
+  }
+
+  Future<List<String>> saveVisitReminderLeads(List<String> leads) async {
+    final json = await putJson('/v1/patient/notification-preferences', {
+      'appointmentReminders': leads.isNotEmpty,
+      if (leads.isNotEmpty) 'reminderLeads': leads,
+    });
+    final prefs = json['preferences'];
+    if (prefs is! Map || prefs['appointmentReminders'] == false) return const [];
+    return [for (final item in prefs['reminderLeads'] as List? ?? const []) '$item'];
+  }
+
   // ----- Personal reminders -----
 
   Future<List<PatientReminder>> reminders() async {

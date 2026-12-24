@@ -598,7 +598,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                           for (final action in message.actions)
                             ActionChip(
                               avatar: Icon(
-                                _actionIcon(action.type),
+                                action.isSuggestion
+                                    ? Icons.touch_app_rounded
+                                    : _actionIcon(action.type),
                                 size: 16,
                                 color: AppColors.forest,
                               ),
@@ -606,7 +608,9 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                                 action.label,
                                 overflow: TextOverflow.ellipsis,
                               ),
-                              onPressed: () => _openRoute(action.route),
+                              onPressed: () => action.isSuggestion
+                                  ? _send(action.prompt)
+                                  : _openRoute(action.route),
                             ),
                         ],
                       ),

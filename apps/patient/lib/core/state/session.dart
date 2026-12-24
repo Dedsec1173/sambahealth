@@ -1259,6 +1259,11 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return request;
   }
 
+  Future<void> cancelRefill(String id) async {
+    await _api.cancelRefill(id);
+    await refreshFromApi();
+  }
+
   Future<BillingSummary> fetchBillingSummary() {
     return _api.fetchBillingSummary();
   }
@@ -1485,13 +1490,20 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
       );
       // The assistant changed something (booking, refill, reminder): refresh
       // the wallet and the suggestions so every screen shows it.
-      if (reply.actions.isNotEmpty) unawaited(_refreshAfterAction());
+      if (reply.actions.any((action) => !action.isSuggestion)) {
+        unawaited(_refreshAfterAction());
+      }
     } on Exception catch (error) {
       // Honest failure path: surface the real reason, never fake an answer.
+      // Only a server with no AI provider is "unavailable"; a busy or slow
+      // provider is a temporary error and keeps the assistant live.
+      final message = _friendlyError(error);
       state = state.copyWith(
         busy: false,
-        engine: CompanionEngine.unavailable,
-        error: _friendlyError(error),
+        engine: message.toLowerCase().contains('not configured')
+            ? CompanionEngine.unavailable
+            : state.engine,
+        error: message,
       );
     }
   }

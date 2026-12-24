@@ -268,6 +268,9 @@
     "noPrescriptions": "No prescriptions on this wallet yet.",
     "refillsKicker": "Pharmacy",
     "refillsTitle": "Refill queue",
+    "refillPharmacy": "Pharmacy: {{name}}{{address}}",
+    "refillNoPharmacy": "No pharmacy chosen",
+    "refillDelivery": "Delivery requested",
     "refillsHint": "Patient refill requests waiting for a clinical decision.",
     "loadingRefills": "Loading refill queue…",
     "refillsError": "Could not load refill requests.",
@@ -628,7 +631,9 @@
     "consentError": "Could not check consent.",
     "reportTitle": "Report title",
     "uploadReport": "Post the result",
-    "uploaded": "Result posted to the patient's wallet. Integrity {{hash}}"
+    "uploaded": "Result posted to the patient's wallet. Integrity {{hash}}",
+    "badPrice": "Enter a price in FCFA for {{exam}}: a whole number above 0.",
+    "badTurnaround": "Enter the result time for {{exam}} in hours (a whole number above 0), or leave it blank."
   },
   "pharmacyDesk": {
     "tabs": "Pharmacy",

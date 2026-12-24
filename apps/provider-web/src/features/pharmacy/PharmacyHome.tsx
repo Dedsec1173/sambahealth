@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { events, patient as demoPatient } from "../../data/demo";
 import type { HealthEvent, Patient } from "../../data/demo";
 import { api } from "../../shared/api";
+import { ApprovalBanner } from "../../shared/ApprovalBanner";
 import { ScanCode } from "../scan/ScanCode";
 import { PharmacyProfileEditor } from "./PharmacyProfileEditor";
 
@@ -120,6 +121,7 @@ export function PharmacyHome() {
           Open a consent-backed prescription at the counter, and fulfill patient
           refill requests from the Samba Health care ecosystem.
         </p>
+        <ApprovalBanner />
       </div>
       <div className="tabBar" role="tablist" aria-label={t("pharmacyDesk.tabs")}>
         <button

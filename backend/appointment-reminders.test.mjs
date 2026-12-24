@@ -8,6 +8,7 @@ import {
   normalizeNotificationPrefs,
   parseClock,
   quietDeferralMs,
+  relativeVisitLabel,
   updateNotificationPrefs,
 } from "./appointment-reminders.mjs";
 
@@ -107,4 +108,26 @@ test("templates use the patient's language and first name", () => {
   assert.match(fr.title, /Rappel/);
   assert.match(fr.body, /Bonjour Amina,? .*Dr Nkomo/);
   assert.match(fr.sms, /^Rappel Samba Health/);
+});
+
+test("the reminder says how far away the visit really is", () => {
+  // 10:00 Douala on Tuesday 22 Dec 2026.
+  const now = Date.parse("2026-12-22T09:00:00Z");
+  // Tomorrow 15:00 Douala is 29 hours away: inside the 7-day stage window,
+  // but still "tomorrow", never "in one week".
+  const tomorrow = "2026-12-23T14:00:00Z";
+  const template = appointmentReminderTemplate({ language: "en", clinicianName: "Dr. A", facility: "Clinic", when: tomorrow, stage: "7d", now });
+  assert.match(template.message, /your visit is tomorrow/);
+  assert.doesNotMatch(template.message, /one week/);
+  const fr = appointmentReminderTemplate({ language: "fr", clinicianName: "Dr. A", facility: "Clinique", when: tomorrow, stage: "7d", now });
+  assert.match(fr.message, /votre visite est demain/);
+
+  assert.equal(relativeVisitLabel("2026-12-22T11:00:00Z", now).en, "in 2 hours");
+  assert.equal(relativeVisitLabel("2026-12-22T16:00:00Z", now).en, "today");
+  assert.equal(relativeVisitLabel("2026-12-25T09:00:00Z", now).en, "in 3 days");
+  assert.equal(relativeVisitLabel("2026-12-29T09:00:00Z", now).fr, "dans une semaine");
+  // 23:30 Douala tonight vs 00:30 tomorrow: calendar days, not 24-hour blocks.
+  const late = Date.parse("2026-12-22T22:00:00Z");
+  assert.equal(relativeVisitLabel("2026-12-22T23:30:00Z", late).en, "in 2 hours");
+  assert.equal(relativeVisitLabel("2026-12-23T07:00:00Z", late).en, "tomorrow");
 });

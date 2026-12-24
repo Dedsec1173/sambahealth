@@ -259,3 +259,15 @@ test("a provider session expires", async () => {
     if (expiryChild.exitCode == null) expiryChild.kill();
   }
 });
+
+test("five wrong patient PINs lock the wallet instead of falling back to a code", async () => {
+  const identifier = "677124408"; // the seeded demo wallet
+  for (let i = 0; i < 5; i += 1) {
+    const res = await call("POST", "/v1/auth/patient", { body: { identifier, pin: "000000" } });
+    assert.ok([401, 403].includes(res.status), `attempt ${i + 1}: ${res.status}`);
+    assert.equal(res.json.token, undefined);
+  }
+  const blocked = await call("POST", "/v1/auth/patient", { body: { identifier, pin: "000000" } });
+  assert.equal(blocked.status, 429);
+  assert.ok(blocked.json.retryAfterSec >= 1);
+});

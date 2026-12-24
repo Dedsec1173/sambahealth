@@ -586,3 +586,104 @@ test("the companion offers proactive nudges", async () => {
     assert.ok(nudge.text || nudge.title);
   }
 });
+
+test("a lab that signs up stays hidden until an admin approves it", async () => {
+  const signup = await call("POST", "/v1/auth/provider/register", {
+    body: {
+      username: "newlab",
+      pin: "135790",
+      fullName: "New Lab Manager",
+      licenseNumber: "LAB-NEW-0001",
+      facility: "Akwa New Laboratory",
+      city: "Douala",
+      phone: "677000901",
+      role: "lab",
+    },
+  });
+  assert.equal(signup.status, 201, JSON.stringify(signup.json));
+  assert.equal(signup.json.profile.title, "", "a lab is not called Dr.");
+  assert.equal(signup.json.profile.approval.status, "pending");
+  const token = signup.json.token;
+  const profile = {
+    lat: 4.05, lng: 9.70, published: true,
+    hours: { open: "07:00", close: "18:00", days: [0, 1, 2, 3, 4, 5, 6] },
+    exams: [{ code: "malaria", price: 2500 }],
+  };
+  const early = await call("PUT", "/v1/lab-workspace/profile", { token, body: profile });
+  assert.equal(early.status, 403);
+  assert.equal(early.json.code, "APPROVAL_PENDING");
+  const draft = await call("PUT", "/v1/lab-workspace/profile", { token, body: { ...profile, published: false } });
+  assert.equal(draft.status, 200, "a pending lab can still prepare its profile");
+
+  const queue = await call("GET", "/v1/admin/clinicians?status=pending", { token: tokens.admin });
+  assert.ok(queue.json.clinicians.some((item) => item.id === "clin-newlab"));
+  const approved = await call("POST", "/v1/admin/clinicians/clin-newlab/approve", { token: tokens.admin, body: {} });
+  assert.equal(approved.status, 200, JSON.stringify(approved.json));
+  const asDoctor = await call("POST", "/v1/admin/clinicians/clin-newlab/approve", { token: tokens.doctor, body: {} });
+  assert.equal(asDoctor.status, 403);
+
+  const published = await call("PUT", "/v1/lab-workspace/profile", { token, body: profile });
+  assert.equal(published.status, 200, JSON.stringify(published.json));
+  const search = await call("GET", "/v1/labs/directory?exams=malaria&city=Douala");
+  const listed = search.json.labs.find((item) => item.id === "clin-newlab");
+  assert.ok(listed, "the approved lab is listed");
+  assert.equal(listed.hoursLabel, "Daily 07:00–18:00", "a lab open every day says so");
+
+  const rejected = await call("POST", "/v1/admin/clinicians/clin-newlab/reject", { token: tokens.admin, body: {} });
+  assert.equal(rejected.status, 200);
+  const after = await call("GET", "/v1/labs/directory?exams=malaria&city=Douala");
+  assert.ok(!after.json.labs.some((item) => item.id === "clin-newlab"), "a rejected lab leaves the search");
+});
+
+test("lab prices must be whole numbers above zero", async () => {
+  for (const price of [-100, 0, "abc", "", null, 12.5]) {
+    const res = await call("PUT", "/v1/lab-workspace/profile", {
+      token: tokens.lab,
+      body: { exams: [{ code: "nfs", price }] },
+    });
+    assert.equal(res.status, 400, `price ${JSON.stringify(price)} was accepted`);
+  }
+});
+
+test("lab updates and refills appear in the patient's Messages", async () => {
+  const threads = await call("GET", "/v1/messages/threads", { token: tokens.patient });
+  const labThread = threads.json.threads.find((item) => item.clinicianId === "clin-bonanjo");
+  assert.ok(labThread, "a conversation with the lab exists");
+  const thread = await call("GET", `/v1/messages/threads/${encodeURIComponent(labThread.id)}`, { token: tokens.patient });
+  const statuses = thread.json.messages.filter((item) => item.kind === "update").map((item) => item.meta.status);
+  for (const status of ["confirmed", "sample_received", "completed"]) {
+    assert.ok(statuses.includes(status), `missing ${status} update`);
+  }
+  const pharmacyThread = threads.json.threads.find((item) => item.clinicianId === "clin-deido");
+  assert.ok(pharmacyThread, "the chosen pharmacy confirms the refill in Messages");
+});
+
+test("a patient can withdraw a pending refill, once", async () => {
+  const prescribed = await call("POST", "/v1/prescriptions", {
+    token: tokens.admin,
+    body: { phone: PHONE, medication: "Metformin 500 mg", dose: "1 tablet twice daily", duration: "3 months" },
+  });
+  assert.equal(prescribed.status, 201, JSON.stringify(prescribed.json));
+  const refill = await call("POST", "/v1/refills", {
+    token: tokens.patient,
+    body: { recordId: prescribed.json.prescription.id, pharmacyId: "clin-deido" },
+  });
+  assert.equal(refill.status, 201, JSON.stringify(refill.json));
+  const id = refill.json.refillRequest.id;
+  const cancelled = await call("POST", `/v1/refills/${id}/cancel`, { token: tokens.patient, body: {} });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+  assert.equal(cancelled.json.refillRequest.status, "cancelled");
+  const again = await call("POST", `/v1/refills/${id}/cancel`, { token: tokens.patient, body: {} });
+  assert.equal(again.status, 409);
+  const queue = await call("GET", "/v1/provider/refills", { token: tokens.pharmacy });
+  assert.ok(!queue.json.refillRequests.some((item) => item.id === id), "a withdrawn refill leaves the pharmacy queue");
+});
+
+test("a reminder for a visit that moved no longer offers Confirm", async () => {
+  const threads = await call("GET", "/v1/messages/threads", { token: tokens.patient });
+  const doctorThread = threads.json.threads.find((item) => item.clinicianId === "clin-nkomo");
+  const thread = await call("GET", `/v1/messages/threads/${encodeURIComponent(doctorThread.id)}`, { token: tokens.patient });
+  const reminder = thread.json.messages.find((item) => item.kind === "reminder");
+  assert.ok(reminder);
+  assert.equal(reminder.meta.state, "moved", "the patient proposed another time, so the old reminder is history");
+});

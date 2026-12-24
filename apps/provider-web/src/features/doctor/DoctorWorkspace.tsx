@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, type ProviderOverview } from "../../shared/api";
 import { useAuth } from "../../shared/auth";
@@ -47,11 +47,17 @@ export function DoctorWorkspace() {
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
+  // Polling, tab switches and actions can all ask for the overview at once;
+  // only the newest answer may update the stat cards, or a slow response
+  // fetched before a refill was decided would bring back the old counter.
+  const overviewSeq = useRef(0);
   const loadOverview = useCallback(async () => {
+    const seq = ++overviewSeq.current;
     setOverviewLoading(true);
     setOverviewError(null);
     try {
       const data = await api.providerOverview();
+      if (seq !== overviewSeq.current) return;
       setOverview(data.overview);
     } catch (error) {
       setOverviewError(error instanceof Error ? error.message : t("doctor.overviewError"));

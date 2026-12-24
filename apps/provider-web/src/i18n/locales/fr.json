@@ -268,6 +268,9 @@
     "noPrescriptions": "Aucune ordonnance sur ce portefeuille.",
     "refillsKicker": "Pharmacie",
     "refillsTitle": "File de renouvellements",
+    "refillPharmacy": "Pharmacie : {{name}}{{address}}",
+    "refillNoPharmacy": "Aucune pharmacie choisie",
+    "refillDelivery": "Livraison demandée",
     "refillsHint": "Demandes de renouvellement en attente d’une décision clinique.",
     "loadingRefills": "Chargement de la file…",
     "refillsError": "Impossible de charger les demandes de renouvellement.",
@@ -628,7 +631,9 @@
     "consentError": "Impossible de vérifier le consentement.",
     "reportTitle": "Titre du compte rendu",
     "uploadReport": "Publier le résultat",
-    "uploaded": "Résultat publié dans le portefeuille du patient. Intégrité {{hash}}"
+    "uploaded": "Résultat publié dans le portefeuille du patient. Intégrité {{hash}}",
+    "badPrice": "Indiquez un prix en FCFA pour {{exam}} : un nombre entier supérieur à 0.",
+    "badTurnaround": "Indiquez le délai de résultat pour {{exam}} en heures (un nombre entier supérieur à 0), ou laissez vide."
   },
   "pharmacyDesk": {
     "tabs": "Pharmacie",

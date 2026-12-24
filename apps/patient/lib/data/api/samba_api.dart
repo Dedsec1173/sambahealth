@@ -261,6 +261,9 @@ class SambaApi {
 
   Future<Map<String, dynamic>> deleteJson(String path) => _delete(path);
 
+  Future<Map<String, dynamic>> putJson(String path, Map<String, dynamic> body) =>
+      _put(path, body);
+
   Future<bool> ping() async {
     try {
       final response = await http

@@ -26,7 +26,17 @@ function suggestUsername(fullName: string) {
     .slice(0, 32);
 }
 
+type AccountRole = "doctor" | "lab" | "pharmacist";
+
+const roleChoices: { value: AccountRole; label: string; hint: string }[] = [
+  { value: "doctor", label: "Doctor", hint: "Clinician who follows patients" },
+  { value: "lab", label: "Laboratory", hint: "Takes samples and posts results" },
+  { value: "pharmacist", label: "Pharmacy", hint: "Prepares refills and deliveries" },
+];
+
 export function RegisterPage() {
+  const [role, setRole] = useState<AccountRole>("doctor");
+  const isDoctor = role === "doctor";
   const { register } = useAuth();
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -55,7 +65,9 @@ export function RegisterPage() {
     if (!/^[a-z0-9._-]{3,32}$/.test(form.username.trim().toLowerCase())) {
       items.push("Username");
     }
-    if (form.licenseNumber.trim().length < 4) items.push("License number");
+    if (form.licenseNumber.trim().length < 4) {
+      items.push(isDoctor ? "License number" : "Registration number");
+    }
     if (form.facility.trim().length < 2) items.push("Facility");
     if (form.city.trim().length < 2) items.push("City");
     if (form.phone.replace(/\D/g, "").length < 8) items.push("Phone");
@@ -64,7 +76,7 @@ export function RegisterPage() {
       items.push("Matching PIN");
     }
     return items;
-  }, [form]);
+  }, [form, isDoctor]);
 
   function setField(key: keyof typeof form, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -89,7 +101,9 @@ export function RegisterPage() {
       setError(`Still needed: ${missing.join(", ")}.`);
       if (missing.includes("Full name")) scrollToField("fullName");
       else if (missing.includes("Username")) scrollToField("username");
-      else if (missing.includes("License number")) scrollToField("licenseNumber");
+      else if (missing.includes("License number") || missing.includes("Registration number")) {
+        scrollToField("licenseNumber");
+      }
       else if (missing.includes("Facility")) scrollToField("facility");
       else if (missing.includes("City")) scrollToField("city");
       else if (missing.includes("Phone")) scrollToField("phone");
@@ -101,9 +115,9 @@ export function RegisterPage() {
     setError(null);
     const message = await register({
       fullName: form.fullName.trim(),
-      title: form.title.trim(),
+      title: isDoctor ? form.title.trim() : "",
       username: form.username.trim().toLowerCase(),
-      specialty: form.specialty.trim(),
+      specialty: isDoctor ? form.specialty.trim() : role === "lab" ? "Laboratory" : "Pharmacy",
       licenseNumber: form.licenseNumber.trim(),
       facility: form.facility.trim(),
       city: form.city.trim(),
@@ -113,7 +127,7 @@ export function RegisterPage() {
       languages: form.languages,
       bio: form.bio.trim(),
       pin: form.pin.trim(),
-      role: "doctor",
+      role,
     });
     setBusy(false);
     if (message) {
@@ -149,8 +163,34 @@ export function RegisterPage() {
       </aside>
       <main className="authMain">
         <form className="authCard deepCard" onSubmit={onSubmit} ref={formRef}>
-          <p className="kicker">Doctor onboarding</p>
-          <h2 className="pageTitle">Create clinician profile</h2>
+          <p className="kicker">
+            {isDoctor ? "Doctor onboarding" : role === "lab" ? "Laboratory onboarding" : "Pharmacy onboarding"}
+          </p>
+          <h2 className="pageTitle">{isDoctor ? "Create clinician profile" : "Create facility account"}</h2>
+          <div className="formSection" id="accountType">
+            <h3>Account type</h3>
+            <div className="fieldGrid" role="radiogroup" aria-label="Account type">
+              {roleChoices.map((choice) => (
+                <label key={choice.value} className="radioCard">
+                  <input
+                    type="radio"
+                    name="role"
+                    value={choice.value}
+                    checked={role === choice.value}
+                    onChange={() => setRole(choice.value)}
+                  />{" "}
+                  <strong>{choice.label}</strong>
+                  <span className="fieldHint">{choice.hint}</span>
+                </label>
+              ))}
+            </div>
+            {!isDoctor ? (
+              <p className="chipSoft">
+                Laboratory and pharmacy accounts are checked by the Samba Health team before
+                patients can find them. You can sign in and prepare your profile meanwhile.
+              </p>
+            ) : null}
+          </div>
           <p className="muted">
             Fill Identity, Credentials, Contact and Security. Scroll up if the
             button says fields are missing.
@@ -159,6 +199,7 @@ export function RegisterPage() {
           <div className="formSection" id="identity">
             <h3>Identity</h3>
             <div className="fieldGrid">
+              {isDoctor ? (
               <label>
                 Title
                 <select
@@ -174,6 +215,7 @@ export function RegisterPage() {
                   <option>Ms.</option>
                 </select>
               </label>
+              ) : null}
               <label>
                 Full name
                 <input
@@ -217,6 +259,7 @@ export function RegisterPage() {
           <div className="formSection" id="credentials">
             <h3>Credentials</h3>
             <div className="fieldGrid">
+              {isDoctor ? (
               <label>
                 Specialty
                 <select
@@ -230,8 +273,9 @@ export function RegisterPage() {
                   ))}
                 </select>
               </label>
+              ) : null}
               <label>
-                License number
+                {isDoctor ? "License number" : "Registration number"}
                 <input
                   className="field"
                   name="licenseNumber"
@@ -373,7 +417,7 @@ export function RegisterPage() {
           )}
           {error ? <p className="chipAlert">{error}</p> : null}
           <button className="btn btnPrimary btnBlock" type="submit" disabled={busy}>
-            {busy ? "Creating profile…" : "Create clinician profile"}
+            {busy ? "Creating profile…" : isDoctor ? "Create clinician profile" : "Create facility account"}
           </button>
           <p className="authSwitch">
             Already registered? <Link to="/login">Sign in</Link>

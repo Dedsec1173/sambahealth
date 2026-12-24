@@ -10,6 +10,9 @@ import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 
+/// Record ids already refreshed once because they were missing locally.
+final Set<String> _refreshedFor = <String>{};
+
 class RecordDetailScreen extends ConsumerWidget {
   const RecordDetailScreen({super.key, required this.eventId});
 
@@ -21,6 +24,13 @@ class RecordDetailScreen extends ConsumerWidget {
         ref.watch(eventsProvider).where((item) => item.id == eventId).firstOrNull;
 
     if (event == null) {
+      // A result posted a moment ago may not be on this device yet: fetch
+      // the wallet once for this id before calling it missing.
+      if (_refreshedFor.add(eventId)) {
+        Future.microtask(
+          () => ref.read(walletProvider.notifier).refreshFromApi(),
+        );
+      }
       return Scaffold(
         body: SambaBackground(
           child: Center(
@@ -154,7 +164,14 @@ class RecordDetailScreen extends ConsumerWidget {
               ),
               if (event.details.isNotEmpty) ...[
                 const SizedBox(height: 20),
-                const FadeSlideIn(order: 3, child: SectionLabel('Details')),
+                FadeSlideIn(
+                  order: 3,
+                  child: SectionLabel(
+                    Localizations.localeOf(context).languageCode == 'fr'
+                        ? 'Détails'
+                        : 'Details',
+                  ),
+                ),
                 const SizedBox(height: 10),
                 FadeSlideIn(
                   order: 4,
@@ -166,27 +183,11 @@ class RecordDetailScreen extends ConsumerWidget {
                     child: Column(
                       children: [
                         for (final entry in event.details.entries)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 11),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    entry.key,
-                                    style: GoogleFonts.manrope(
-                                      color: AppColors.muted,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  entry.value,
-                                  style: GoogleFonts.manrope(
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ],
-                            ),
+                          _DetailRow(
+                            label: entry.key,
+                            value: entry.value,
+                            fr: Localizations.localeOf(context).languageCode ==
+                                'fr',
                           ),
                       ],
                     ),
@@ -199,12 +200,93 @@ class RecordDetailScreen extends ConsumerWidget {
                 child: FilledButton.icon(
                   onPressed: () => context.go('/companion'),
                   icon: const Icon(Icons.auto_awesome_rounded, size: 20),
-                  label: const Text('Ask the companion to explain'),
+                  label: Text(
+                    Localizations.localeOf(context).languageCode == 'fr'
+                        ? 'Demander à l\'assistant de m\'expliquer'
+                        : 'Ask the companion to explain',
+                  ),
                 ),
               ),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// One line of a record. A lab value such as "10.9 g/dL (ref 13–17) [low]"
+/// wraps instead of being cut off, and its flag becomes a coloured label.
+class _DetailRow extends StatelessWidget {
+  const _DetailRow({required this.label, required this.value, required this.fr});
+
+  final String label;
+  final String value;
+  final bool fr;
+
+  static final _flag = RegExp(r'\s*\[(low|high|normal|abnormal)\]\s*$', caseSensitive: false);
+
+  @override
+  Widget build(BuildContext context) {
+    final match = _flag.firstMatch(value);
+    final flag = match?.group(1)?.toLowerCase();
+    final text = match == null ? value : value.substring(0, match.start);
+    final (String name, Color color, Color background) = switch (flag) {
+      'low' => (fr ? 'Bas' : 'Low', AppColors.clay, AppColors.goldSoft),
+      'high' => (fr ? 'Élevé' : 'High', AppColors.danger, AppColors.dangerSoft),
+      'abnormal' => (fr ? 'Anormal' : 'Abnormal', AppColors.danger, AppColors.dangerSoft),
+      _ => (fr ? 'Normal' : 'Normal', AppColors.forest, AppColors.cream),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 11),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            flex: 2,
+            child: Text(
+              label,
+              style: GoogleFonts.manrope(
+                color: AppColors.muted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            flex: 3,
+            child: Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                Text(
+                  text,
+                  textAlign: TextAlign.end,
+                  style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+                ),
+                if (flag != null)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: background,
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: color.withValues(alpha: 0.4)),
+                    ),
+                    child: Text(
+                      name,
+                      style: GoogleFonts.manrope(
+                        color: color,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

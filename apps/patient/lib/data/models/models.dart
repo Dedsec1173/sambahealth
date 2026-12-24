@@ -611,7 +611,10 @@ class ThreadMessage {
   /// with Confirm / Propose another time actions.
   bool get isReminder => kind == 'reminder';
   String get reminderResponse => meta['response'] as String? ?? '';
-  bool get reminderOpen => isReminder && reminderResponse.isEmpty;
+  /// open, cancelled, moved or past (sent by the server when the thread loads).
+  String get reminderState => meta['state'] as String? ?? 'open';
+  bool get reminderOpen =>
+      isReminder && reminderResponse.isEmpty && reminderState == 'open';
   bool get surveyPending =>
       isSurvey && (meta['status'] as String? ?? 'pending') != 'completed';
 }

@@ -31,6 +31,59 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
   List<PatientReminder> _reminders = const [];
   var _loading = true;
   var _saving = false;
+  List<String>? _leads;
+  var _leadsBusy = false;
+
+  static const _leadOrder = ['14d', '7d', '1d', '2h'];
+
+  String _leadLabel(String id) {
+    final fr = _fr;
+    switch (id) {
+      case '14d':
+        return fr ? '2 semaines avant' : '2 weeks before';
+      case '7d':
+        return fr ? '1 semaine avant' : '1 week before';
+      case '1d':
+        return fr ? 'La veille' : 'The day before';
+      default:
+        return fr ? '2 heures avant' : '2 hours before';
+    }
+  }
+
+  Future<void> _loadLeads() async {
+    final api = ref.read(walletProvider.notifier).apiForCompanion;
+    try {
+      final leads = await api.visitReminderLeads();
+      if (mounted) setState(() => _leads = leads);
+    } catch (_) {
+      // The settings card stays hidden when the preferences cannot be read.
+    }
+  }
+
+  Future<void> _toggleLead(String id, bool on) async {
+    final current = _leads ?? const <String>[];
+    final next = [
+      for (final item in _leadOrder)
+        if (item == id ? on : current.contains(item)) item,
+    ];
+    setState(() {
+      _leads = next;
+      _leadsBusy = true;
+    });
+    final api = ref.read(walletProvider.notifier).apiForCompanion;
+    try {
+      final saved = await api.saveVisitReminderLeads(next);
+      if (mounted) setState(() => _leads = saved);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _leads = current;
+        _error = context.l10n.friendlyError(error);
+      });
+    } finally {
+      if (mounted) setState(() => _leadsBusy = false);
+    }
+  }
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
@@ -40,6 +93,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
     super.initState();
     _text = TextEditingController(text: widget.initialText ?? '');
     _load();
+    _loadLeads();
   }
 
   @override
@@ -161,6 +215,7 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final careReminders = ref.watch(walletProvider).reminders;
     final l10n = context.l10n;
     final fr = _fr;
     final date = _date;
@@ -242,6 +297,73 @@ class _RemindersScreenState extends ConsumerState<RemindersScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              // The Home card counts these care reminders (visits, refills,
+              // lab tests); list them here too so both screens agree.
+              if (_leads != null) ...[
+                SectionLabel(
+                  fr ? 'Rappels de rendez-vous' : 'Visit reminders',
+                ),
+                const SizedBox(height: 8),
+                SambaCard(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Column(
+                    children: [
+                      for (final id in _leadOrder)
+                        SwitchListTile(
+                          dense: true,
+                          title: Text(_leadLabel(id)),
+                          value: _leads!.contains(id),
+                          onChanged: _leadsBusy
+                              ? null
+                              : (on) => _toggleLead(id, on),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+              ],
+              if (careReminders.isNotEmpty) ...[
+                SectionLabel(fr ? 'À venir' : 'Coming up'),
+                const SizedBox(height: 8),
+                for (final item in careReminders)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: SambaCard(
+                      padding: EdgeInsets.zero,
+                      child: ListTile(
+                        leading: Icon(
+                          item.kind == 'appointment'
+                              ? Icons.event_rounded
+                              : item.kind == 'medication'
+                                  ? Icons.medication_rounded
+                                  : item.kind == 'lab'
+                                      ? Icons.biotech_rounded
+                                      : Icons.alarm_rounded,
+                          color: AppColors.forest,
+                        ),
+                        title: Text(
+                          item.title,
+                          style: GoogleFonts.manrope(fontWeight: FontWeight.w800),
+                        ),
+                        subtitle: Text(item.body),
+                        onTap: item.route.isEmpty
+                            ? null
+                            : () {
+                                final route = item.route;
+                                // Tab routes replace the stack, like on Home.
+                                if (route.startsWith('/visits') ||
+                                    route.startsWith('/medications') ||
+                                    route.startsWith('/messages')) {
+                                  context.go(route);
+                                } else {
+                                  context.push(route);
+                                }
+                              },
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 16),
+              ],
               SectionLabel(fr ? 'Mes rappels' : 'My reminders'),
               const SizedBox(height: 8),
               if (_loading)

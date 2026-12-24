@@ -192,13 +192,41 @@ export function createCareNetwork({
     }
   }
 
+  /**
+   * An in-app update in the patient's Messages, in the conversation with the
+   * lab, pharmacy or doctor it concerns. Push alone is not enough: most
+   * patients have no registered device, so the update must also be visible
+   * in the app.
+   */
+  function postUpdateMessage(phone, clinicianId, text, meta = {}) {
+    if (!phone || !clinicianId || !findClinicianById(clinicianId)) return;
+    ensureMessages();
+    store().messages.unshift({
+      id: randomUUID(),
+      threadId: threadIdFor(phone, clinicianId),
+      clinicianId,
+      patientPhone: phone,
+      sender: 'clinician',
+      body: text,
+      kind: 'update',
+      meta,
+      createdAt: new Date().toISOString(),
+      readAt: null,
+    });
+  }
+
   // -------------------------------------------------------------------------
   // Laboratory directory
   // -------------------------------------------------------------------------
 
+  /** Accounts created before approvals existed count as approved. */
+  function isApproved(clinician) {
+    return (clinician?.approval?.status || 'approved') === 'approved';
+  }
+
   function labAccounts() {
     return Object.values(store().clinicians || {}).filter(
-      (item) => item?.role === 'lab' && item.labProfile?.published,
+      (item) => item?.role === 'lab' && item.labProfile?.published && isApproved(item),
     );
   }
 
@@ -311,7 +339,7 @@ export function createCareNetwork({
 
   function labSlots(labId, day, now = Date.now()) {
     const lab = labAccountById(labId);
-    if (!lab?.labProfile?.published) return null;
+    if (!lab?.labProfile?.published || !isApproved(lab)) return null;
     return labSlotsFor(lab.labProfile, day, takenLabSlots(lab.id), now);
   }
 
@@ -394,7 +422,7 @@ export function createCareNetwork({
         ? { ok: false, status: 409, error: `${reference.name} does not take bookings on Samba Health yet. Call ${reference.phone} or walk in.` }
         : { ok: false, status: 404, error: 'That laboratory was not found.' };
     }
-    if (!lab.labProfile?.published) {
+    if (!lab.labProfile?.published || !isApproved(lab)) {
       return { ok: false, status: 409, error: 'That laboratory is not taking bookings right now.' };
     }
 
@@ -496,6 +524,13 @@ export function createCareNetwork({
     return { ok: true, booking: publicBooking(booking) };
   }
 
+  function sampleTakenAt(booking) {
+    const received = (booking.history || []).find((item) => item.status === 'sample_received');
+    if (received?.at) return received.at;
+    const when = Date.parse(String(booking.when || ''));
+    return Number.isFinite(when) && when <= Date.now() ? booking.when : null;
+  }
+
   /** Laboratory side: confirm / decline / sample received / result. */
   async function labAction(clinician, bookingId, action, body = {}) {
     ensureCollections();
@@ -521,7 +556,9 @@ export function createCareNetwork({
       for (const item of values) {
         details[item.name] = [item.value, item.unit].filter(Boolean).join(' ') +
           (item.range ? ` (ref ${item.range})` : '') +
-          (item.flag && item.flag !== 'normal' ? ` [${item.flag}]` : '');
+          // Every flag the lab chose is kept, "normal" included, so the
+          // patient sees Normal / Low / High next to the value.
+          (item.flag ? ` [${item.flag}]` : '');
       }
       let reportId = null;
       if (pdf.file) {
@@ -548,7 +585,10 @@ export function createCareNetwork({
         subtitle: `Result from ${booking.labName}`,
         facility: booking.labName,
         actor: clinician.fullName || booking.labName,
-        date: nowIso,
+        // The clinical date of a result is when the sample was taken, not
+        // when the lab typed it in.
+        date: sampleTakenAt(booking) || nowIso,
+        postedAt: nowIso,
         summary: summary || values.map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ''}`).join(', '),
         hash: integrityHash({ summary, values, lab: booking.labId, booking: booking.id }),
         details,
@@ -604,6 +644,28 @@ export function createCareNetwork({
     booking.status = move.to;
     booking.updatedAt = nowIso;
     booking.history.push({ status: move.to, at: nowIso, by: clinician.id });
+    const examNames = booking.exams.map((item) => (fr ? item.nameFr || item.name : item.name)).join(', ');
+    const updateText = {
+      confirm: fr
+        ? `Votre prélèvement (${examNames}) est confirmé pour le ${formatWhenLabel(booking.when)}.`
+        : `Your sample collection (${examNames}) is confirmed for ${formatWhenLabel(booking.when)}.`,
+      decline: fr
+        ? `Nous ne pouvons pas vous recevoir pour ${examNames}${booking.declineReason ? ` : ${booking.declineReason}` : ''}. Choisissez un autre laboratoire dans Samba Health.`
+        : `We cannot take your booking for ${examNames}${booking.declineReason ? `: ${booking.declineReason}` : ''}. Please choose another laboratory in Samba Health.`,
+      sample: fr
+        ? `Nous avons bien reçu votre prélèvement (${examNames}). Vous serez prévenu dès que les résultats sont prêts.`
+        : `We received your sample (${examNames}). You will be told as soon as the results are ready.`,
+      result: fr
+        ? `Vos résultats (${examNames}) sont prêts. Ouvrez Résultats d'examens dans votre dossier.`
+        : `Your results (${examNames}) are ready. Open Test results in your record.`,
+    }[action];
+    if (updateText) {
+      postUpdateMessage(booking.patientPhone, booking.labId, updateText, {
+        labBookingId: booking.id,
+        status: move.to,
+        ...(booking.resultRecordId ? { recordId: booking.resultRecordId } : {}),
+      });
+    }
     if (wallet && action !== 'result') {
       addLog(wallet, clinician.fullName || booking.labName, `Lab booking ${move.to.replace('_', ' ')}`);
     }
@@ -617,7 +679,7 @@ export function createCareNetwork({
 
   function pharmacyAccounts() {
     return Object.values(store().clinicians || {}).filter(
-      (item) => item?.role === 'pharmacist' && item.pharmacyProfile?.published,
+      (item) => item?.role === 'pharmacist' && item.pharmacyProfile?.published && isApproved(item),
     );
   }
 
@@ -755,11 +817,58 @@ export function createCareNetwork({
       decidedBy: null,
     };
     s.refillRequests.unshift(request);
+    const fr = languageOf(wallet) === 'fr';
+    const where = pharmacy
+      ? fr
+        ? ` à ${pharmacy.name}${request.delivery ? ' (livraison demandée)' : ''}`
+        : ` to ${pharmacy.name}${request.delivery ? ' (delivery requested)' : ''}`
+      : '';
+    const prescriberId = String(record.details?.ClinicianId || record.clinicianId || '');
+    const refillMeta = { refillId: request.id, status: 'pending' };
+    if (prescriberId) {
+      postUpdateMessage(
+        wallet.auth.phone,
+        prescriberId,
+        fr
+          ? `Demande de renouvellement envoyée pour ${record.title}${where}.`
+          : `Refill request sent for ${record.title}${where}.`,
+        refillMeta,
+      );
+    }
+    if (pharmacy?.source === 'samba' && pharmacy.id !== prescriberId) {
+      postUpdateMessage(
+        wallet.auth.phone,
+        pharmacy.id,
+        fr
+          ? `Votre demande de renouvellement pour ${record.title} est arrivée à la pharmacie${request.delivery ? ' (livraison demandée)' : ''}. Nous vous prévenons dès qu'elle est prête.`
+          : `Your refill request for ${record.title} reached the pharmacy${request.delivery ? ' (delivery requested)' : ''}. We will tell you when it is ready.`,
+        refillMeta,
+      );
+    }
+    request.prescriberId = prescriberId || null;
     addLog(
       wallet,
       wallet.patient.fullName,
       `Requested refill for ${record.title}${pharmacy ? ` at ${pharmacy.name}` : ''}`,
     );
+    persist();
+    return { ok: true, refillRequest: request };
+  }
+
+  /** The patient withdraws a refill request nobody has decided yet. */
+  function cancelRefill(wallet, id) {
+    ensureRefills();
+    const request = store().refillRequests.find((item) => item.id === String(id || ''));
+    if (!request || request.patientPhone !== wallet?.auth?.phone) {
+      return { ok: false, status: 404, error: 'Refill request not found.' };
+    }
+    if (request.status !== 'pending') {
+      return { ok: false, status: 409, error: 'This refill request was already handled and can no longer be withdrawn.' };
+    }
+    request.status = 'cancelled';
+    request.decidedAt = new Date().toISOString();
+    request.decidedBy = 'patient';
+    addLog(wallet, wallet.patient?.fullName || 'Patient', `Withdrew refill request for ${request.medication}`);
     persist();
     return { ok: true, refillRequest: request };
   }
@@ -1177,7 +1286,30 @@ export function createCareNetwork({
         labBookings: patientBookings(wallet.auth.phone).slice(0, 10),
       }),
       get_my_reminders: async () => ({ reminders: listReminders(wallet.auth.phone) }),
-      lookup_medication: async ({ name }) => lookupMedication(name),
+      lookup_medication: async ({ name }) => {
+        const result = lookupMedication(name);
+        if (result?.inCatalog === false) {
+          const fr = language === 'fr';
+          return {
+            ...result,
+            suggest: [
+              {
+                type: 'message',
+                label: fr ? 'Écrire à mon médecin' : 'Message my doctor',
+                prompt: fr
+                  ? `Envoie un message à mon médecin pour lui demander s'il peut prescrire ${name} ou un équivalent du catalogue.`
+                  : `Send my doctor a message asking whether ${name} or a catalog equivalent can be prescribed.`,
+              },
+              {
+                type: 'refill',
+                label: fr ? `Pharmacies pour ${name}` : `Pharmacies for ${name}`,
+                prompt: fr ? `Trouve des pharmacies près de moi qui ont ${name}` : `Find pharmacies near me that have ${name}`,
+              },
+            ],
+          };
+        }
+        return result;
+      },
       check_interactions: async ({ medications }) => {
         const own = (wallet.records || [])
           .filter((item) => item.kind === 'prescription')
@@ -1202,6 +1334,17 @@ export function createCareNetwork({
             missing: lab.missing,
             totalPriceFcfa: lab.totalPrice,
           })),
+          suggest: result.labs
+            .filter((lab) => lab.bookable && lab.missing.length === 0)
+            .slice(0, 2)
+            .map((lab) => ({
+              type: 'lab_booking',
+              label: language === 'fr' ? `Réserver chez ${lab.name}` : `Book at ${lab.name}`,
+              prompt:
+                language === 'fr'
+                  ? `Réserve mes examens (${result.exams.map((e) => e.code).join(', ')}) chez ${lab.name} (id ${lab.id}) au prochain créneau libre.`
+                  : `Book my tests (${result.exams.map((e) => e.code).join(', ')}) at ${lab.name} (id ${lab.id}) at the next free slot.`,
+            })),
         };
       },
       get_lab_slots: async ({ lab_id, date }) => {
@@ -1245,6 +1388,28 @@ export function createCareNetwork({
             priceFcfa: item.price,
             onSamba: item.source === 'samba',
           })),
+          suggest: (() => {
+            const wanted = findMedication(medication);
+            const firstWord = foldText(medication).split(' ')[0];
+            const own = (wallet.records || []).find(
+              (record) =>
+                record.kind === 'prescription' &&
+                ((firstWord && foldText(record.title).includes(firstWord)) ||
+                  (wanted && findMedication(record.title)?.id === wanted.id)),
+            );
+            const picks = result.pharmacies.filter((item) => item.source === 'samba' && item.availability !== 'out').slice(0, 2);
+            if (!own || !picks.length) {
+              return [{ type: 'refill', label: language === 'fr' ? 'Voir les pharmacies' : 'See pharmacies', route: '/medications' }];
+            }
+            return picks.map((item) => ({
+              type: 'refill',
+              label: language === 'fr' ? `Renouveler chez ${item.name}` : `Refill at ${item.name}`,
+              prompt:
+                language === 'fr'
+                  ? `Envoie ma demande de renouvellement de ${own.title} à ${item.name} (id ${item.id}).`
+                  : `Send my ${own.title} refill request to ${item.name} (id ${item.id}).`,
+            }));
+          })(),
         };
       },
       request_refill: async ({ medication, pharmacy_id, note }) => {
@@ -1539,6 +1704,14 @@ export function createCareNetwork({
       }
     }
 
+    const refillCancel = path.match(/^\/v1\/refills\/([^/]+)\/cancel$/);
+    if (method === 'POST' && refillCancel) {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      reply(res, cancelRefill(wallet, decodeURIComponent(refillCancel[1])));
+      return true;
+    }
+
     const reminderDelete = path.match(/^\/v1\/reminders\/([^/]+)$/);
     if (method === 'DELETE' && reminderDelete) {
       const wallet = requirePatientAuth(req, res);
@@ -1588,11 +1761,16 @@ export function createCareNetwork({
             profile: current,
             name: clinician.facility || clinician.fullName,
             catalog: LAB_EXAMS.map(publicExam),
+            approval: { status: clinician.approval?.status || 'approved' },
           });
           return true;
         }
         if (method === 'PUT') {
           const body = await readBody(req);
+          if (body?.published === true && !isApproved(clinician)) {
+            send(res, 403, { error: 'Your account is waiting for approval by Samba Health. You can prepare your profile now; it becomes visible to patients once your license is checked.', code: 'APPROVAL_PENDING' });
+            return true;
+          }
           const parsed = normalizeLabProfile(body, clinician.labProfile || { city: clinician.city, phone: clinician.phone });
           if (!parsed.ok) {
             send(res, 400, { error: parsed.error });
@@ -1635,11 +1813,19 @@ export function createCareNetwork({
       }
       if (method === 'GET') {
         const current = clinician.pharmacyProfile || normalizePharmacyProfile({ city: clinician.city, phone: clinician.phone }).profile;
-        send(res, 200, { profile: current, name: clinician.facility || clinician.fullName });
+        send(res, 200, {
+          profile: current,
+          name: clinician.facility || clinician.fullName,
+          approval: { status: clinician.approval?.status || 'approved' },
+        });
         return true;
       }
       if (method === 'PUT') {
         const body = await readBody(req);
+        if (body?.published === true && !isApproved(clinician)) {
+          send(res, 403, { error: 'Your account is waiting for approval by Samba Health. You can prepare your profile now; it becomes visible to patients once your license is checked.', code: 'APPROVAL_PENDING' });
+          return true;
+        }
         const parsed = normalizePharmacyProfile(body, clinician.pharmacyProfile || { city: clinician.city, phone: clinician.phone });
         if (!parsed.ok) {
           send(res, 400, { error: parsed.error });
@@ -1686,6 +1872,8 @@ export function createCareNetwork({
 
   return {
     bookDoctorVisit,
+    cancelRefill,
+    postUpdateMessage,
     companionActions,
     companionContextExtras,
     createLabBooking,

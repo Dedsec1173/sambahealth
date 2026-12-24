@@ -417,23 +417,35 @@ class CompanionAction {
     required this.type,
     required this.label,
     required this.route,
+    this.prompt = '',
   });
 
   final String type;
   final String label;
+
+  /// Screen to open for something the assistant did.
   final String route;
+
+  /// For an offer ("Refill at Deido Pharmacy"): the request sent to the
+  /// assistant when the patient taps it.
+  final String prompt;
+
+  bool get isSuggestion => prompt.isNotEmpty;
 
   factory CompanionAction.fromJson(Map<String, dynamic> json) {
     return CompanionAction(
       type: _s(json['type']),
       label: _s(json['label']),
       route: _s(json['route']),
+      prompt: _s(json['prompt']),
     );
   }
 
   static List<CompanionAction> listFrom(dynamic value) => [
     for (final item in _maps(value))
-      if (_s(item['route']).startsWith('/')) CompanionAction.fromJson(item),
+      if (_s(item['label']).isNotEmpty &&
+          (_s(item['route']).startsWith('/') || _s(item['prompt']).isNotEmpty))
+        CompanionAction.fromJson(item),
   ];
 }
 

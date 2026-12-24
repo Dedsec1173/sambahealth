@@ -190,8 +190,10 @@ after(async () => {
   rmSync(TMP, { recursive: true, force: true });
 });
 
-test("the public sign-up creates doctor accounts only", async () => {
-  for (const role of ["admin", "pharmacist", "lab"]) {
+test("the public sign-up never creates an admin account", async () => {
+  // Labs and pharmacies may sign up but start pending (see
+  // care-network-http.test.mjs); an admin account can never be created here.
+  for (const role of ["admin"]) {
     const username = `self${role}`;
     const res = await call("POST", "/v1/auth/provider/register", {
       body: {

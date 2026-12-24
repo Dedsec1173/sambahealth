@@ -26,11 +26,10 @@ class LocaleController extends StateNotifier<Locale> {
     final raw = store.get(localePrefKey)?.trim().toLowerCase();
     if (raw == 'fr') return const Locale('fr');
     if (raw == 'en') return const Locale('en');
-    final platform = WidgetsBinding.instance.platformDispatcher.locale;
-    if (platform.languageCode.toLowerCase().startsWith('fr')) {
-      return const Locale('fr');
-    }
-    return const Locale('en');
+    // Samba Health is French-first: with no saved choice the app opens in
+    // French, whatever the browser or phone language. English stays one tap
+    // away and is remembered once chosen.
+    return const Locale('fr');
   }
 
   Future<void> setLocale(Locale locale) async {

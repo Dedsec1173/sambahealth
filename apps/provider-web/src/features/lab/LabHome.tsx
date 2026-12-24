@@ -11,6 +11,7 @@ import {
   type LabQueueBooking,
 } from "../../shared/api";
 import { useAuth } from "../../shared/auth";
+import { ApprovalBanner } from "../../shared/ApprovalBanner";
 import { formatDateTime } from "../../shared/format";
 import { Card, EmptyState, ErrorBanner, Spinner, StatusPill } from "../../shared/ui";
 import { ScanCode } from "../scan/ScanCode";
@@ -69,6 +70,7 @@ export function LabHome() {
         <p className="kicker">{t("labWs.kicker")}</p>
         <h1 className="pageTitle">{t("labWs.title")}</h1>
         <p className="muted">{t("labWs.intro")}</p>
+        <ApprovalBanner />
       </div>
       <div className="tabBar" role="tablist" aria-label={t("labWs.title")}>
         {tabs.map((item) => (
@@ -488,13 +490,26 @@ function LabProfileEditor() {
     setBusy(true);
     setError(null);
     setMessage(null);
-    const exams: LabExamOffer[] = Object.entries(offers)
-      .filter(([, offer]) => offer.on)
-      .map(([code, offer]) => ({
-        code,
-        price: offer.price.trim() === "" ? null : Number(offer.price),
-        turnaroundHours: offer.turnaround.trim() === "" ? null : Number(offer.turnaround),
-      }));
+    const chosen = Object.entries(offers).filter(([, offer]) => offer.on);
+    // Refuse a blank, negative, decimal or non-numeric price instead of
+    // silently saving it as 0 or turning "-100" into 100.
+    const badPrice = chosen.find(([, offer]) => !/^\d+$/.test(offer.price.trim()) || Number(offer.price) <= 0);
+    const badTurnaround = chosen.find(
+      ([, offer]) => offer.turnaround.trim() !== "" && (!/^\d+$/.test(offer.turnaround.trim()) || Number(offer.turnaround) <= 0),
+    );
+    if (badPrice || badTurnaround) {
+      const [code] = (badPrice || badTurnaround)!;
+      const exam = catalog.find((item) => item.code === code);
+      const examName = exam ? (fr ? exam.nameFr : exam.name) : code;
+      setError(t(badPrice ? "labWs.badPrice" : "labWs.badTurnaround", { exam: examName }));
+      setBusy(false);
+      return;
+    }
+    const exams: LabExamOffer[] = chosen.map(([code, offer]) => ({
+      code,
+      price: Number(offer.price.trim()),
+      turnaroundHours: offer.turnaround.trim() === "" ? null : Number(offer.turnaround),
+    }));
     try {
       const data = await api.saveLabWorkspaceProfile({
         ...(lat.trim() || lng.trim() ? { lat: Number(lat), lng: Number(lng) } : {}),
@@ -679,7 +694,8 @@ function LabProfileEditor() {
                       inputMode="numeric"
                       disabled={!offer.on}
                       value={offer.price}
-                      onChange={(e) => patch({ price: e.target.value.replace(/[^\d]/g, "") })}
+                      aria-invalid={offer.on && !/^\d+$/.test(offer.price.trim()) ? true : undefined}
+                      onChange={(e) => patch({ price: e.target.value })}
                     />
                   </td>
                   <td>
@@ -688,7 +704,7 @@ function LabProfileEditor() {
                       inputMode="numeric"
                       disabled={!offer.on}
                       value={offer.turnaround}
-                      onChange={(e) => patch({ turnaround: e.target.value.replace(/[^\d]/g, "") })}
+                      onChange={(e) => patch({ turnaround: e.target.value })}
                     />
                   </td>
                 </tr>

@@ -69,6 +69,9 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
   RoughPosition? _position;
   var _loading = true;
   var _searching = false;
+  var _locating = false;
+  String _locationNote = '';
+  List<String>? _lastCodes;
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
@@ -95,6 +98,16 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
       final orders = await api.patientLabOrders();
       final bookings = await api.labBookings();
       if (!mounted) return;
+      // A result the lab just posted is in the wallet on the server but not
+      // yet in this device's copy: refresh it so "View results" opens it.
+      final known = ref.read(eventsProvider).map((item) => item.id).toSet();
+      if (bookings.any(
+        (item) =>
+            item.resultRecordId != null && !known.contains(item.resultRecordId),
+      )) {
+        await ref.read(walletProvider.notifier).refreshFromApi();
+        if (!mounted) return;
+      }
       PatientLabOrder? selected;
       final wanted = widget.orderId;
       if (wanted != null && wanted.isNotEmpty) {
@@ -132,6 +145,7 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
   }
 
   Future<void> _search({List<String>? codes}) async {
+    _lastCodes = codes;
     setState(() {
       _searching = true;
       _error = null;
@@ -160,7 +174,49 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
     }
   }
 
+  /// Ask for the device position again (the patient tapped the button), then
+  /// sort the same search by real distance.
+  Future<void> _useMyLocation() async {
+    setState(() {
+      _locating = true;
+      _locationNote = '';
+    });
+    final position = await LocationService.current(prompt: true);
+    if (!mounted) return;
+    setState(() {
+      _locating = false;
+      if (position != null) _position = position;
+      _locationNote = position == null
+          ? locationProblemText(LocationService.lastProblem, _fr)
+          : '';
+    });
+    if (position != null) await _search(codes: _lastCodes);
+  }
+
   Future<void> _cancel(LabBooking booking) async {
+    final fr = _fr;
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(fr ? 'Annuler ce prélèvement ?' : 'Cancel this lab visit?'),
+        content: Text(
+          fr
+              ? '${booking.labName} · ${_when(booking.when)}\nLe créneau sera libéré pour un autre patient.'
+              : '${booking.labName} · ${_when(booking.when)}\nThe slot will be freed for another patient.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text(fr ? 'Garder' : 'Keep it'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(fr ? 'Annuler le prélèvement' : 'Cancel the visit'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true || !mounted) return;
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
       await api.cancelLabBooking(booking.id);
@@ -254,6 +310,34 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                           fr: fr,
                           when: _when(order.booking?.when),
                           onFindLab: () => _searchForOrder(order),
+                        ),
+                      ),
+                  ],
+                  // The patient's own visits come first so a new booking is
+                  // seen at once, above the search results.
+                  if (_bookings.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    SectionLabel(fr ? 'Mes prélèvements' : 'My lab visits'),
+                    const SizedBox(height: 8),
+                    for (final booking in [
+                      ..._bookings.where((item) => item.isActive),
+                      ..._bookings.where((item) => !item.isActive),
+                    ])
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: LabBookingCard(
+                          key: ValueKey('booking-${booking.id}'),
+                          booking: booking,
+                          fr: fr,
+                          when: _when(booking.when),
+                          onCancel: booking.canCancel
+                              ? () => _cancel(booking)
+                              : null,
+                          onResult: booking.resultRecordId == null
+                              ? null
+                              : () => context.push(
+                                  '/records/${Uri.encodeComponent(booking.resultRecordId!)}',
+                                ),
                         ),
                       ),
                   ],
@@ -355,8 +439,39 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                                 ),
                               ),
                             ),
+                            if (result?.originSource != 'gps')
+                              TextButton.icon(
+                                onPressed: _locating ? null : _useMyLocation,
+                                icon: _locating
+                                    ? const SizedBox(
+                                        width: 14,
+                                        height: 14,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.my_location_rounded,
+                                        size: 16,
+                                      ),
+                                label: Text(
+                                  fr ? 'Utiliser ma position' : 'Use my location',
+                                ),
+                              ),
                           ],
                         ),
+                        if (_locationNote.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              _locationNote,
+                              style: GoogleFonts.manrope(
+                                fontSize: 12,
+                                color: AppColors.clay,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
                         if (result != null &&
                             result.labs.any((lab) => lab.bookable)) ...[
                           const SizedBox(height: 12),
@@ -404,6 +519,7 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: FadeSlideIn(
+                          key: ValueKey('lab-${result.labs[i].id}'),
                           order: i,
                           child: _LabCard(
                             lab: result.labs[i],
@@ -412,28 +528,6 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                           ),
                         ),
                       ),
-                  if (_bookings.isNotEmpty) ...[
-                    const SizedBox(height: 16),
-                    SectionLabel(fr ? 'Mes prélèvements' : 'My lab visits'),
-                    const SizedBox(height: 8),
-                    for (final booking in _bookings)
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 10),
-                        child: LabBookingCard(
-                          booking: booking,
-                          fr: fr,
-                          when: _when(booking.when),
-                          onCancel: booking.canCancel
-                              ? () => _cancel(booking)
-                              : null,
-                          onResult: booking.resultRecordId == null
-                              ? null
-                              : () => context.push(
-                                  '/records/${Uri.encodeComponent(booking.resultRecordId!)}',
-                                ),
-                        ),
-                      ),
-                  ],
                 ],
               ],
             ),

@@ -338,9 +338,16 @@ export function normalizeLabProfile(body, current = {}) {
     if (!exam) return { ok: false, error: `Unknown exam code: ${code || "(empty)"}.` };
     if (seen.has(code)) continue;
     seen.add(code);
-    const price = Math.round(Number(item?.price ?? 0));
-    if (!Number.isFinite(price) || price < 0 || price > 5_000_000) {
-      return { ok: false, error: `Enter a price in FCFA for ${exam.name}.` };
+    // A price must be typed in: a blank, negative, decimal or non-numeric
+    // value is refused rather than saved as 0 or turned positive.
+    const rawPrice = typeof item?.price === "string" ? item.price.trim() : item?.price;
+    const price = rawPrice === "" || rawPrice == null ? NaN : Number(rawPrice);
+    if (!Number.isInteger(price) || price <= 0 || price > 5_000_000) {
+      return {
+        ok: false,
+        error: `Enter a price in FCFA (a whole number above 0) for ${exam.name}.`,
+        field: `price:${code}`,
+      };
     }
     const turnaround = Math.round(Number(item?.turnaroundHours ?? 24));
     exams.push({

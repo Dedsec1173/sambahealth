@@ -185,6 +185,7 @@ export function appointmentReminderTemplate({
   when,
   timeZone = DEFAULT_TIME_ZONE,
   stage = "",
+  now = Date.now(),
 } = {}) {
   const lang = String(language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
   const date = new Date(when);
@@ -202,8 +203,12 @@ export function appointmentReminderTemplate({
   const doctor = String(clinicianName || "").trim();
   const place = String(facility || "").trim();
 
-  const leadFr = { "14d": "dans deux semaines", "7d": "dans une semaine", "1d": "demain", "2h": "dans deux heures" }[stage] || "";
-  const leadEn = { "14d": "in two weeks", "7d": "in one week", "1d": "tomorrow", "2h": "in two hours" }[stage] || "";
+  // The lead text says how far away the visit really is, in the patient's
+  // calendar: a visit tomorrow afternoon falls in the 7-day stage window but
+  // is still "tomorrow", not "in one week".
+  const relative = stage ? relativeVisitLabel(when, now, timeZone) : null;
+  const leadFr = relative?.fr || "";
+  const leadEn = relative?.en || "";
 
   if (lang === "fr") {
     return {
@@ -225,4 +230,36 @@ export function appointmentReminderTemplate({
       `Reminder${leadEn ? `: your visit is ${leadEn}` : ""}. You are seeing ${doctor} at ${place} on ${label}. ` +
       "Tap Confirm to confirm you will come, or propose another time.",
   };
+}
+
+function calendarDay(at, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: normalizeNotificationPrefs({ timeZone }).timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(at));
+  return Date.parse(`${parts}T00:00:00Z`) / DAY_MS;
+}
+
+/**
+ * How far away a visit is, as the patient would say it: "in two hours",
+ * "today", "tomorrow", "in 3 days", "in one week", "in two weeks".
+ */
+export function relativeVisitLabel(when, now = Date.now(), timeZone = DEFAULT_TIME_ZONE) {
+  const at = Date.parse(String(when || ""));
+  if (!Number.isFinite(at) || at <= now) return null;
+  const hours = (at - now) / HOUR_MS;
+  const days = Math.round(calendarDay(at, timeZone) - calendarDay(now, timeZone));
+  if (hours <= 3) {
+    const h = Math.max(1, Math.round(hours));
+    return h === 1
+      ? { en: "in about an hour", fr: "dans environ une heure" }
+      : { en: `in ${h} hours`, fr: `dans ${h} heures` };
+  }
+  if (days <= 0) return { en: "today", fr: "aujourd'hui" };
+  if (days === 1) return { en: "tomorrow", fr: "demain" };
+  if (days === 7) return { en: "in one week", fr: "dans une semaine" };
+  if (days === 14) return { en: "in two weeks", fr: "dans deux semaines" };
+  return { en: `in ${days} days`, fr: `dans ${days} jours` };
 }

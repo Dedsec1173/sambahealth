@@ -1273,8 +1273,12 @@ function clinicianPublic(clinician) {
     languages: Array.isArray(clinician.languages) ? clinician.languages : [],
     bio: clinician.bio || "",
     photoUrl: clinician.photoUrl || "",
-    availability: normalizeAvailability(clinician.availability),
+    // Only doctors take consultations; a lab or pharmacy keeps its own
+    // opening hours in its profile, never a doctor-style weekly schedule.
+    availability: clinician.role === "doctor" ? normalizeAvailability(clinician.availability) : null,
     verification: ensureClinicianVerification(clinician),
+    // Accounts created before approvals existed count as approved.
+    approval: { status: clinician.approval?.status || "approved" },
   };
 }
 
@@ -1910,6 +1914,7 @@ const routeRequest = createRoutes({
   revokeAllSessions,
   revokeSessionToken,
   runAppointmentReminderSweep,
+  APPOINTMENT_REMINDER_MINUTES,
   runCompanionAgent,
   runMediaErasureSweep,
   runReminderSweep,

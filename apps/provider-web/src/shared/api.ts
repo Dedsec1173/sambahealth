@@ -74,6 +74,8 @@ export type ClinicianProfile = {
   bio: string;
   photoUrl?: string;
   verification?: VerificationBlock;
+  approval?: { status: "pending" | "approved" | "rejected" | string; requestedAt?: string; note?: string };
+  createdAt?: string | null;
 };
 
 export type VitalsCertification = {
@@ -287,6 +289,15 @@ export const api = {
       method: "POST",
       body: JSON.stringify(payload),
     }),
+  adminClinicians: (status = "pending") =>
+    requestTyped<{ clinicians: ClinicianProfile[] }>(
+      `/v1/admin/clinicians?status=${encodeURIComponent(status)}`,
+    ),
+  adminDecideClinician: (id: string, decision: "approve" | "reject", note = "") =>
+    requestTyped<{ clinician: ClinicianProfile }>(
+      `/v1/admin/clinicians/${encodeURIComponent(id)}/${decision}`,
+      { method: "POST", body: JSON.stringify({ note }) },
+    ),
   providerOverview: () => requestTyped<{ overview: ProviderOverview }>("/v1/provider/overview"),
   providerAppointments: (status = "") =>
     requestTyped<{ appointments: DoctorAppointment[]; availability: DoctorAvailability }>(

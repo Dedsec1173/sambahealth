@@ -889,9 +889,21 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                           ? (_fr
                                                 ? '✓ Présence confirmée'
                                                 : '✓ Attendance confirmed')
-                                          : (_fr
+                                          : message.reminderResponse.isNotEmpty
+                                          ? (_fr
                                                 ? 'Nouvel horaire proposé'
-                                                : 'New time proposed'),
+                                                : 'New time proposed')
+                                          : message.reminderState == 'cancelled'
+                                          ? (_fr
+                                                ? 'Ce rendez-vous a été annulé.'
+                                                : 'This visit was cancelled.')
+                                          : message.reminderState == 'moved'
+                                          ? (_fr
+                                                ? 'Ce rendez-vous a changé d\'horaire.'
+                                                : 'This visit has a new time.')
+                                          : (_fr
+                                                ? 'Ce rendez-vous est passé.'
+                                                : 'This visit has passed.'),
                                       style: GoogleFonts.manrope(
                                         color: AppColors.forest,
                                         fontWeight: FontWeight.w800,

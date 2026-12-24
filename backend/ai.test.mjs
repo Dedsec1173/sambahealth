@@ -14,7 +14,10 @@ import { test } from "node:test";
 
 import {
   AiError,
+  agentCalendar,
   buildEmergencyDirective,
+  compactToolResult,
+  retryAfterMs,
   buildRecordContext,
   buildSystemPrompt,
   COMPANION_TOOLS,
@@ -238,7 +241,7 @@ test("executeCompanionTool returns each tool's own slice of the record", () => {
   assert.equal(executeCompanionTool(context, "get_my_labs", "{}").labs.length, 2);
   assert.equal(
     executeCompanionTool(context, "get_next_appointment", "{}").nextAppointment.when,
-    "2026-10-20T09:00:00.000Z",
+    "Tuesday 2026-10-20 10:00", // 09:00 UTC is 10:00 in Douala
   );
   assert.equal(
     executeCompanionTool(buildRecordContext(sampleWallet(), { nextAppointment: null }), "get_next_appointment", "{}").nextAppointment,
@@ -265,7 +268,7 @@ test("sanitizeHistory keeps only bounded user/assistant turns", () => {
   assert.equal(history.length, 3);
   assert.equal(history[0].content, "hello");
   assert.equal(history[1].role, "assistant");
-  assert.equal(history[2].content.length, 4_000);
+  assert.equal(history[2].content.length, 1_500);
   assert.deepEqual(sanitizeHistory("nope"), []);
 });
 
@@ -541,4 +544,64 @@ test("COMPANION_TOOLS exposes the five record tools the brief requires", () => {
     assert.equal(tool.type, "function");
     assert.ok(tool.function.description.length > 20);
   }
+});
+
+test("a rate-limited provider is retried after the wait it asks for", async () => {
+  const limited = {
+    ok: false,
+    status: 429,
+    headers: { get: () => "" },
+    text: async () => JSON.stringify({ error: { message: "Rate limit reached for model. Please try again in 7.5s." } }),
+  };
+  const provider = mockProvider([limited, textResponse("Your next visit is on Wednesday. This is not a diagnosis.")]);
+  const waits = [];
+  const result = await runCompanionAgent({
+    context: buildRecordContext({}),
+    prompt: "When is my visit?",
+    config: { ...TEST_CONFIG, fetchImpl: provider.fetchImpl, sleep: async (ms) => waits.push(ms) },
+  });
+  assert.match(result.reply, /Wednesday/);
+  assert.equal(provider.calls.length, 2);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] >= 7_500 && waits[0] < 9_000, `waited ${waits[0]} ms`);
+});
+
+test("a rate limit the provider will not lift soon ends with a plain message", async () => {
+  const limited = () => ({
+    ok: false,
+    status: 429,
+    headers: { get: (name) => (name === "retry-after" ? "120" : "") },
+    text: async () => JSON.stringify({ error: { message: "Rate limit reached: Limit 8000, Used 7990, Requested 4500 (tokens per minute)" } }),
+  });
+  const provider = mockProvider([limited()]);
+  await assert.rejects(
+    () => runCompanionAgent({ context: buildRecordContext({}), prompt: "hi", config: { ...TEST_CONFIG, fetchImpl: provider.fetchImpl, sleep: async () => {} } }),
+    (error) =>
+      error.code === "AI_RATE_LIMITED_UPSTREAM" &&
+      !/HTTP|Limit 8000|tokens per minute/.test(error.message) &&
+      /busy/.test(error.message),
+  );
+  assert.equal(retryAfterMs({ headers: { get: (n) => (n === "x-ratelimit-reset-tokens" ? "1m2.5s" : "") } }), 62_750);
+  assert.equal(retryAfterMs({}, "no hint"), null);
+});
+
+test("tool results reach the model small and in Douala time", () => {
+  const compact = compactToolResult({
+    ok: true,
+    slots: ["2026-12-28T06:30:00.000Z", "2026-12-28T07:00:00.000Z"],
+    labs: Array.from({ length: 9 }, (_, i) => ({ id: `lab-${i}`, lat: 4, lng: 9, hours: { open: "07:00" }, name: `Lab ${i}` })),
+    booking: { when: "2026-12-28T08:00:00.000Z", status: "requested" },
+  });
+  assert.deepEqual(compact.slots, ["2026-12-28T07:30", "2026-12-28T08:00"]);
+  assert.equal(compact.labs.length, 6, "five labs and a count of the rest");
+  assert.equal(compact.labs.at(-1), "(+4 more)");
+  assert.equal(compact.labs[0].lat, undefined);
+  assert.equal(compact.booking.when, "Monday 2026-12-28 09:00");
+});
+
+test("the agent reads weekdays from a calendar instead of computing them", () => {
+  // Thursday 24 Dec 2026, 10:00 Douala.
+  const calendar = agentCalendar(Date.parse("2026-12-24T09:00:00Z"));
+  assert.match(calendar, /^Thu 2026-12-24 \(today\), Fri 2026-12-25 \(tomorrow\)/);
+  assert.match(calendar, /Mon 2026-12-28/);
 });

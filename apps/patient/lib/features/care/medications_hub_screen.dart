@@ -91,6 +91,53 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
     }
   }
 
+  Future<void> _withdrawRefill(RefillRequest item) async {
+    final l10n = context.l10n;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(fr ? 'Retirer la demande ?' : 'Withdraw this request?'),
+        content: Text(
+          fr
+              ? 'La demande de renouvellement de ${item.medication} sera annulée.'
+              : 'The refill request for ${item.medication} will be cancelled.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(fr ? 'Garder' : 'Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(fr ? 'Retirer' : 'Withdraw'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _busyId = item.id;
+      _message = null;
+    });
+    try {
+      await ref.read(walletProvider.notifier).cancelRefill(item.id);
+      if (!mounted) return;
+      setState(() {
+        _busyId = null;
+        _message = fr
+            ? 'Demande pour ${item.medication} retirée.'
+            : 'Request for ${item.medication} withdrawn.';
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busyId = null;
+        _message = l10n.friendlyError(error);
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -175,6 +222,13 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
                               ),
                             ),
                           ),
+                          if (item.isPending)
+                            TextButton(
+                              onPressed: _busyId == item.id
+                                  ? null
+                                  : () => _withdrawRefill(item),
+                              child: Text(fr ? 'Retirer' : 'Withdraw'),
+                            ),
                           Text(
                             DateFormat.MMMd(
                               locale,
@@ -297,6 +351,8 @@ String _refillStatus(String status, bool fr) {
       return fr ? 'en attente' : 'pending';
     case 'approved':
       return fr ? 'approuvé' : 'approved';
+    case 'cancelled':
+      return fr ? 'retirée' : 'withdrawn';
     case 'declined':
     case 'rejected':
       return fr ? 'refusé' : 'declined';

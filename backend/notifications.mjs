@@ -382,6 +382,7 @@ export function createNotifications({
           when: appointment.when,
           timeZone: prefs.timeZone,
           stage,
+          now,
         });
 
         // The in-app reminder always lands in the Messages thread with the

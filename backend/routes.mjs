@@ -195,6 +195,7 @@ export function createRoutes(deps) {
     revokeAllSessions,
     revokeSessionToken,
     runAppointmentReminderSweep,
+    APPOINTMENT_REMINDER_MINUTES = 0,
     runCompanionAgent,
     runMediaErasureSweep,
     runReminderSweep,
@@ -663,6 +664,19 @@ export function createRoutes(deps) {
       if (reason) request.decisionNote = reason;
       const wallet = walletByPhone(request.patientPhone);
       if (wallet) {
+        const fr = String(wallet.patient?.language || "").toLowerCase().startsWith("fr");
+        careNetwork.postUpdateMessage(
+          request.patientPhone,
+          clinician.id,
+          action === "fulfill"
+            ? fr
+              ? `Votre renouvellement pour ${request.medication} est prêt${request.delivery ? " et part en livraison" : ""}.`
+              : `Your refill for ${request.medication} is ready${request.delivery ? " and on its way" : ""}.`
+            : fr
+              ? `Votre demande de renouvellement pour ${request.medication} n'a pas été acceptée${reason ? ` : ${reason}` : ""}.`
+              : `Your refill request for ${request.medication} was declined${reason ? `: ${reason}` : ""}.`,
+          { refillId: request.id, status: request.status },
+        );
         addLog(
           wallet,
           clinician.fullName,
@@ -942,6 +956,13 @@ export function createRoutes(deps) {
             : `I accept this time. The visit is set for ${formatWhenLabel(appointment.when)}.` +
               (note ? ` ${note}` : ""),
         });
+        // Announce the visit now if a reminder stage is already open (a visit
+        // tomorrow), instead of waiting for the next periodic sweep.
+        if (APPOINTMENT_REMINDER_MINUTES > 0) {
+          setImmediate(() => {
+            runAppointmentReminderSweep().catch(() => {});
+          });
+        }
         syncWalletAppointment(appointment.patientPhone);
         const wallet = walletByPhone(appointment.patientPhone);
         if (wallet) {
@@ -1050,6 +1071,22 @@ export function createRoutes(deps) {
       return true;
     }
 
+    // A visit reminder only offers Confirm / Propose another time while its
+    // visit is still the confirmed one at that time; a cancelled, moved or
+    // past visit turns the reminder into plain history.
+    function withReminderState(message) {
+      if (message?.kind !== "reminder" || !message.meta) return message;
+      ensureAppointments();
+      const appointment = store.appointments.find((item) => item.id === message.meta.appointmentId);
+      const visitAt = Date.parse(String(appointment?.when || ""));
+      let state = "open";
+      if (!appointment || ["cancelled", "declined"].includes(appointment.status)) state = "cancelled";
+      else if (appointment.when !== message.meta.when) state = "moved";
+      else if (appointment.status !== "approved") state = "moved";
+      else if (!Number.isFinite(visitAt) || visitAt < Date.now()) state = "past";
+      return { ...message, meta: { ...message.meta, state } };
+    }
+
     if (method === "GET" && path === "/v1/messages/threads") {
       const patient = walletByToken(bearerToken(req));
       const clinician = clinicianByToken(bearerToken(req));
@@ -1104,7 +1141,7 @@ export function createRoutes(deps) {
       send(res, 200, {
         thread,
         negotiation,
-        messages: paged.items.map((item) => publicMessage(item)),
+        messages: paged.items.map((item) => withReminderState(publicMessage(item))),
         ...(page.requested ? { nextCursor: paged.nextCursor, total: items.length } : {}),
       });
       return true;
@@ -1435,8 +1472,13 @@ export function createRoutes(deps) {
       const username = String(body.username || "").trim().toLowerCase();
       const pin = String(body.pin || "").trim();
       const fullName = String(body.fullName || "").trim();
-      const title = String(body.title || "Dr.").trim() || "Dr.";
-      const specialty = String(body.specialty || "").trim();
+      const roleRequested = String(body.role || "doctor").trim().toLowerCase();
+      // Only doctors carry "Dr." by default; a lab or pharmacy is named by
+      // its facility.
+      const title = String(body.title || (roleRequested === "doctor" ? "Dr." : "")).trim();
+      const specialty = String(
+        body.specialty || (roleRequested === "lab" ? "Laboratory" : roleRequested === "pharmacist" ? "Pharmacy" : ""),
+      ).trim();
       const licenseNumber = String(body.licenseNumber || "").trim().toUpperCase();
       const facility = String(body.facility || "").trim();
       const city = String(body.city || "").trim();
@@ -1486,15 +1528,16 @@ export function createRoutes(deps) {
         send(res, 400, { error: "Choose a 6-digit PIN." });
         return true;
       }
-      // Public sign-up creates doctor profiles only. Pharmacy, laboratory and
-      // admin accounts bypass care links or open privileged routes, so
-      // operators provision them and the caller cannot choose a role here.
-      if (!["doctor", "pharmacist", "lab", "admin"].includes(role)) {
-        send(res, 400, { error: "Unsupported clinician role." });
+      // Admin accounts bypass care links and open privileged routes, so the
+      // public sign-up never creates one. A laboratory or pharmacy may sign
+      // up, but its account starts pending: it cannot publish a profile or
+      // appear to patients until an admin has checked its license.
+      if (role === "admin") {
+        send(res, 403, { error: "Admin accounts cannot be created from the sign-up form." });
         return true;
       }
-      if (role !== "doctor") {
-        send(res, 403, { error: "Only doctor accounts can be created from the sign-up form." });
+      if (!["doctor", "pharmacist", "lab"].includes(role)) {
+        send(res, 400, { error: "Unsupported clinician role." });
         return true;
       }
       if (store.clinicians[username]) {
@@ -1525,6 +1568,9 @@ export function createRoutes(deps) {
         languages,
         bio,
         createdAt: new Date().toISOString(),
+        ...(role === "doctor"
+          ? {}
+          : { approval: { status: "pending", requestedAt: new Date().toISOString() } }),
       };
       store.clinicians[username] = clinician;
       const session = issueProviderSession(clinician);
@@ -1886,12 +1932,27 @@ export function createRoutes(deps) {
         phones.clear();
         phones.add(onlyPhone);
       }
+      // A result booked through the care network belongs in this inbox only
+      // when this doctor ordered the test. A test the patient booked on their
+      // own stays in the patient's record (visible in the consented chart),
+      // but it is not pushed to every doctor who has access.
+      ensureLabOrders();
+      const myOrders = new Set(
+        store.labOrders.filter((item) => item.clinicianId === clinician.id).map((item) => item.id),
+      );
       const labs = [];
       for (const phone of phones) {
         const wallet = walletByPhone(phone);
         if (!wallet) continue;
         for (const record of wallet.records || []) {
           if (record.kind !== "lab") continue;
+          if (
+            record.labBookingId &&
+            clinician.role !== "admin" &&
+            !(record.labOrderId && myOrders.has(record.labOrderId))
+          ) {
+            continue;
+          }
           labs.push({
             ...record,
             patientPhone: phone,
@@ -2302,6 +2363,48 @@ export function createRoutes(deps) {
     }
 
     // --- Administration: cross-wallet operations snapshot -------------------
+
+    // Laboratory and pharmacy sign-ups wait here until an admin checks them.
+    if (method === "GET" && path === "/v1/admin/clinicians") {
+      const admin = requireAdmin(req, res);
+      if (!admin) return true;
+      const status = String(url.searchParams.get("status") || "pending").toLowerCase();
+      const items = Object.values(store.clinicians || {})
+        .filter((item) => item.role !== "admin")
+        .filter((item) => (status === "all" ? true : (item.approval?.status || "approved") === status))
+        .sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")))
+        .map((item) => ({ ...clinicianPublic(item), approval: item.approval || { status: "approved" }, createdAt: item.createdAt || null }));
+      send(res, 200, { clinicians: items });
+      return true;
+    }
+
+    const approvalMatch = path.match(/^\/v1\/admin\/clinicians\/([^/]+)\/(approve|reject)$/);
+    if (method === "POST" && approvalMatch) {
+      const admin = requireAdmin(req, res);
+      if (!admin) return true;
+      const target = findClinicianById(decodeURIComponent(approvalMatch[1]));
+      if (!target || target.role === "admin") {
+        send(res, 404, { error: "Account not found." });
+        return true;
+      }
+      const body = await readBody(req);
+      const approve = approvalMatch[2] === "approve";
+      target.approval = {
+        ...(target.approval || {}),
+        status: approve ? "approved" : "rejected",
+        decidedAt: new Date().toISOString(),
+        decidedBy: admin.id,
+        note: String(body.note || "").trim().slice(0, 240),
+      };
+      // A rejected lab or pharmacy disappears from patient searches at once.
+      if (!approve) {
+        if (target.labProfile) target.labProfile = { ...target.labProfile, published: false };
+        if (target.pharmacyProfile) target.pharmacyProfile = { ...target.pharmacyProfile, published: false };
+      }
+      persist();
+      send(res, 200, { clinician: { ...clinicianPublic(target), approval: target.approval } });
+      return true;
+    }
 
     if (method === "GET" && path === "/v1/admin/legal-holds") {
       const admin = requireAdmin(req, res);
@@ -2733,7 +2836,7 @@ export function createRoutes(deps) {
       if (!clinician) return true;
       const body = await readBody(req, MAX_MEDIA_JSON_BYTES);
       const fullName = pickText(body.fullName, clinician.fullName).trim();
-      const title = pickText(body.title, clinician.title || "Dr.").trim() || "Dr.";
+      const title = pickText(body.title, clinician.title || (clinician.role === "doctor" ? "Dr." : "")).trim();
       const specialty = pickText(body.specialty, clinician.specialty).trim();
       const facility = pickText(body.facility, clinician.facility).trim();
       const city = pickText(body.city, clinician.city).trim();
