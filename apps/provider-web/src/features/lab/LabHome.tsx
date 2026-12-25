@@ -613,19 +613,19 @@ function LabProfileEditor() {
               onChange={(e) => setField({ hours: { ...profile.hours, close: e.target.value } })}
             />
           </label>
-          <div className="span2 chipRow" role="group" aria-label={t("labWs.days")}>
+          <fieldset className="span2 dayChoices">
+            <legend>{t("labWs.days")}</legend>
             {DAY_KEYS.map((day) => (
-              <button
-                key={day}
-                type="button"
-                className={`chip${profile.hours.days.includes(day) ? " chipInfo" : ""}`}
-                aria-pressed={profile.hours.days.includes(day)}
-                onClick={() => toggleDay(day)}
-              >
+              <label key={day} className="checkboxRow">
+                <input
+                  type="checkbox"
+                  checked={profile.hours.days.includes(day)}
+                  onChange={() => toggleDay(day)}
+                />{" "}
                 {t(`labWs.day.${day}`)}
-              </button>
+              </label>
             ))}
-          </div>
+          </fieldset>
           <label>
             {t("labWs.slotCapacity")}
             <input

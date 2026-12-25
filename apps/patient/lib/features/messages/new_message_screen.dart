@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -195,7 +196,7 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '${doctor.specialty} · ${doctor.facility}',
+                                  '${context.l10n.specialtyLabel(doctor.specialty)} · ${doctor.facility}',
                                   style: GoogleFonts.manrope(
                                     color: AppColors.muted,
                                     fontWeight: FontWeight.w600,

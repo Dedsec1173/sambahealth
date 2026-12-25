@@ -82,6 +82,8 @@ void main() {
     expect(store.get(LocalStore.tokenKey), isNull);
     expect(session.state.signedIn, isFalse);
     expect(session.state.token, isEmpty);
+    expect(session.state.phone, isEmpty, reason: "another user must not see the previous phone on the PIN screen");
+    expect(session.state.fullName, isEmpty);
   });
 
   test('signOut everywhere uses the revoke-all endpoint', () async {

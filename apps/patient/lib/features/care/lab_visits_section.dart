@@ -11,6 +11,7 @@ import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
 import '../../data/models/care_network.dart';
 import '../../data/models/models.dart';
+import '../labs/labs_screen.dart';
 
 /// Upcoming laboratory visits booked by the patient or the companion.
 class LabVisitsSection extends ConsumerStatefulWidget {
@@ -95,23 +96,6 @@ class _LabVisitsSectionState extends ConsumerState<LabVisitsSection> {
     }
   }
 
-  String _statusLabel(String status, bool fr) {
-    switch (status) {
-      case 'requested':
-        return fr ? 'Demandé' : 'Requested';
-      case 'confirmed':
-        return fr ? 'Confirmé' : 'Confirmed';
-      case 'sample_received':
-        return fr ? 'Prélèvement reçu' : 'Sample received';
-      case 'result_ready':
-        return fr ? 'Résultat prêt' : 'Result ready';
-      case 'cancelled':
-        return fr ? 'Annulé' : 'Cancelled';
-      default:
-        return status;
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final fr = Localizations.localeOf(context).languageCode == 'fr';
@@ -193,7 +177,7 @@ class _LabVisitsSectionState extends ConsumerState<LabVisitsSection> {
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
-                            _statusLabel(booking.status, fr),
+                            labBookingStatusLabel(booking.status, fr),
                             style: GoogleFonts.manrope(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w800,

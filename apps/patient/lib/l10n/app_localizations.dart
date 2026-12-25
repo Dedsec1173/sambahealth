@@ -1880,6 +1880,48 @@ abstract class AppLocalizations {
   /// **'Hospital'**
   String get specialtyHospital;
 
+  /// No description provided for @specialtyCardiology.
+  ///
+  /// In en, this message translates to:
+  /// **'Cardiology'**
+  String get specialtyCardiology;
+
+  /// No description provided for @specialtyGeneralPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'General practice'**
+  String get specialtyGeneralPractice;
+
+  /// No description provided for @specialtyFamilyMedicine.
+  ///
+  /// In en, this message translates to:
+  /// **'Family medicine'**
+  String get specialtyFamilyMedicine;
+
+  /// No description provided for @specialtyPediatrics.
+  ///
+  /// In en, this message translates to:
+  /// **'Pediatrics'**
+  String get specialtyPediatrics;
+
+  /// No description provided for @specialtyObstetricsGynecology.
+  ///
+  /// In en, this message translates to:
+  /// **'Obstetrics & gynecology'**
+  String get specialtyObstetricsGynecology;
+
+  /// No description provided for @specialtyEmergencyMedicine.
+  ///
+  /// In en, this message translates to:
+  /// **'Emergency medicine'**
+  String get specialtyEmergencyMedicine;
+
+  /// No description provided for @specialtyOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Other'**
+  String get specialtyOther;
+
   /// No description provided for @verifyAccountTitle.
   ///
   /// In en, this message translates to:
@@ -1993,6 +2035,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Verification is required before you can sign in.'**
   String get verifyRequiredNote;
+
+  /// No description provided for @loginVerifyRequired.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.'**
+  String get loginVerifyRequired;
+
+  /// No description provided for @consultationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Consultation note'**
+  String get consultationNote;
+
+  /// No description provided for @appointmentQueuedOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Appointment request queued. It will send when the API is reachable.'**
+  String get appointmentQueuedOffline;
 
   /// No description provided for @verifyBannerTitle.
   ///

@@ -191,12 +191,14 @@ export function createMessaging({
     const appointments = Array.isArray(getStore().appointments)
       ? getStore().appointments
       : [];
+    const now = Date.now();
     return (
       appointments.find(
         (item) =>
           item.patientPhone === patientPhone &&
           item.clinicianId === clinicianId &&
-          item.status === 'negotiating',
+          item.status === 'negotiating' &&
+          (Date.parse(String(item.when || '')) > now || !Number.isFinite(Date.parse(String(item.when || '')))),
       ) || null
     );
   }

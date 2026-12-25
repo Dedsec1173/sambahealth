@@ -630,7 +630,12 @@ export function createRoutes(deps) {
       // A pharmacy sees requests sent to it plus those with no pharmacy chosen.
       const items = store.refillRequests
         .filter((item) => (status === "all" ? true : item.status === status))
-        .filter((item) => clinician.role !== "doctor" || roster.has(item.patientPhone))
+        .filter(
+          (item) =>
+            clinician.role !== "doctor" ||
+            (roster.has(item.patientPhone) &&
+              (!item.prescriberId || item.prescriberId === clinician.id)),
+        )
         .filter(
           (item) =>
             clinician.role !== "pharmacist" || !item.pharmacyId || item.pharmacyId === clinician.id,
@@ -672,6 +677,14 @@ export function createRoutes(deps) {
         });
         return true;
       }
+      if (
+        clinician.role === "doctor" &&
+        request.prescriberId &&
+        request.prescriberId !== clinician.id
+      ) {
+        send(res, 403, { error: "The patient sent this refill request to another doctor." });
+        return true;
+      }
       const action = refillDecide[2];
       const body = await readBody(req);
       const reason = String(body.reason || body.note || "").trim().slice(0, 240);
@@ -682,18 +695,54 @@ export function createRoutes(deps) {
       const wallet = walletByPhone(request.patientPhone);
       if (wallet) {
         const fr = String(wallet.patient?.language || "").toLowerCase().startsWith("fr");
-        careNetwork.postUpdateMessage(
-          request.patientPhone,
-          clinician.id,
+        const noticeBody =
           action === "fulfill"
             ? fr
               ? `Votre renouvellement pour ${request.medication} est prêt${request.delivery ? " et part en livraison" : ""}.`
               : `Your refill for ${request.medication} is ready${request.delivery ? " and on its way" : ""}.`
             : fr
               ? `Votre demande de renouvellement pour ${request.medication} n'a pas été acceptée${reason ? ` : ${reason}` : ""}.`
-              : `Your refill request for ${request.medication} was declined${reason ? `: ${reason}` : ""}.`,
+              : `Your refill request for ${request.medication} was declined${reason ? `: ${reason}` : ""}.`;
+        const noticeTitle =
+          action === "fulfill"
+            ? fr
+              ? "Renouvellement prêt"
+              : "Refill ready"
+            : fr
+              ? "Demande de renouvellement refusée"
+              : "Refill request declined";
+        careNetwork.postUpdateMessage(
+          request.patientPhone,
+          clinician.id,
+          noticeBody,
           { refillId: request.id, status: request.status },
         );
+        if (!Array.isArray(store.patientNotifications)) store.patientNotifications = [];
+        const nowIso = new Date().toISOString();
+        let settled = 0;
+        for (const item of store.patientNotifications) {
+          if (item.refillId !== request.id) continue;
+          item.title = noticeTitle;
+          item.body = noticeBody;
+          item.status = request.status;
+          item.readAt = item.readAt || nowIso;
+          settled += 1;
+        }
+        if (!settled && typeof careNetwork?.notifyPatient === "function") {
+          careNetwork.notifyPatient(
+            request.patientPhone,
+            noticeTitle,
+            noticeBody,
+            "refill",
+            "/medications",
+            { refillId: request.id, status: request.status },
+          );
+        }
+        for (const message of store.messages || []) {
+          if (message.meta?.refillId === request.id) {
+            message.meta = { ...message.meta, status: request.status };
+          }
+        }
         addLog(
           wallet,
           clinician.fullName,
@@ -746,23 +795,43 @@ export function createRoutes(deps) {
       return true;
     }
 
-    /** Refresh the bell-list copy for a visit after it is cancelled, declined or confirmed. */
-    function settleAppointmentNotifications(appointment, { title, body }) {
+    function walletLanguage(wallet) {
+      return String(wallet?.patient?.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+    }
+
+    /**
+     * Refresh the bell-list copy for a visit after it is cancelled, declined or
+     * confirmed. If the visit had no notification yet (for example a declined
+     * request), create one so the patient sees the decision and its reason.
+     */
+    function settleAppointmentNotifications(appointment, { title, body, status = "" }) {
       if (!Array.isArray(store.patientNotifications)) store.patientNotifications = [];
       const target = normalizePhone(appointment.patientPhone) || appointment.patientPhone;
       const nowIso = new Date().toISOString();
+      let updated = 0;
       for (const item of store.patientNotifications || []) {
         if (item.patientPhone !== target || item.appointmentId !== appointment.id) continue;
         item.title = title;
         item.body = body;
+        if (status) item.status = status;
         item.readAt = item.readAt || nowIso;
+        if (status === "declined") item.readAt = null;
         item.staleAt = nowIso;
+        updated += 1;
+      }
+      if (!updated && typeof careNetwork?.notifyPatient === "function") {
+        const route = `/messages/${encodeURIComponent(
+          appointment.threadId || threadIdFor(appointment.patientPhone, appointment.clinicianId),
+        )}`;
+        careNetwork.notifyPatient(appointment.patientPhone, title, body, "appointment", route, {
+          appointmentId: appointment.id,
+          ...(status ? { status } : {}),
+        });
       }
     }
 
     function appointmentLanguage(appointment) {
-      const wallet = walletByPhone(appointment.patientPhone);
-      return String(wallet?.patient?.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+      return walletLanguage(walletByPhone(appointment.patientPhone));
     }
 
     if (method === "GET" && path === "/v1/appointments") {
@@ -862,9 +931,13 @@ export function createRoutes(deps) {
       };
       store.appointments.unshift(appointment);
       syncWalletAppointment(wallet.auth.phone);
+      const fr = walletLanguage(wallet) === "fr";
+      const whenLabel = formatWhenLabel(appointment.when, fr ? "fr" : "en");
       const outsideNote = insideHours
         ? ""
-        : " This preferred time sits outside the doctor's published clinic hours, so please agree on another slot in chat.";
+        : fr
+          ? " Cette heure est en dehors des heures de consultation du médecin ; convenez d'un autre créneau dans la discussion."
+          : " This preferred time sits outside the doctor's published clinic hours, so please agree on another slot in chat.";
       const message = postAvailabilityMessage({
         patientPhone: wallet.auth.phone,
         clinicianId: clinician.id,
@@ -872,8 +945,9 @@ export function createRoutes(deps) {
         appointmentId: appointment.id,
         action: "propose",
         when: appointment.when,
-        body:
-          `I would like to book a visit for ${formatWhenLabel(appointment.when)}. Reason: ${reason}.${outsideNote} Can we agree on a time that works for you?`,
+        body: fr
+          ? `Je souhaite réserver une visite le ${whenLabel}. Motif : ${reason}.${outsideNote} Pouvons-nous convenir d'un horaire qui vous convient ?`
+          : `I would like to book a visit for ${whenLabel}. Reason: ${reason}.${outsideNote} Can we agree on a time that works for you?`,
       });
       addLog(
         wallet,
@@ -886,8 +960,9 @@ export function createRoutes(deps) {
         request: appointment,
         threadId,
         message: publicMessage(message),
-        policy:
-          "Your preferred time was sent to the doctor in Messages. Confirm the visit together in that chat.",
+        policy: fr
+          ? "Votre horaire préféré a été envoyé au médecin dans Messages. Confirmez le rendez-vous ensemble dans cette discussion."
+          : "Your preferred time was sent to the doctor in Messages. Confirm the visit together in that chat.",
         wallet: walletPayload(wallet),
       });
       return true;
@@ -953,6 +1028,8 @@ export function createRoutes(deps) {
         appointment.proposalNote = note;
         appointment.proposedBy = sender;
         appointment.proposedAt = new Date().toISOString();
+        const proposedFr = appointmentLanguage(appointment) === "fr";
+        const proposedWhen = formatWhenLabel(appointment.when, proposedFr ? "fr" : "en");
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
           clinicianId: appointment.clinicianId,
@@ -960,9 +1037,11 @@ export function createRoutes(deps) {
           appointmentId: appointment.id,
           action: "propose",
           when: appointment.when,
-          body:
-            `${asDoctor ? "I can offer" : "Could we try"} ${formatWhenLabel(appointment.when)} instead?` +
-            (note ? ` ${note}` : " Does that work?"),
+          body: proposedFr
+            ? `${asDoctor ? "Je peux proposer" : "Pouvons-nous essayer"} le ${proposedWhen} plutôt ?` +
+              (note ? ` ${note}` : " Cela vous convient-il ?")
+            : `${asDoctor ? "I can offer" : "Could we try"} ${proposedWhen} instead?` +
+              (note ? ` ${note}` : " Does that work?"),
         });
         syncWalletAppointment(appointment.patientPhone);
         const wallet = walletByPhone(appointment.patientPhone);
@@ -999,11 +1078,13 @@ export function createRoutes(deps) {
           }
         }
         const confirmedFr = appointmentLanguage(appointment) === "fr";
+        const confirmedWhen = formatWhenLabel(appointment.when, confirmedFr ? "fr" : "en");
         settleAppointmentNotifications(appointment, {
           title: confirmedFr ? "Rendez-vous confirmé" : "Visit confirmed",
           body: confirmedFr
-            ? `Votre rendez-vous avec ${appointment.clinician} est confirmé pour le ${formatWhenLabel(appointment.when)}.`
-            : `Your visit with ${appointment.clinician} is confirmed for ${formatWhenLabel(appointment.when)}.`,
+            ? `Votre rendez-vous avec ${appointment.clinician} est confirmé pour le ${confirmedWhen}.`
+            : `Your visit with ${appointment.clinician} is confirmed for ${confirmedWhen}.`,
+          status: "approved",
         });
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
@@ -1012,10 +1093,14 @@ export function createRoutes(deps) {
           appointmentId: appointment.id,
           action: "confirm",
           when: appointment.when,
-          body: asDoctor
-            ? `Confirmed. Your visit is set for ${formatWhenLabel(appointment.when)}.` +
+          body: confirmedFr
+            ? (asDoctor
+                ? `Confirmé. Votre visite est fixée au ${confirmedWhen}.`
+                : `J'accepte cet horaire. La visite est fixée au ${confirmedWhen}.`) +
               (note ? ` ${note}` : "")
-            : `I accept this time. The visit is set for ${formatWhenLabel(appointment.when)}.` +
+            : (asDoctor
+                ? `Confirmed. Your visit is set for ${confirmedWhen}.`
+                : `I accept this time. The visit is set for ${confirmedWhen}.`) +
               (note ? ` ${note}` : ""),
         });
         // Announce the visit now if a reminder stage is already open (a visit
@@ -1060,11 +1145,13 @@ export function createRoutes(deps) {
           }
         }
         const declinedFr = appointmentLanguage(appointment) === "fr";
+        const declinedWhen = formatWhenLabel(appointment.when, declinedFr ? "fr" : "en");
         settleAppointmentNotifications(appointment, {
           title: declinedFr ? "Demande de rendez-vous refusée" : "Visit request declined",
           body: declinedFr
-            ? `Le docteur ${appointment.clinician} a refusé le rendez-vous du ${formatWhenLabel(appointment.when)}${note ? ` : ${note}` : "."}`
-            : `Dr ${appointment.clinician} declined the visit on ${formatWhenLabel(appointment.when)}${note ? `: ${note}` : "."}`,
+            ? `Le docteur ${appointment.clinician} a refusé le rendez-vous du ${declinedWhen}${note ? ` : ${note}` : "."}`
+            : `Dr ${appointment.clinician} declined the visit on ${declinedWhen}${note ? `: ${note}` : "."}`,
+          status: "declined",
         });
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
@@ -1073,9 +1160,11 @@ export function createRoutes(deps) {
           appointmentId: appointment.id,
           action: "decline",
           when: appointment.when,
-          body:
-            `I cannot take this visit request` +
-            (note ? `: ${note}` : ". Please propose another day or doctor."),
+          body: declinedFr
+            ? `Je ne peux pas accepter cette demande de rendez-vous` +
+              (note ? ` : ${note}` : ". Proposez un autre jour ou un autre médecin.")
+            : `I cannot take this visit request` +
+              (note ? `: ${note}` : ". Please propose another day or doctor."),
         });
         syncWalletAppointment(appointment.patientPhone);
         const wallet = walletByPhone(appointment.patientPhone);
@@ -1129,11 +1218,13 @@ export function createRoutes(deps) {
         }
       }
       const cancelledFr = appointmentLanguage(appointment) === "fr";
+      const cancelledWhen = formatWhenLabel(appointment.when, cancelledFr ? "fr" : "en");
       settleAppointmentNotifications(appointment, {
         title: cancelledFr ? "Rendez-vous annulé" : "Visit cancelled",
         body: cancelledFr
-          ? `Votre rendez-vous avec ${appointment.clinician} du ${formatWhenLabel(appointment.when)} a été annulé.`
-          : `Your visit with ${appointment.clinician} on ${formatWhenLabel(appointment.when)} was cancelled.`,
+          ? `Votre rendez-vous avec ${appointment.clinician} du ${cancelledWhen} a été annulé.`
+          : `Your visit with ${appointment.clinician} on ${cancelledWhen} was cancelled.`,
+        status: "cancelled",
       });
       const message = postAvailabilityMessage({
         patientPhone: appointment.patientPhone,
@@ -1142,9 +1233,13 @@ export function createRoutes(deps) {
         appointmentId: appointment.id,
         action: "cancel",
         when: appointment.when,
-        body: asDoctor
-          ? `The visit on ${formatWhenLabel(appointment.when)} was cancelled.`
-          : `I cancelled the visit for ${formatWhenLabel(appointment.when)}.`,
+        body: cancelledFr
+          ? asDoctor
+            ? `La visite du ${cancelledWhen} a été annulée.`
+            : `J'ai annulé la visite du ${cancelledWhen}.`
+          : asDoctor
+            ? `The visit on ${cancelledWhen} was cancelled.`
+            : `I cancelled the visit for ${cancelledWhen}.`,
       });
       syncWalletAppointment(appointment.patientPhone);
       const wallet = walletByPhone(appointment.patientPhone);
@@ -1910,7 +2005,12 @@ export function createRoutes(deps) {
       const rosterPhones = new Set(links.map((item) => item.patientPhone));
       const pendingRefills = store.refillRequests.filter((item) => {
         if (item.status !== "pending") return false;
-        if (clinician.role === "doctor") return rosterPhones.has(item.patientPhone);
+        if (clinician.role === "doctor") {
+          return (
+            rosterPhones.has(item.patientPhone) &&
+            (!item.prescriberId || item.prescriberId === clinician.id)
+          );
+        }
         if (clinician.role === "pharmacist") {
           return !item.pharmacyId || item.pharmacyId === clinician.id;
         }
@@ -3797,7 +3897,10 @@ export function createRoutes(deps) {
           addLog(account.wallet, account.wallet.patient.fullName, "Sign in blocked: account not verified");
           persist();
           send(res, 403, {
-            error: "Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.",
+            error:
+              walletLanguage(account.wallet) === "fr"
+                ? "Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez Envoyer un code à 6 chiffres pour vous connecter et vérifier."
+                : "Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.",
             code: "VERIFICATION_REQUIRED",
           });
           return true;
@@ -4423,7 +4526,7 @@ export function createRoutes(deps) {
       const event = {
         id: randomUUID(),
         kind: "visit",
-        title: "Consultation note",
+        title: walletLanguage(wallet) === "fr" ? "Note de consultation" : "Consultation note",
         subtitle: link?.relationship ? `${link.relationship} clinician` : "Clinician update",
         facility: body.facility || clinician.facility || "Clinic",
         actor: body.actor || clinician.fullName,

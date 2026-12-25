@@ -984,6 +984,27 @@ class AppLocalizationsFr extends AppLocalizations {
   String get specialtyHospital => 'Hôpital';
 
   @override
+  String get specialtyCardiology => 'Cardiologie';
+
+  @override
+  String get specialtyGeneralPractice => 'Médecine générale';
+
+  @override
+  String get specialtyFamilyMedicine => 'Médecine de famille';
+
+  @override
+  String get specialtyPediatrics => 'Pédiatrie';
+
+  @override
+  String get specialtyObstetricsGynecology => 'Gynécologie-obstétrique';
+
+  @override
+  String get specialtyEmergencyMedicine => 'Médecine d\'urgence';
+
+  @override
+  String get specialtyOther => 'Autre';
+
+  @override
   String get verifyAccountTitle => 'Vérifiez votre compte';
 
   @override
@@ -1046,6 +1067,17 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String get verifyRequiredNote =>
       'La vérification est obligatoire avant de vous connecter.';
+
+  @override
+  String get loginVerifyRequired =>
+      'Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez Envoyer un code à 6 chiffres pour vous connecter et vérifier.';
+
+  @override
+  String get consultationNote => 'Note de consultation';
+
+  @override
+  String get appointmentQueuedOffline =>
+      'Demande de rendez-vous mise en attente. Elle sera envoyée dès que le service sera disponible.';
 
   @override
   String get verifyBannerTitle => 'Vérifiez votre compte';

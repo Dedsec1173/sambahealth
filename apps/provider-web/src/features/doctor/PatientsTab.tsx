@@ -91,6 +91,7 @@ export function PatientsTab({
   });
   const [linkBusy, setLinkBusy] = useState(false);
   const [linkMessage, setLinkMessage] = useState<string | null>(null);
+  const [linkError, setLinkError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [vitals, setVitals] = useState({ bloodType: "", heightCm: "", weightKg: "" });
@@ -190,6 +191,7 @@ export function PatientsTab({
     event.preventDefault();
     setLinkBusy(true);
     setLinkMessage(null);
+    setLinkError(null);
     setError(null);
     try {
       await api.linkPatient({
@@ -205,7 +207,19 @@ export function PatientsTab({
       onChanged();
       setSection("summary");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("doctor.linkError"));
+      const raw = err instanceof Error ? err.message : "";
+      const lower = raw.toLowerCase();
+      const message =
+        lower.includes("inactive") || lower.includes("not found")
+          ? t("doctor.shareCodeInactive")
+          : lower.includes("expired")
+            ? t("doctor.shareCodeExpired")
+            : lower.includes("matches that share code")
+              ? t("doctor.shareCodeUnknown")
+              : lower.includes("not a doctor access")
+                ? t("doctor.shareCodeWrongRole")
+                : raw || t("doctor.linkError");
+      setLinkError(message);
     } finally {
       setLinkBusy(false);
     }
@@ -305,6 +319,16 @@ export function PatientsTab({
       <button className="btn btnPrimary span2" type="submit" disabled={linkBusy}>
         {linkBusy ? t("doctor.linking") : t("doctor.openRelationship")}
       </button>
+      {linkError ? (
+        <p className="chip chipAlert span2" role="alert">
+          {linkError}
+        </p>
+      ) : null}
+      {linkMessage ? (
+        <p className="chip chipInfo span2" role="status">
+          {linkMessage}
+        </p>
+      ) : null}
     </form>
   );
 
@@ -330,7 +354,6 @@ export function PatientsTab({
           <Card kicker={t("doctor.careKicker")} title={t("doctor.careTitle")} className="emptyCareFormCard">
             <p className="muted">{t("doctor.careHint")}</p>
             {linkFormFields}
-            {linkMessage ? <p className="chip chipInfo">{linkMessage}</p> : null}
           </Card>
         </section>
       </div>

@@ -279,7 +279,7 @@ class VisitsHubScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              visits[i].title,
+                              l10n.recordTitle(visits[i].title),
                               style: GoogleFonts.manrope(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15,

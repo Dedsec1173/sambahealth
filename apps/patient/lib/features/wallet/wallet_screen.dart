@@ -964,7 +964,7 @@ class _AppointmentCard extends StatelessWidget {
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    slot.specialty,
+                    l10n.specialtyLabel(slot.specialty),
                     style: GoogleFonts.manrope(
                       color: AppColors.mint.withValues(alpha: 0.9),
                       fontSize: 13.5,
@@ -1060,7 +1060,7 @@ class _VisitPreview extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           Text(
-            event.title,
+            context.l10n.recordTitle(event.title),
             style: GoogleFonts.manrope(
               fontWeight: FontWeight.w800,
               fontSize: 17,

@@ -23,6 +23,14 @@ function nextOpenDay() {
   }
 }
 
+function nextDoctorDay() {
+  for (let i = 1; i <= 7; i++) {
+    const d = new Date(Date.now() + i * 86400000 + 3600000);
+    const weekday = d.getUTCDay();
+    if (weekday !== 0 && weekday !== 6) return d.toISOString().slice(0, 10);
+  }
+}
+
 function toolCall(name, args) {
   return { role: "assistant", content: null, tool_calls: [{ id: `c-${name}-${Math.random()}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] };
 }
@@ -49,6 +57,24 @@ function decide(body) {
     }
     if (!names.includes("set_reminder")) return toolCall("set_reminder", { text: "Fast before the blood test", time: "20:00", repeat: "daily", kind: "lab" });
     return { role: "assistant", content: "I booked your blood test at Bonanjo and set a reminder. The lab will confirm." };
+  }
+  if (/book.*(?:doctor|visit)|visit with/i.test(prompt)) {
+    if (!names.includes("find_doctors")) return toolCall("find_doctors", { query: "Nkomo" });
+    const doctors = tools.find((t) => t.tool === "find_doctors")?.doctors || [];
+    const doctor = doctors.find((d) => /nkomo/i.test(d.name)) || doctors[0];
+    if (!names.includes("get_doctor_slots")) {
+      return toolCall("get_doctor_slots", { doctor_id: doctor.id, date: nextDoctorDay() });
+    }
+    if (!names.includes("book_doctor_visit")) {
+      const slots = tools.find((t) => t.tool === "get_doctor_slots")?.slots || [];
+      const slot = slots[0];
+      return toolCall("book_doctor_visit", {
+        doctor_id: doctor.id,
+        when: slot?.when || slot?.iso,
+        reason: "Follow-up visit",
+      });
+    }
+    return { role: "assistant", content: "Your visit request was created; the doctor will confirm the time in Messages." };
   }
   if (/renew|Zestoretic/i.test(prompt)) {
     if (/Zestoretic/.test(prompt)) {
@@ -158,6 +184,21 @@ try {
   ok("the refill tool refused, nothing was claimed as done, and a message button is offered");
   assert.match(t3.json.reply, /lisinopril/);
   ok("the reply still explains the medicine instead of a dead end");
+
+  const t4 = await call("POST", "/v1/companion", {
+    token: patient,
+    body: { prompt: "Book a visit with Dr. Nkomo for a follow-up" },
+  });
+  assert.equal(t4.status, 200, t4.text);
+  assert.ok(t4.json.toolsUsed.includes("book_doctor_visit"), "the agent used the real booking tool");
+  assert.ok(t4.json.actions.some((a) => a.type === "appointment"), "an appointment action is returned");
+  const appointments = await call("GET", "/v1/appointments", { token: patient });
+  assert.ok(
+    appointments.json.appointments.some(
+      (item) => item.status === "negotiating" && /nkomo/i.test(item.clinician || item.clinicianId),
+    ),
+    "a real appointment request was created by the companion",
+  );
 
   const nudges = await call("GET", "/v1/companion/nudges", { token: patient });
   ok(`nudges: ${nudges.json.nudges.map((n) => n.kind).join(", ") || "(none)"}`);

@@ -56,6 +56,12 @@ test("agent tools are offered only when patient actions are wired in", async () 
     assert.ok(names.includes(wanted), `${wanted} is offered`);
   }
   assert.equal(names.length, COMPANION_TOOLS.length + AGENT_TOOLS.length);
+  const refillTool = agent.calls[0].tools.find((tool) => tool.function.name === "request_refill");
+  assert.deepEqual(
+    refillTool.function.parameters.required,
+    ["medication", "pharmacy_id"],
+    "a refill tool call must name the pharmacy the patient chose",
+  );
   assert.match(agent.calls[0].messages[0].content, /AGENT MODE/);
 });
 
@@ -144,4 +150,6 @@ test("the agent prompt carries Douala time and the never-a-dead-end rule", () =>
   assert.match(prompt, /Monday 2030-01-07 08:00/);
   assert.match(prompt, /not in the catalog/);
   assert.match(prompt, /search_pharmacies/);
+  assert.match(prompt, /Never pick a pharmacy for the patient/);
+  assert.match(prompt, /book_doctor_visit/);
 });

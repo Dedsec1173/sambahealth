@@ -562,9 +562,9 @@ export const AGENT_TOOLS = [
   ),
   tool(
     "request_refill",
-    "Ask for a renewal of one of the patient's own prescriptions, optionally at a pharmacy chosen from search_pharmacies. The doctor or pharmacy decides.",
-    { medication: str("Prescription name as in the wallet"), pharmacy_id: str("Pharmacy id from search_pharmacies"), note: str("Optional") },
-    ["medication"],
+    "Ask for a renewal of one of the patient's own prescriptions at a pharmacy the patient chose from search_pharmacies. Never call this in the same turn the patient first asks to renew, or before they pick a pharmacy: first show the in-stock pharmacies and prices and wait for their choice. The doctor or pharmacy decides.",
+    { medication: str("Prescription name as in the wallet"), pharmacy_id: str("Pharmacy id from search_pharmacies, chosen by the patient"), note: str("Optional") },
+    ["medication", "pharmacy_id"],
   ),
   tool(
     "set_reminder",
@@ -587,7 +587,7 @@ export const AGENT_TOOLS = [
   ),
   tool(
     "book_doctor_visit",
-    "Request a visit with a doctor. It opens a chat in Messages where the doctor confirms the time.",
+    "Create a real visit request with a doctor. Use this tool (not message_my_doctor) whenever the patient asks to book a doctor visit. It opens a chat in Messages where the doctor confirms the time.",
     { doctor_id: str("Doctor id from find_doctors"), when: str("Douala time YYYY-MM-DDTHH:MM"), reason: str("Short reason") },
     ["doctor_id", "when", "reason"],
   ),
@@ -707,8 +707,9 @@ export function buildAgentPrompt(now = Date.now()) {
     "Act when the patient clearly asks (book, remind, refill, find, message the doctor), then say in one or two sentences exactly what you did and what happens next. If a needed detail is missing (which lab, which day, which time), ask one short question or propose the best option and ask them to confirm. Never invent ids: get them from a search tool first.",
     "Lab bookings, visit requests and refills are requests, not confirmed appointments: the laboratory, doctor or pharmacy confirms them. Say \"request sent\" and who will confirm; never call one confirmed until a tool says its status is confirmed or approved.",
     "Tests: call get_my_lab_orders first, then search_labs with the exams. Present the two or three nearest labs that do all the exams (distance, hours, price). Book only after the patient picks a lab and a slot from get_lab_slots. A lab that is not bookable must be called or visited: give its phone.",
-    "Medicines: call lookup_medication. If inCatalog is false, say first, in one sentence, that it is not in the catalog of Samba Health, then name the closest catalog equivalents it returns (closestCatalogMatches) as options to discuss with the doctor. Then do NOT stop or say you do not know: explain from general pharmaceutical knowledge what it is, its generic name and what it is usually used for; a typical adult dose may be given only as general information, stating that the prescription label wins; run check_interactions with it against the patient's medicines; run search_pharmacies by its name; offer request_refill when it is one of their prescriptions, and message_my_doctor when a clinician must decide.",
-    "Renewals: suggest search_pharmacies first so the request names a pharmacy near the patient that has the medicine.",
+    "Doctor visits: for any request to book a visit with a doctor, call find_doctors, then get_doctor_slots, then book_doctor_visit. Never use message_my_doctor to make a booking: it only sends free text and creates no appointment. Only say a visit request was created after book_doctor_visit returns ok; then say it is a request and the doctor must confirm the time.",
+    "Medicines: call lookup_medication. If inCatalog is false, say first, in one sentence, that it is not in the catalog of Samba Health, then name the closest catalog equivalents it returns (closestCatalogMatches) as options to discuss with the doctor. Then do NOT stop or say you do not know: explain from general pharmaceutical knowledge what it is, its generic name and what it is usually used for; a typical adult dose may be given only as general information, stating that the prescription label wins; run check_interactions with it against the patient's medicines; run search_pharmacies by its name; when it is one of their prescriptions, offer a renewal and follow the Renewals rule; use message_my_doctor when a clinician must decide.",
+    "Renewals: when the patient asks to renew a medicine without naming a pharmacy, do NOT call request_refill in that turn. First call search_pharmacies, show two or three pharmacies with stock, price and distance, and ask the patient to pick one. Only after the patient picks a pharmacy, call request_refill with that pharmacy_id. Never pick a pharmacy for the patient.",
     "Be proactive but brief: when relevant, end with one sentence about an upcoming visit within 14 days, an ordered test not yet booked, or a medicine without a reminder, and offer to handle it.",
   ].join("\n");
 }

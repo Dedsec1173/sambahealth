@@ -969,6 +969,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get specialtyHospital => 'Hospital';
 
   @override
+  String get specialtyCardiology => 'Cardiology';
+
+  @override
+  String get specialtyGeneralPractice => 'General practice';
+
+  @override
+  String get specialtyFamilyMedicine => 'Family medicine';
+
+  @override
+  String get specialtyPediatrics => 'Pediatrics';
+
+  @override
+  String get specialtyObstetricsGynecology => 'Obstetrics & gynecology';
+
+  @override
+  String get specialtyEmergencyMedicine => 'Emergency medicine';
+
+  @override
+  String get specialtyOther => 'Other';
+
+  @override
   String get verifyAccountTitle => 'Verify your account';
 
   @override
@@ -1030,6 +1051,17 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get verifyRequiredNote =>
       'Verification is required before you can sign in.';
+
+  @override
+  String get loginVerifyRequired =>
+      'Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.';
+
+  @override
+  String get consultationNote => 'Consultation note';
+
+  @override
+  String get appointmentQueuedOffline =>
+      'Appointment request queued. It will send when the API is reachable.';
 
   @override
   String get verifyBannerTitle => 'Verify your account';

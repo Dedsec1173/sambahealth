@@ -223,11 +223,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
       if (!ref.read(walletProvider).apiReachable) {
         setState(() => _busy = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Appointment request queued. It will send when the API is reachable.',
-            ),
-          ),
+          SnackBar(content: Text(l10n.appointmentQueuedOffline)),
         );
         return;
       }
@@ -236,11 +232,7 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
           : result.appointment.threadId;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-            result.policy.isNotEmpty
-                ? result.policy
-                : l10n.preferredTimeSent(doctor.displayName),
-          ),
+          content: Text(l10n.preferredTimeSent(doctor.displayName)),
         ),
       );
       if (threadId.isNotEmpty) {

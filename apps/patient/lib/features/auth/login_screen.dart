@@ -173,10 +173,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     } catch (error) {
       if (!mounted) return;
       final message = '$error'.replaceFirst('Exception: ', '');
+      final needsVerification =
+          message.contains('Verify your phone or email') ||
+          message.contains('Vérifiez votre téléphone') ||
+          message.contains('VERIFICATION_REQUIRED');
       setState(() {
-        _error = message;
-        _needsVerification = message.contains('Verify your phone or email') ||
-            message.contains('VERIFICATION_REQUIRED');
+        _error = needsVerification ? context.l10n.loginVerifyRequired : message;
+        _needsVerification = needsVerification;
         _busy = false;
       });
     }
@@ -235,7 +238,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final l10n = context.l10n;
     final session = ref.watch(sessionProvider);
     final locale = ref.watch(localeControllerProvider);
-    if (!_seeded && session.phone.isNotEmpty) {
+    if (!_seeded && session.signedIn && session.phone.isNotEmpty) {
       _identifier.text = session.phone;
       _seeded = true;
     }

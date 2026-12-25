@@ -222,6 +222,29 @@ export function createCareNetwork({
   }
 
   /**
+   * Keep only the latest notification for one lab booking. The new status
+   * replaces the previous one, so an old "Prélèvement demandé" or "Échantillon
+   * reçu" never sits next to the result or the cancellation.
+   */
+  function replaceLabNotification(phone, bookingId, title, text, status, route = '/labs') {
+    ensureCollections();
+    const target = normalizePhone(phone) || phone;
+    const oldIds = new Set(
+      store()
+        .patientNotifications.filter(
+          (item) => item.patientPhone === target && item.labBookingId === bookingId,
+        )
+        .map((item) => item.id),
+    );
+    notifyPatient(phone, title, text, 'lab', route, { labBookingId: bookingId, status });
+    if (oldIds.size) {
+      store().patientNotifications = store().patientNotifications.filter(
+        (item) => !oldIds.has(item.id),
+      );
+    }
+  }
+
+  /**
    * An in-app update in the patient's Messages, in the conversation with the
    * lab, pharmacy or doctor it concerns. Push alone is not enough: most
    * patients have no registered device, so the update must also be visible
@@ -615,19 +638,19 @@ export function createCareNetwork({
       `Booked ${exams.map((item) => item.name).join(', ')} at ${booking.labName}`,
     );
     const fr = languageOf(wallet) === 'fr';
-    notifyPatient(
+    const whenLabel = formatWhenLabel(booking.when, fr ? 'fr' : 'en');
+    replaceLabNotification(
       phone,
+      booking.id,
       fr ? (lab.reference ? 'Prélèvement confirmé' : 'Prélèvement demandé') : (lab.reference ? 'Lab visit confirmed' : 'Lab booking requested'),
       fr
         ? lab.reference
-          ? `Votre prélèvement chez ${booking.labName} est confirmé pour le ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
-          : `${booking.labName} doit confirmer votre prélèvement du ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
+          ? `Votre prélèvement chez ${booking.labName} est confirmé pour le ${whenLabel}. Suivez-le dans Laboratoires.`
+          : `${booking.labName} doit confirmer votre prélèvement du ${whenLabel}. Suivez-le dans Laboratoires.`
         : lab.reference
-          ? `Your sample collection at ${booking.labName} is confirmed for ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`
-          : `${booking.labName} must confirm your sample collection on ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`,
-      'lab',
-      '/labs',
-      { labBookingId: booking.id },
+          ? `Your sample collection at ${booking.labName} is confirmed for ${whenLabel}. Follow it in Laboratories.`
+          : `${booking.labName} must confirm your sample collection on ${whenLabel}. Follow it in Laboratories.`,
+      status,
     );
     persist();
     return { ok: true, booking: publicBooking(booking) };
@@ -645,6 +668,25 @@ export function createCareNetwork({
     booking.status = 'cancelled';
     booking.updatedAt = new Date().toISOString();
     booking.history.push({ status: 'cancelled', at: booking.updatedAt, by: 'patient' });
+    const fr = languageOf(wallet) === 'fr';
+    const examNames = booking.exams.map((item) => (fr ? item.nameFr || item.name : item.name)).join(', ');
+    const whenLabel = formatWhenLabel(booking.when, fr ? 'fr' : 'en');
+    replaceLabNotification(
+      booking.patientPhone,
+      booking.id,
+      fr ? 'Prélèvement annulé' : 'Lab visit cancelled',
+      fr
+        ? `Votre prélèvement (${examNames}) chez ${booking.labName} du ${whenLabel} est annulé.`
+        : `Your sample collection (${examNames}) at ${booking.labName} on ${whenLabel} was cancelled.`,
+      'cancelled',
+    );
+    const updateText = fr
+      ? `Votre prélèvement (${examNames}) du ${whenLabel} est annulé.`
+      : `Your sample collection (${examNames}) on ${whenLabel} was cancelled.`;
+    postUpdateMessage(booking.patientPhone, booking.labId, updateText, {
+      labBookingId: booking.id,
+      status: 'cancelled',
+    });
     addLog(wallet, wallet.patient.fullName, `Cancelled lab booking at ${booking.labName}`);
     persist();
     return { ok: true, booking: publicBooking(booking) };
@@ -670,6 +712,17 @@ export function createCareNetwork({
     const nowIso = new Date().toISOString();
     const wallet = walletByPhone(booking.patientPhone);
     const fr = languageOf(wallet) === 'fr';
+    const whenLabel = formatWhenLabel(booking.when, fr ? 'fr' : 'en');
+    const visitAt = Date.parse(String(booking.when || ''));
+    if ((action === 'sample' || action === 'result') && Number.isFinite(visitAt) && Date.now() < visitAt) {
+      return {
+        ok: false,
+        status: 409,
+        error: fr
+          ? `Ce prélèvement est prévu le ${whenLabel}. Vous ne pouvez pas enregistrer l'échantillon ou les résultats avant cette heure.`
+          : `This visit is booked for ${whenLabel}. You cannot record the sample or results before that time.`,
+      };
+    }
 
     if (action === 'result') {
       const parsed = normalizeLabResult(body);
@@ -701,15 +754,19 @@ export function createCareNetwork({
           data: pdf.file.data,
           createdAt: nowIso,
         });
-        details.Report = `PDF attached (${pdf.file.name})`;
+        details.Report = fr
+          ? `PDF joint (${pdf.file.name})`
+          : `PDF attached (${pdf.file.name})`;
       }
-      const title = booking.exams.map((item) => item.name).join(', ') || 'Laboratory result';
+      const title =
+        booking.exams.map((item) => (fr ? item.nameFr || item.name : item.name)).join(', ') ||
+        (fr ? 'Résultat de laboratoire' : 'Laboratory result');
       const sampleDate = booking.sampleAt || booking.when || nowIso;
       const record = {
         id: randomUUID(),
         kind: 'lab',
         title,
-        subtitle: `Result from ${booking.labName}`,
+        subtitle: fr ? `Résultat de ${booking.labName}` : `Result from ${booking.labName}`,
         facility: booking.labName,
         actor: clinician.fullName || booking.labName,
         // The clinical date is the sample date; postedAt keeps the upload time.
@@ -740,47 +797,48 @@ export function createCareNetwork({
         }
       }
       addLog(wallet, record.actor, `Uploaded ${title}`);
-      notifyPatient(
+      replaceLabNotification(
         booking.patientPhone,
+        booking.id,
         fr ? 'Résultats disponibles' : 'Results ready',
         fr
           ? `Vos résultats de ${booking.labName} sont dans votre dossier Samba Health.`
           : `Your results from ${booking.labName} are in your Samba Health record.`,
-        'lab',
+        'completed',
         `/records/${record.id}`,
       );
     } else if (action === 'confirm') {
-      notifyPatient(
+      replaceLabNotification(
         booking.patientPhone,
+        booking.id,
         fr ? 'Prélèvement confirmé' : 'Lab visit confirmed',
         fr
-          ? `${booking.labName} confirme votre prélèvement le ${formatWhenLabel(booking.when)}.`
-          : `${booking.labName} confirmed your sample collection on ${formatWhenLabel(booking.when)}.`,
-        'lab',
-        '/labs',
+          ? `${booking.labName} confirme votre prélèvement le ${whenLabel}.`
+          : `${booking.labName} confirmed your sample collection on ${whenLabel}.`,
+        'confirmed',
       );
     } else if (action === 'sample') {
       booking.sampleAt = nowIso;
-      notifyPatient(
+      replaceLabNotification(
         booking.patientPhone,
+        booking.id,
         fr ? 'Échantillon reçu' : 'Sample received',
         fr
           ? `${booking.labName} a reçu votre échantillon. Les résultats arrivent bientôt dans votre dossier.`
           : `${booking.labName} received your sample. The results will arrive in your record soon.`,
-        'lab',
-        '/labs',
+        'sample_received',
       );
     } else if (action === 'decline') {
       const reason = String(body.reason || '').trim().slice(0, 200);
       booking.declineReason = reason;
-      notifyPatient(
+      replaceLabNotification(
         booking.patientPhone,
+        booking.id,
         fr ? 'Prélèvement non confirmé' : 'Lab visit declined',
         fr
           ? `${booking.labName} ne peut pas vous recevoir${reason ? ` : ${reason}` : ''}. Choisissez un autre laboratoire dans Samba Health.`
           : `${booking.labName} cannot take this booking${reason ? `: ${reason}` : ''}. Choose another laboratory in Samba Health.`,
-        'lab',
-        '/labs',
+        'declined',
       );
     }
     booking.status = move.to;
@@ -789,8 +847,8 @@ export function createCareNetwork({
     const examNames = booking.exams.map((item) => (fr ? item.nameFr || item.name : item.name)).join(', ');
     const updateText = {
       confirm: fr
-        ? `Votre prélèvement (${examNames}) est confirmé pour le ${formatWhenLabel(booking.when)}.`
-        : `Your sample collection (${examNames}) is confirmed for ${formatWhenLabel(booking.when)}.`,
+        ? `Votre prélèvement (${examNames}) est confirmé pour le ${whenLabel}.`
+        : `Your sample collection (${examNames}) is confirmed for ${whenLabel}.`,
       decline: fr
         ? `Nous ne pouvons pas vous recevoir pour ${examNames}${booking.declineReason ? ` : ${booking.declineReason}` : ''}. Choisissez un autre laboratoire dans Samba Health.`
         : `We cannot take your booking for ${examNames}${booking.declineReason ? `: ${booking.declineReason}` : ''}. Please choose another laboratory in Samba Health.`,
@@ -901,14 +959,7 @@ export function createCareNetwork({
     };
   }
 
-  /**
-   * Create a refill request, optionally attached to a pharmacy.
-   * `medication` (free text) is accepted when no `recordId` is given, so the
-   * assistant can say "refill my Amlor" and still reach the right record.
-   */
-  function createRefill(wallet, input = {}) {
-    if (!wallet?.patient) return { ok: false, status: 404, error: 'No patient wallet yet. Register first.' };
-    ensureRefills();
+  function findRefillRecord(wallet, input = {}) {
     const records = (wallet.records || []).filter((item) => item.kind === 'prescription');
     let record = input.recordId ? records.find((item) => item.id === String(input.recordId)) : null;
     if (!record && input.medication) {
@@ -919,6 +970,53 @@ export function createCareNetwork({
         (med ? records.find((item) => findMedication(item.title)?.id === med.id) : null) ||
         null;
     }
+    return record || null;
+  }
+
+  /**
+   * The doctor who wrote the prescription, so the refill goes to the right
+   * conversation. Match the name shown on the record first (the patient sees
+   * "prescribed by X"), then the stored clinician id, then the care team.
+   */
+  function prescriberForRecord(wallet, record) {
+    const clean = (value) =>
+      foldText(String(value || ''))
+        .replace(/^(dr|doctor|docteur)\.?\s+/, '')
+        .trim();
+    const actorName = clean(record.actor || record.details?.Clinician || '');
+    const doctors = Object.values(store().clinicians || {}).filter(
+      (item) => item?.role === 'doctor' && !item.closedAt,
+    );
+    const byName = actorName
+      ? doctors.find((item) => clean(item.fullName) === actorName) ||
+        doctors.find((item) => {
+          const full = clean(item.fullName);
+          return full && (full.includes(actorName) || actorName.includes(full));
+        })
+      : null;
+    if (byName) return byName;
+    const storedId = String(record.details?.ClinicianId || record.clinicianId || '');
+    const stored = storedId ? findClinicianById(storedId) : null;
+    if (stored && !stored.closedAt && ['doctor', 'admin'].includes(stored.role)) return stored;
+    const team = patientCareTeam(wallet.auth.phone) || [];
+    const teamDoctor = team.find((item) => item.role === 'doctor') || team.find((item) => findClinicianById(item.id));
+    if (teamDoctor?.id) return findClinicianById(teamDoctor.id) || teamDoctor;
+    return (
+      Object.values(store().clinicians || {}).find(
+        (item) => item?.role === 'doctor' && !item.closedAt && isApproved(item),
+      ) || null
+    );
+  }
+
+  /**
+   * Create a refill request, optionally attached to a pharmacy.
+   * `medication` (free text) is accepted when no `recordId` is given, so the
+   * assistant can say "refill my Amlor" and still reach the right record.
+   */
+  function createRefill(wallet, input = {}) {
+    if (!wallet?.patient) return { ok: false, status: 404, error: 'No patient wallet yet. Register first.' };
+    ensureRefills();
+    const record = findRefillRecord(wallet, input);
     if (!record) {
       return {
         ok: false,
@@ -938,6 +1036,7 @@ export function createCareNetwork({
       pharmacy = pharmacyForRefill(input.pharmacyId);
       if (!pharmacy) return { ok: false, status: 404, error: 'That pharmacy was not found.' };
     }
+    const prescriber = prescriberForRecord(wallet, record);
     const request = {
       id: randomUUID(),
       patientPhone: wallet.auth.phone,
@@ -947,7 +1046,7 @@ export function createCareNetwork({
       medication: record.title,
       dose: record.subtitle || record.details?.Dose || '',
       facility: record.facility || '',
-      prescribedBy: record.actor || '',
+      prescribedBy: record.actor || prescriber?.fullName || '',
       note: String(input.note || '').trim().slice(0, 240),
       pharmacyId: pharmacy?.id || null,
       pharmacyName: pharmacy?.name || '',
@@ -966,13 +1065,7 @@ export function createCareNetwork({
         ? ` à ${pharmacy.name}${request.delivery ? ' (livraison demandée)' : ''}`
         : ` to ${pharmacy.name}${request.delivery ? ' (delivery requested)' : ''}`
       : '';
-    let prescriberId = String(record.details?.ClinicianId || record.clinicianId || '');
-    if (!prescriberId || !findClinicianById(prescriberId)) {
-      const team = patientCareTeam(wallet.auth.phone) || [];
-      const doctor = team.find((item) => item.role === 'doctor') ||
-        team.find((item) => findClinicianById(item.id));
-      prescriberId = doctor?.id || '';
-    }
+    const prescriberId = prescriber?.id || '';
     const refillMeta = { refillId: request.id, status: 'pending' };
     if (prescriberId) {
       postUpdateMessage(
@@ -983,23 +1076,6 @@ export function createCareNetwork({
           : `Refill request sent for ${record.title}${where}.`,
         refillMeta,
       );
-    } else {
-      // No doctor in the care team yet: still give the patient a trace in
-      // Messages so a refill request is never silent.
-      const fallback = Object.values(store().clinicians || {}).find(
-        (item) => item?.role === 'doctor' && !item.closedAt && isApproved(item),
-      );
-      if (fallback) {
-        postUpdateMessage(
-          wallet.auth.phone,
-          fallback.id,
-          fr
-            ? `Demande de renouvellement envoyée pour ${record.title}${where}.`
-            : `Refill request sent for ${record.title}${where}.`,
-          refillMeta,
-        );
-        prescriberId = fallback.id;
-      }
     }
     if (pharmacy?.source === 'samba' && pharmacy.id !== prescriberId) {
       postUpdateMessage(
@@ -1138,9 +1214,13 @@ export function createCareNetwork({
     };
     store().appointments.unshift(appointment);
     syncWalletAppointment(phone);
+    const fr = languageOf(wallet) === 'fr';
+    const whenLabel = formatWhenLabel(appointment.when, fr ? 'fr' : 'en');
     const outsideNote = insideHours
       ? ''
-      : " This preferred time sits outside the doctor's published clinic hours, so please agree on another slot in chat.";
+      : fr
+        ? " Cette heure est en dehors des heures de consultation du médecin ; convenez d'un autre créneau dans la discussion."
+        : " This preferred time sits outside the doctor's published clinic hours, so please agree on another slot in chat.";
     const message = postAvailabilityMessage({
       patientPhone: phone,
       clinicianId: clinician.id,
@@ -1148,7 +1228,9 @@ export function createCareNetwork({
       appointmentId: appointment.id,
       action: 'propose',
       when: appointment.when,
-      body: `I would like to book a visit for ${formatWhenLabel(appointment.when)}. Reason: ${reason}.${outsideNote} Can we agree on a time that works for you?`,
+      body: fr
+        ? `Je souhaite réserver une visite le ${whenLabel}. Motif : ${reason}.${outsideNote} Pouvons-nous convenir d'un horaire qui vous convient ?`
+        : `I would like to book a visit for ${whenLabel}. Reason: ${reason}.${outsideNote} Can we agree on a time that works for you?`,
     });
     addLog(wallet, wallet.patient.fullName, `Opened availability chat with ${displayName}`);
     persist();
@@ -1203,12 +1285,13 @@ export function createCareNetwork({
       appointment.patientConfirmedAt = new Date().toISOString();
       markReminders('confirmed');
       const fr = languageOf(wallet) === 'fr';
+      const whenLabel = formatWhenLabel(appointment.when, fr ? 'fr' : 'en');
       for (const item of store().patientNotifications || []) {
         if (item.appointmentId !== appointment.id) continue;
         item.title = fr ? 'Présence confirmée' : 'Attendance confirmed';
         item.body = fr
-          ? `Vous avez confirmé votre présence au rendez-vous avec ${appointment.clinician} le ${formatWhenLabel(appointment.when)}.`
-          : `You confirmed you will come to your visit with ${appointment.clinician} on ${formatWhenLabel(appointment.when)}.`;
+          ? `Vous avez confirmé votre présence au rendez-vous avec ${appointment.clinician} le ${whenLabel}.`
+          : `You confirmed you will come to your visit with ${appointment.clinician} on ${whenLabel}.`;
         item.readAt = item.readAt || appointment.patientConfirmedAt;
       }
       const message = postAvailabilityMessage({
@@ -1218,7 +1301,7 @@ export function createCareNetwork({
         appointmentId: appointment.id,
         action: 'attend',
         when: appointment.when,
-        body: `I confirm I will come on ${formatWhenLabel(appointment.when)}.`,
+        body: fr ? `Je confirme ma présence le ${whenLabel}.` : `I confirm I will come on ${whenLabel}.`,
       });
       addLog(wallet, wallet.patient.fullName, `Confirmed attendance for ${appointment.when}`);
       persist();
@@ -1235,6 +1318,9 @@ export function createCareNetwork({
       appointment.patientConfirmedAt = null;
       markReminders('reschedule');
       const note = String(input.note || '').trim().slice(0, 200);
+      const fr = languageOf(wallet) === 'fr';
+      const previousLabel = formatWhenLabel(previous, fr ? 'fr' : 'en');
+      const nextLabel = formatWhenLabel(appointment.when, fr ? 'fr' : 'en');
       const message = postAvailabilityMessage({
         patientPhone: appointment.patientPhone,
         clinicianId: appointment.clinicianId,
@@ -1242,7 +1328,9 @@ export function createCareNetwork({
         appointmentId: appointment.id,
         action: 'propose',
         when: appointment.when,
-        body: `I can no longer come on ${formatWhenLabel(previous)}. Could we move the visit to ${formatWhenLabel(appointment.when)}?${note ? ` ${note}` : ''}`,
+        body: fr
+          ? `Je ne peux plus venir le ${previousLabel}. Pouvons-nous déplacer la visite au ${nextLabel} ?${note ? ` ${note}` : ''}`
+          : `I can no longer come on ${previousLabel}. Could we move the visit to ${nextLabel}?${note ? ` ${note}` : ''}`,
       });
       syncWalletAppointment(appointment.patientPhone);
       addLog(wallet, wallet.patient.fullName, `Asked to move visit to ${appointment.when}`);
@@ -1456,8 +1544,8 @@ export function createCareNetwork({
         kind: 'appointment',
         title: fr ? 'Visite à venir' : 'Upcoming visit',
         body: fr
-          ? `${upcoming.clinician} le ${formatWhenLabel(upcoming.when)}.${upcoming.patientConfirmedAt ? ' Présence confirmée.' : ' Confirmez votre présence.'}`
-          : `${upcoming.clinician} on ${formatWhenLabel(upcoming.when)}.${upcoming.patientConfirmedAt ? ' Attendance confirmed.' : ' Please confirm you will come.'}`,
+          ? `${upcoming.clinician} le ${formatWhenLabel(upcoming.when, 'fr')}.${upcoming.patientConfirmedAt ? ' Présence confirmée.' : ' Confirmez votre présence.'}`
+          : `${upcoming.clinician} on ${formatWhenLabel(upcoming.when, 'en')}.${upcoming.patientConfirmedAt ? ' Attendance confirmed.' : ' Please confirm you will come.'}`,
         route: `/messages/${encodeURIComponent(upcoming.threadId || threadIdFor(phone, upcoming.clinicianId))}`,
         prompt: fr ? 'Quand est mon prochain rendez-vous ?' : 'When is my next appointment?',
       });
@@ -1536,6 +1624,7 @@ export function createCareNetwork({
   function companionActions(wallet, { lat, lng } = {}) {
     const near = { lat, lng, city: wallet?.patient?.city };
     const language = languageOf(wallet);
+    const lang = language === 'fr' ? 'fr' : 'en';
     const fail = (result) => ({ ok: false, error: result.error });
     return {
       get_my_lab_orders: async () => ({
@@ -1625,7 +1714,7 @@ export function createCareNetwork({
           booking: result.booking,
           action: {
             type: 'lab_booking',
-            label: `${result.booking.labName} · ${formatWhenLabel(result.booking.when)}`,
+            label: `${result.booking.labName} · ${formatWhenLabel(result.booking.when, lang)}`,
             route: '/labs',
           },
         };
@@ -1672,7 +1761,20 @@ export function createCareNetwork({
         };
       },
       request_refill: async ({ medication, pharmacy_id, note }) => {
-        const result = createRefill(wallet, { medication, pharmacyId: pharmacy_id, note });
+        const record = findRefillRecord(wallet, { medication });
+        if (!record) {
+          return fail(createRefill(wallet, { medication, pharmacyId: pharmacy_id, note }));
+        }
+        if (!pharmacy_id) {
+          return {
+            ok: false,
+            error:
+              language === 'fr'
+                ? `Choisissez d'abord une pharmacie pour ${record.title}. Appelez search_pharmacies, montrez les options au patient et attendez qu'il en choisisse une avant d'envoyer la demande.`
+                : `Choose a pharmacy for ${record.title} first. Call search_pharmacies, show the options to the patient and wait for them to pick one before sending the request.`,
+          };
+        }
+        const result = createRefill(wallet, { recordId: record.id, medication, pharmacyId: pharmacy_id, note });
         if (!result.ok) return fail(result);
         const request = result.refillRequest;
         return {
@@ -1738,7 +1840,7 @@ export function createCareNetwork({
             id: result.appointment.id,
             doctor: result.appointment.clinician,
             when: result.appointment.when,
-            whenLabel: formatWhenLabel(result.appointment.when),
+            whenLabel: formatWhenLabel(result.appointment.when, lang),
             localTime: douala(result.appointment.when).time,
             localDate: douala(result.appointment.when).day,
             status: result.appointment.status,
@@ -1746,7 +1848,7 @@ export function createCareNetwork({
           note: 'This is a REQUEST, not a confirmed appointment. The doctor confirms the time in Messages.',
           action: {
             type: 'appointment',
-            label: `${result.appointment.clinician} · ${formatWhenLabel(result.appointment.when)}`,
+            label: `${result.appointment.clinician} · ${formatWhenLabel(result.appointment.when, lang)}`,
             route: `/messages/${encodeURIComponent(result.threadId)}`,
           },
         };
@@ -1766,7 +1868,7 @@ export function createCareNetwork({
           appointment: { id, when: result.appointment.when, doctor: result.appointment.clinician },
           action: {
             type: 'attendance',
-            label: `${result.appointment.clinician} · ${formatWhenLabel(result.appointment.when)}`,
+            label: `${result.appointment.clinician} · ${formatWhenLabel(result.appointment.when, lang)}`,
             route: `/messages/${encodeURIComponent(result.appointment.threadId || threadIdFor(wallet.auth.phone, result.appointment.clinicianId))}`,
           },
         };
@@ -2172,6 +2274,7 @@ export function createCareNetwork({
     createRefill,
     createReminder,
     labAction,
+    notifyPatient,
     listPatientNotifications,
     markNotificationsRead,
     nudgesFor,

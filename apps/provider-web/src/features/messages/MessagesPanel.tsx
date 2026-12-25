@@ -57,6 +57,7 @@ export function MessagesPanel({
   const [reviewingSurvey, setReviewingSurvey] = useState(false);
   const [draft, setDraft] = useState("");
   const [proposeWhen, setProposeWhen] = useState("");
+  const [confirmPropose, setConfirmPropose] = useState(false);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const [confirmTime, setConfirmTime] = useState(false);
   const [declineReason, setDeclineReason] = useState("");
@@ -97,6 +98,7 @@ export function MessagesPanel({
         const next = (data.negotiation as Negotiation) || null;
         setNegotiation(next);
         setProposeWhen(next?.when ? toLocalInputValue(next.when) : "");
+        setConfirmPropose(false);
         setConfirmDecline(false);
         setConfirmTime(false);
         setDeclineReason("");
@@ -211,6 +213,7 @@ export function MessagesPanel({
       });
       setDraft("");
       setDeclineReason("");
+      setConfirmPropose(false);
       setConfirmDecline(false);
       setConfirmTime(false);
       await openThread(selectedId);
@@ -284,18 +287,45 @@ export function MessagesPanel({
                       className="field"
                       type="datetime-local"
                       value={proposeWhen}
-                      onChange={(e) => setProposeWhen(e.target.value)}
+                      onChange={(e) => {
+                        setProposeWhen(e.target.value);
+                        setConfirmPropose(false);
+                      }}
                     />
                   </label>
                   <div className="rowGap">
-                    <button
-                      className="btn btnPrimary"
-                      type="button"
-                      disabled={busy || !proposeWhen}
-                      onClick={() => void onNegotiate("propose")}
-                    >
-                      {t("messages.suggestTime")}
-                    </button>
+                    {confirmPropose ? (
+                      <>
+                        <button
+                          className="btn btnPrimary"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setConfirmPropose(false);
+                            void onNegotiate("propose");
+                          }}
+                        >
+                          {t("messages.suggestTimeConfirm")}
+                        </button>
+                        <button
+                          className="btn btnGhost"
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setConfirmPropose(false)}
+                        >
+                          {t("common.cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        className="btn btnPrimary"
+                        type="button"
+                        disabled={busy || !proposeWhen}
+                        onClick={() => setConfirmPropose(true)}
+                      >
+                        {t("messages.suggestTime")}
+                      </button>
+                    )}
                     {confirmTime ? (
                       <>
                         <button

@@ -9,7 +9,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -78,6 +78,26 @@ async function waitForHealth(timeoutMs = 15000) {
     await new Promise((resolve) => setTimeout(resolve, 150));
   }
   throw new Error("server did not become healthy in time");
+}
+
+async function moveVisitIntoPast(bookingId) {
+  if (child && child.exitCode == null) {
+    const old = child;
+    await new Promise((resolve) => {
+      old.once("exit", resolve);
+      old.kill();
+    });
+  }
+  const file = join(TMP, "store.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  const booking = (data.labBookings || []).find((item) => item.id === bookingId);
+  assert.ok(booking, "booking exists in the store before moving it");
+  booking.when = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  writeFileSync(file, JSON.stringify(data));
+  child = startServer();
+  child.stdout.on("data", () => {});
+  child.stderr.on("data", (chunk) => process.stderr.write(`[server] ${chunk}`));
+  await waitForHealth();
 }
 
 async function call(method, path, { token, body, headers = {} } = {}) {
@@ -942,13 +962,22 @@ test("a lab result the patient books alone stays private from the linked doctor"
   assert.equal(booked.status, 201, JSON.stringify(booked.json));
   const booking = booked.json.booking;
   const labToken = await login("bonanjo", "123456");
-  for (const action of ["confirm", "sample"]) {
-    const moved = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/${action}`, {
-      token: labToken,
-      body: {},
-    });
-    assert.equal(moved.status, 200, JSON.stringify(moved.json));
-  }
+  const confirmed = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/confirm`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.json));
+  const earlySample = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/sample`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(earlySample.status, 409, "the lab cannot record a sample before the visit");
+  await moveVisitIntoPast(booking.id);
+  const sampled = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/sample`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(sampled.status, 200, JSON.stringify(sampled.json));
   const result = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/result`, {
     token: labToken,
     body: {

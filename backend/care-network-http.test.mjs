@@ -5,7 +5,7 @@
 import test, { after, before } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -129,6 +129,24 @@ before(async () => {
 after(() => {
   if (child && child.exitCode == null) child.kill();
 });
+
+async function moveVisitIntoPast(bookingId) {
+  if (child && child.exitCode == null) {
+    const old = child;
+    await new Promise((resolve) => {
+      old.once("exit", resolve);
+      old.kill();
+    });
+  }
+  const file = join(TMP, "store.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  const booking = (data.labBookings || []).find((item) => item.id === bookingId);
+  assert.ok(booking, "booking exists in the store before moving it");
+  booking.when = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+  writeFileSync(file, JSON.stringify(data));
+  child = startServer();
+  await waitForServer();
+}
 
 // The first day in the coming week with open collection slots.
 async function firstOpenSlot(labId) {
@@ -275,22 +293,36 @@ test("the lab confirms, receives the sample and posts results to the wallet", as
   });
   assert.equal(early.status, 409, "results wait for confirmation or a sample");
 
-  for (const [action, status] of [
-    ["confirm", "confirmed"],
-    ["sample", "sample_received"],
-  ]) {
-    const res = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/${action}`, {
+  const confirmed = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/confirm`, {
+    token: tokens.lab,
+    body: {},
+  });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.json));
+  assert.equal(confirmed.json.booking.status, "confirmed");
+
+  for (const action of ["sample", "result"]) {
+    const earlyStep = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/${action}`, {
       token: tokens.lab,
-      body: {},
+      body: action === "result" ? { summary: "too soon" } : {},
     });
-    assert.equal(res.status, 200, JSON.stringify(res.json));
-    assert.equal(res.json.booking.status, status);
-    if (action === "sample") assert.ok(res.json.booking.sampleAt, "sample time is saved");
+    assert.equal(earlyStep.status, 409, `${action} must wait for the booked visit time`);
+    assert.match(earlyStep.json.error, /booked for/i);
   }
+
+  await moveVisitIntoPast(bookingId);
+  const sampled = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/sample`, {
+    token: tokens.lab,
+    body: {},
+  });
+  assert.equal(sampled.status, 200, JSON.stringify(sampled.json));
+  assert.equal(sampled.json.booking.status, "sample_received");
+  assert.ok(sampled.json.booking.sampleAt, "sample time is saved");
   const labNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
   assert.equal(labNotes.status, 200);
-  assert.ok(labNotes.json.notifications.some((item) => item.kind === "lab" && /confirmed/i.test(item.title)));
-  assert.ok(labNotes.json.notifications.some((item) => item.kind === "lab" && /Sample received/i.test(item.title)));
+  const bookingNotes = labNotes.json.notifications.filter((item) => item.labBookingId === bookingId);
+  assert.equal(bookingNotes.length, 1, "only the latest status is kept for the lab booking");
+  assert.match(bookingNotes[0].title, /Sample received/);
+  assert.equal(bookingNotes[0].status, "sample_received");
 
   const pdf = Buffer.from("%PDF-1.4\n% test report\n1 0 obj << >> endobj\ntrailer << >>\n%%EOF\n");
   const result = await call("POST", `/v1/lab-workspace/bookings/${bookingId}/result`, {
@@ -337,7 +369,10 @@ test("the lab confirms, receives the sample and posts results to the wallet", as
   assert.equal(record.date, record.sampleAt, "the record date is the sample date, not posting time");
   assert.ok(record.postedAt, "the posting time is kept separately");
   const resultNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
-  assert.ok(resultNotes.json.notifications.some((item) => item.kind === "lab" && /Results ready/i.test(item.title)));
+  const finalNotes = resultNotes.json.notifications.filter((item) => item.labBookingId === bookingId);
+  assert.equal(finalNotes.length, 1, "the result replaces the old sample notice");
+  assert.match(finalNotes[0].title, /Results ready/);
+  assert.equal(finalNotes[0].status, "completed");
 });
 
 test("the PDF report is private to the patient, the lab and treating doctors", async () => {
@@ -522,6 +557,44 @@ test("the patient accepts a doctor-proposed time and can cancel the visit", asyn
   assert.equal(wallet.json.appointment.id, "none", "a cancelled visit leaves the wallet");
 });
 
+test("a stale negotiation from a past date no longer blocks a new booking", async () => {
+  const oldWhen = doualaNaive(2, 10, 30);
+  const oldBooked = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when: oldWhen, reason: "Stale negotiation check" },
+  });
+  assert.equal(oldBooked.status, 201, JSON.stringify(oldBooked.json));
+  const oldId = oldBooked.json.request.id;
+
+  if (child && child.exitCode == null) {
+    const previous = child;
+    await new Promise((resolve) => {
+      previous.once("exit", resolve);
+      previous.kill();
+    });
+  }
+  const file = join(TMP, "store.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  const stale = (data.appointments || []).find((item) => item.id === oldId);
+  assert.ok(stale);
+  stale.when = new Date(Date.now() - 2 * 86400000).toISOString();
+  writeFileSync(file, JSON.stringify(data));
+  child = startServer();
+  await waitForServer();
+
+  const freshWhen = doualaNaive(4, 10, 30);
+  const fresh = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when: freshWhen, reason: "After stale negotiation" },
+  });
+  assert.equal(fresh.status, 201, JSON.stringify(fresh.json));
+  assert.notEqual(fresh.json.request.id, oldId);
+  const cancelled = await call("POST", `/v1/appointments/${fresh.json.request.id}/cancel`, {
+    token: tokens.patient,
+  });
+  assert.equal(cancelled.status, 200, JSON.stringify(cancelled.json));
+});
+
 test("a declined future request stays visible in the wallet and is not an upcoming reminder", async () => {
   const when = doualaNaive(2, 10, 30);
   const booked = await call("POST", "/v1/appointments", {
@@ -557,6 +630,28 @@ test("a declined future request stays visible in the wallet and is not an upcomi
   assert.equal(summary.json.appointment.id, appointmentId);
   assert.equal(summary.json.appointment.status, "declined");
   assert.equal(summary.json.appointment.declineReason, "Doctor is away");
+
+  const notes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  const declineNote = notes.json.notifications.find((item) => item.appointmentId === appointmentId);
+  assert.ok(declineNote, "a decline creates an appointment notification");
+  assert.match(declineNote.title, /declined/i);
+  assert.match(declineNote.body, /Doctor is away/);
+
+  const newerWhen = doualaNaive(5, 10, 30);
+  const bookedNewer = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when: newerWhen, reason: "Declined newer request" },
+  });
+  assert.equal(bookedNewer.status, 201, JSON.stringify(bookedNewer.json));
+  const newerId = bookedNewer.json.request.id;
+  const declinedNewer = await call("POST", `/v1/appointments/${newerId}/negotiate`, {
+    token: tokens.doctor,
+    body: { action: "decline", note: "Second decline" },
+  });
+  assert.equal(declinedNewer.status, 200, JSON.stringify(declinedNewer.json));
+  const newerWallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  assert.equal(newerWallet.json.appointment.id, newerId, "the newest declined request is shown");
+  assert.equal(newerWallet.json.appointment.declineReason, "Second decline");
 });
 
 test("the care team includes a doctor the patient only talks to in the Inbox", async () => {
@@ -791,6 +886,81 @@ test("lab updates and refills appear in the patient's Messages", async () => {
   }
   const pharmacyThread = threads.json.threads.find((item) => item.clinicianId === "clin-deido");
   assert.ok(pharmacyThread, "the chosen pharmacy confirms the refill in Messages");
+});
+
+test("a refill request goes to the doctor whose name is on the prescription", async () => {
+  const prescribed = await call("POST", "/v1/prescriptions", {
+    token: tokens.admin,
+    body: {
+      phone: PHONE,
+      medication: "QA Prescriber Match",
+      dose: "1 tablet daily",
+      duration: "1 month",
+      actor: "Dr. Samuel Nkomo",
+    },
+  });
+  assert.equal(prescribed.status, 201, JSON.stringify(prescribed.json));
+  const refill = await call("POST", "/v1/refills", {
+    token: tokens.patient,
+    body: { recordId: prescribed.json.prescription.id, pharmacyId: "clin-deido" },
+  });
+  assert.equal(refill.status, 201, JSON.stringify(refill.json));
+  assert.equal(
+    refill.json.refillRequest.prescribedBy,
+    "Dr. Samuel Nkomo",
+    "the request keeps the name shown on the prescription",
+  );
+  assert.equal(
+    refill.json.refillRequest.prescriberId,
+    "clin-nkomo",
+    "the prescriber is the doctor named on the prescription, not the admin who entered it",
+  );
+  const threads = await call("GET", "/v1/messages/threads", { token: tokens.patient });
+  const doctorThread = threads.json.threads.find((item) => item.clinicianId === "clin-nkomo");
+  assert.ok(doctorThread, "the refill opens a conversation with that doctor");
+  const thread = await call("GET", `/v1/messages/threads/${encodeURIComponent(doctorThread.id)}`, {
+    token: tokens.patient,
+  });
+  assert.ok(
+    thread.json.messages.some((item) => item.meta?.refillId === refill.json.refillRequest.id),
+    "the refill message lands in the prescriber's chat",
+  );
+});
+
+test("declining a refill replaces the old \"request sent\" notification", async () => {
+  const prescribed = await call("POST", "/v1/prescriptions", {
+    token: tokens.admin,
+    body: {
+      phone: PHONE,
+      medication: "QA Refill Decline Notice",
+      dose: "1 tablet daily",
+      duration: "1 month",
+    },
+  });
+  assert.equal(prescribed.status, 201, JSON.stringify(prescribed.json));
+  const refill = await call("POST", "/v1/refills", {
+    token: tokens.patient,
+    body: { recordId: prescribed.json.prescription.id, pharmacyId: "clin-deido" },
+  });
+  assert.equal(refill.status, 201, JSON.stringify(refill.json));
+  const refillId = refill.json.refillRequest.id;
+  const before = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  assert.ok(
+    before.json.notifications.some((item) => item.refillId === refillId && /Refill request sent/i.test(item.title)),
+    "the pending notice exists before the decision",
+  );
+  const declined = await call("POST", `/v1/provider/refills/${refillId}/decline`, {
+    token: tokens.pharmacy,
+    body: { reason: "Out of stock" },
+  });
+  assert.equal(declined.status, 200, JSON.stringify(declined.json));
+  const after = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  const notices = after.json.notifications.filter((item) => item.refillId === refillId);
+  assert.equal(notices.length, 1, "the old request notice is replaced, not stacked");
+  assert.match(notices[0].title, /refill request declined/i);
+  assert.match(notices[0].body, /Out of stock/);
+  assert.equal(notices[0].status, "declined");
+  assert.equal(/You can withdraw it/i.test(notices[0].body || ""), false);
 });
 
 test("a patient can withdraw a pending refill, once", async () => {
@@ -1036,13 +1206,22 @@ test("a new laboratory registers, waits for approval, publishes and completes a 
   const queue = await call("GET", "/v1/lab-workspace/bookings?status=active", { token: labToken });
   assert.ok(queue.json.bookings.some((item) => item.id === booking.id), "the lab receives the booking");
 
-  for (const action of ["confirm", "sample"]) {
-    const moved = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/${action}`, {
-      token: labToken,
-      body: {},
-    });
-    assert.equal(moved.status, 200, JSON.stringify(moved.json));
-  }
+  const confirmed = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/confirm`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.json));
+  const earlySample = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/sample`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(earlySample.status, 409, "a lab cannot receive a sample before the booked visit");
+  await moveVisitIntoPast(booking.id);
+  const sampled = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/sample`, {
+    token: labToken,
+    body: {},
+  });
+  assert.equal(sampled.status, 200, JSON.stringify(sampled.json));
   const result = await call("POST", `/v1/lab-workspace/bookings/${booking.id}/result`, {
     token: labToken,
     body: {
@@ -1061,9 +1240,114 @@ test("a new laboratory registers, waits for approval, publishes and completes a 
   assert.match(record.details["Malaria RDT"], /\[High\]/, "the flag is visible to the patient");
   assert.equal(record.date, record.sampleAt, "the result date is the sample date");
   const afterNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
-  for (const pattern of [/Lab visit confirmed/i, /Sample received/i, /Results ready/i]) {
-    assert.ok(jobNotesContains(afterNotes, pattern), `notification ${pattern} is present`);
-  }
+  const bookingNotes = afterNotes.json.notifications.filter((item) => item.labBookingId === booking.id);
+  assert.equal(bookingNotes.length, 1, "only the latest lab status remains in the notification list");
+  assert.match(bookingNotes[0].title, /Results ready/);
+  assert.equal(
+    afterNotes.json.notifications.some(
+      (item) => item.labBookingId === booking.id && /Sample received|Lab visit confirmed/i.test(item.title),
+    ),
+    false,
+    "the older lab notices are replaced",
+  );
+});
+
+test("French patients get French booking, decline and lab copy with French dates", async () => {
+  const french = await call("POST", "/v1/auth/register", {
+    ip: "10.0.0.111",
+    body: {
+      fullName: "Patient Francais",
+      username: "patientfr2",
+      phone: "677000893",
+      email: "patient.fr2@example.com",
+      pin: "246810",
+      city: "Douala",
+      birthDate: "1990-01-02",
+      bloodType: "A+",
+      sex: "female",
+      emergencyContactName: "Contact FR",
+      emergencyContactPhone: "677000114",
+      language: "fr",
+    },
+  });
+  assert.equal(french.status, 201, JSON.stringify(french.json));
+  const frToken = french.json.token;
+
+  const when = doualaNaive(2, 10, 30);
+  const booked = await call("POST", "/v1/appointments", {
+    token: frToken,
+    body: { clinicianId: "clin-nkomo", when, reason: "Contrôle" },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  assert.match(booked.json.policy, /Votre horaire préféré/);
+  assert.match(booked.json.message.body, /Je souhaite réserver une visite/);
+  assert.match(booked.json.message.body, /déc\./);
+  assert.doesNotMatch(booked.json.message.body, /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/);
+  const declined = await call("POST", `/v1/appointments/${booked.json.request.id}/negotiate`, {
+    token: tokens.doctor,
+    body: { action: "decline", note: "Absent" },
+  });
+  assert.equal(declined.status, 200, JSON.stringify(declined.json));
+  assert.match(declined.json.message.body, /Je ne peux pas accepter/);
+  const frNotes = await call("GET", "/v1/patient/notifications", { token: frToken });
+  const declineNote = frNotes.json.notifications.find(
+    (item) => item.appointmentId === booked.json.request.id,
+  );
+  assert.ok(declineNote, "the French patient gets a decline notification");
+  assert.match(declineNote.title, /Demande de rendez-vous refusée/);
+  assert.match(declineNote.body, /Absent/);
+  assert.match(declineNote.body, /déc\./);
+  assert.doesNotMatch(declineNote.body, /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/);
+
+  const slot = await firstOpenSlot("clin-bonanjo");
+  const labBooked = await call("POST", "/v1/lab-bookings", {
+    token: frToken,
+    body: { labId: "clin-bonanjo", exams: ["malaria"], when: slot },
+  });
+  assert.equal(labBooked.status, 201, JSON.stringify(labBooked.json));
+  const labBooking = labBooked.json.booking;
+  const labNotes = await call("GET", "/v1/patient/notifications", { token: frToken });
+  const bookingNote = labNotes.json.notifications.find(
+    (item) => item.labBookingId === labBooking.id,
+  );
+  assert.ok(bookingNote);
+  assert.match(bookingNote.body, /déc\./);
+  assert.doesNotMatch(bookingNote.body, /\b(Mon|Tue|Wed|Thu|Fri|Sat|Sun),/);
+
+  const confirmed = await call("POST", `/v1/lab-workspace/bookings/${labBooking.id}/confirm`, {
+    token: tokens.lab,
+    body: {},
+  });
+  assert.equal(confirmed.status, 200, JSON.stringify(confirmed.json));
+  await moveVisitIntoPast(labBooking.id);
+  const sampled = await call("POST", `/v1/lab-workspace/bookings/${labBooking.id}/sample`, {
+    token: tokens.lab,
+    body: {},
+  });
+  assert.equal(sampled.status, 200, JSON.stringify(sampled.json));
+  const result = await call("POST", `/v1/lab-workspace/bookings/${labBooking.id}/result`, {
+    token: tokens.lab,
+    body: {
+      summary: "Paludisme négatif",
+      values: [{ name: "TDR paludisme", value: "Négatif", flag: "normal" }],
+    },
+  });
+  assert.equal(result.status, 200, JSON.stringify(result.json));
+  const wallet = await call("GET", "/v1/wallet", { token: frToken });
+  const record = (wallet.json.records || []).find(
+    (item) => item.id === result.json.booking.resultRecordId,
+  );
+  assert.ok(record);
+  assert.match(record.title, /^Paludisme/, "the French exam name is used in the result");
+  assert.doesNotMatch(record.title, /Malaria/i);
+  assert.match(record.subtitle, /^Résultat de /);
+  const afterNotes = await call("GET", "/v1/patient/notifications", { token: frToken });
+  const finalNote = afterNotes.json.notifications.find(
+    (item) => item.labBookingId === labBooking.id,
+  );
+  assert.ok(finalNote);
+  assert.match(finalNote.title, /Résultats disponibles/);
+  assert.doesNotMatch(finalNote.title, /Sample received|Lab visit confirmed/i);
 });
 
 function jobNotesContains(response, pattern) {

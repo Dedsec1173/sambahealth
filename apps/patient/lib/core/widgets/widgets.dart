@@ -750,7 +750,7 @@ class SambaQuote extends StatelessWidget {
         const SizedBox(width: 7),
         Flexible(
           child: Text(
-            'I am because we are',
+            context.l10n.brandQuote,
             style: GoogleFonts.fraunces(
               fontStyle: FontStyle.italic,
               fontSize: 15,

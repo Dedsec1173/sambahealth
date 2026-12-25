@@ -68,10 +68,10 @@ export function createScheduling({
     });
   }
 
-  function formatWhenLabel(iso) {
+  function formatWhenLabel(iso, language = 'en') {
     const date = new Date(iso);
     if (Number.isNaN(date.getTime())) return String(iso || '');
-    return date.toLocaleString('en-GB', {
+    return date.toLocaleString(String(language || 'en').toLowerCase().startsWith('fr') ? 'fr-FR' : 'en-GB', {
       timeZone: 'Africa/Douala',
       weekday: 'short',
       day: 'numeric',
@@ -98,10 +98,17 @@ export function createScheduling({
           clinicDayKey(item.when) >= todayKey,
       )
       .sort((a, b) => String(a.when).localeCompare(String(b.when)));
+    const newestDeclined = upcoming
+      .filter((item) => item.status === 'declined')
+      .sort((a, b) =>
+        String(b.decidedAt || b.bookedAt || b.when).localeCompare(
+          String(a.decidedAt || a.bookedAt || a.when),
+        ),
+      )[0];
     return (
       upcoming.find((item) => item.status === 'approved') ||
       upcoming.find((item) => item.status === 'negotiating') ||
-      upcoming.find((item) => item.status === 'declined') ||
+      newestDeclined ||
       null
     );
   }

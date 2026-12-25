@@ -13,6 +13,26 @@ extension SambaL10nHelpers on AppLocalizations {
     switch (raw.trim().toLowerCase()) {
       case 'internal medicine':
         return specialtyInternalMedicine;
+      case 'cardiology':
+        return specialtyCardiology;
+      case 'general practice':
+      case 'general medicine':
+        return specialtyGeneralPractice;
+      case 'family medicine':
+        return specialtyFamilyMedicine;
+      case 'pediatrics':
+      case 'paediatrics':
+        return specialtyPediatrics;
+      case 'obstetrics & gynecology':
+      case 'obstetrics and gynecology':
+      case 'gynaecology':
+        return specialtyObstetricsGynecology;
+      case 'emergency medicine':
+        return specialtyEmergencyMedicine;
+      case 'medical laboratory':
+        return specialtyClinicalLaboratory;
+      case 'other':
+        return specialtyOther;
       case 'pharmacy':
         return specialtyPharmacy;
       case 'clinical laboratory':
@@ -30,6 +50,14 @@ extension SambaL10nHelpers on AppLocalizations {
       default:
         return raw;
     }
+  }
+
+  /// Older records stored the English title "Consultation note"; show the
+  /// patient's language when that title appears.
+  String recordTitle(String raw) {
+    final trimmed = raw.trim();
+    if (trimmed.toLowerCase() == 'consultation note') return consultationNote;
+    return raw;
   }
 
   /// "Doctor" / "Pharmacist" / "Laboratory" arrive from stored grants in

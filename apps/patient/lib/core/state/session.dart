@@ -370,7 +370,12 @@ class SessionNotifier extends StateNotifier<SessionState> {
     unawaited(_dropPushToken());
     unawaited(_wallet.endSession(everywhere: everywhere));
     _wallet.clearAuthToken();
-    state = state.copyWith(signedIn: false, token: '');
+    state = state.copyWith(
+      signedIn: false,
+      token: '',
+      phone: '',
+      fullName: '',
+    );
     _persist();
   }
 
