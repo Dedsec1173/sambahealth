@@ -142,6 +142,14 @@ export function AppointmentsTab({
                 <div className="rowGap">
                   {confirmProposeId === item.id ? (
                     <>
+                      <p className="muted" style={{ flexBasis: "100%", margin: 0 }}>
+                        {t("doctor.proposeQuestion", {
+                          when: formatWhen(
+                            toClinicInstant(proposals[item.id] || toLocalInputValue(item.when)),
+                          ),
+                          patient: item.patientName,
+                        })}
+                      </p>
                       <button
                         className="btn btnPrimary btnSmall"
                         type="button"
@@ -174,6 +182,9 @@ export function AppointmentsTab({
                   )}
                   {confirmTimeId === item.id ? (
                     <>
+                      <p className="muted" style={{ flexBasis: "100%", margin: 0 }}>
+                        {t("doctor.confirmQuestion")}
+                      </p>
                       <button
                         className="btn btnPrimary btnSmall"
                         type="button"

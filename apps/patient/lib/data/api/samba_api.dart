@@ -528,10 +528,12 @@ class SambaApi {
     String prompt, {
     double? lat,
     double? lng,
+    String? lang,
     String? idempotencyKey,
   }) async {
     final json = await _post('/v1/companion', {
       'prompt': prompt,
+      if (lang != null && lang.isNotEmpty) 'lang': lang,
       if (lat != null && lng != null) 'lat': lat,
       if (lat != null && lng != null) 'lng': lng,
     }, idempotencyKey: idempotencyKey, timeout: const Duration(seconds: 90));

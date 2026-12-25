@@ -328,6 +328,9 @@ export function MessagesPanel({
                     )}
                     {confirmTime ? (
                       <>
+                        <p className="muted" style={{ margin: 0 }}>
+                          {t("messages.confirmQuestion")}
+                        </p>
                         <button
                           className="btn btnPrimary"
                           type="button"

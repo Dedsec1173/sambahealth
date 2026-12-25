@@ -120,7 +120,10 @@ class _CareTeamScreenState extends ConsumerState<CareTeamScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${l10n.specialtyLabel(_team[i].specialty)} · ${_team[i].facility}',
+                                [
+                                  l10n.specialtyLabel(_team[i].specialty),
+                                  l10n.facilityLabel(_team[i].facility),
+                                ].where((part) => part.trim().isNotEmpty).join(' · '),
                                 style: GoogleFonts.manrope(color: AppColors.muted),
                               ),
                               if (_team[i].relationship.isNotEmpty) ...[

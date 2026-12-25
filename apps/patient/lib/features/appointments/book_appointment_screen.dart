@@ -461,7 +461,13 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                         Text(
                           l10n.bookingWith(
                             _selected!.displayName,
-                            _selected!.facility,
+                            l10n.facilityLabel(_selected!.facility).isNotEmpty
+                                ? l10n.facilityLabel(_selected!.facility)
+                                : (_selected!.city.isNotEmpty
+                                      ? _selected!.city
+                                      : l10n.specialtyLabel(
+                                          _selected!.specialty,
+                                        )),
                           ),
                           style: GoogleFonts.manrope(
                             color: AppColors.forest,
@@ -557,15 +563,23 @@ class _DoctorTile extends StatelessWidget {
                     fontSize: 13.5,
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  '${doctor.facility} · ${doctor.city}',
-                  style: GoogleFonts.manrope(
-                    color: AppColors.muted,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
+                if ([
+                  l10n.facilityLabel(doctor.facility),
+                  doctor.city,
+                ].any((part) => part.trim().isNotEmpty)) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    [
+                      l10n.facilityLabel(doctor.facility),
+                      doctor.city,
+                    ].where((part) => part.trim().isNotEmpty).join(' · '),
+                    style: GoogleFonts.manrope(
+                      color: AppColors.muted,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 13,
+                    ),
                   ),
-                ),
+                ],
                 if (doctor.bio.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(

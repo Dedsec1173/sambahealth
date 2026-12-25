@@ -6,6 +6,7 @@
  * that has already written a response returns; the caller checks headersSent
  * before sending the 404 fallback.
  */
+import { normalizeCompanionActions } from "./companion.mjs";
 import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
 import { decodeLabReport, matchExams, normalizeLabResult } from "./lab-catalog.mjs";
 import { parseLocalWhen } from "./care-network.mjs";
@@ -4853,7 +4854,7 @@ export function createRoutes(deps) {
             role: turn.role,
             text: turn.text,
             at: turn.at,
-            actions: Array.isArray(turn.actions) ? turn.actions : [],
+            actions: normalizeCompanionActions(turn.actions),
           })),
           updatedAt: thread.updatedAt,
         });
@@ -4875,6 +4876,9 @@ export function createRoutes(deps) {
 
       const streaming = path === "/v1/companion/stream";
       const body = await readBody(req);
+      const requestedLanguage = String(body.lang || "").trim().toLowerCase();
+      const language =
+        requestedLanguage === "fr" || requestedLanguage === "en" ? requestedLanguage : "";
       const prompt = String(body.prompt || body.message || "").trim();
       if (!prompt) {
         send(res, 400, {
@@ -4955,6 +4959,7 @@ export function createRoutes(deps) {
             prompt,
             history,
             actions,
+            ...(language ? { language } : {}),
             stream: true,
             signal: abort.signal,
             onDelta: (text) => writeEvent({ delta: text }),
@@ -5010,7 +5015,13 @@ export function createRoutes(deps) {
       }
 
       try {
-        const result = await runCompanionAgent({ context, prompt, history, actions });
+        const result = await runCompanionAgent({
+          context,
+          prompt,
+          history,
+          actions,
+          ...(language ? { language } : {}),
+        });
         appendCompanionTurn(thread, "user", prompt);
         appendCompanionTurn(thread, "assistant", result.reply, {
           engine: "llm",

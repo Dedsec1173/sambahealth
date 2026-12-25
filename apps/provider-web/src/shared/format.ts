@@ -1,5 +1,12 @@
 /** Small formatting helpers shared by every provider feature (WS-4). */
 
+import i18n from "../i18n";
+
+/** Follow the portal language instead of always formatting dates in English. */
+function uiLocale(): string {
+  return i18n.language?.startsWith("fr") ? "fr-FR" : "en-GB";
+}
+
 /** API base URL for `mediaUrl`, mirroring the client in `shared/api.ts`. */
 function apiBase(): string {
   const fromEnv = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, "");
@@ -43,7 +50,7 @@ function parseDate(value?: string | null): Date | null {
 }
 
 /** `"2026-10-07T09:00:00"` -> localized date + time in Douala, or "" when invalid. */
-export function formatDateTime(value?: string | null, locale = "en-GB"): string {
+export function formatDateTime(value?: string | null, locale = uiLocale()): string {
   const stamp = parseDate(value);
   if (!stamp) return "";
   return stamp.toLocaleString(locale, {
@@ -57,7 +64,7 @@ export function formatDateTime(value?: string | null, locale = "en-GB"): string 
 }
 
 /** Date only, in Douala time. */
-export function formatDate(value?: string | null, locale = "en-GB"): string {
+export function formatDate(value?: string | null, locale = uiLocale()): string {
   const stamp = parseDate(value);
   if (!stamp) return "";
   return stamp.toLocaleDateString(locale, {
@@ -69,10 +76,10 @@ export function formatDate(value?: string | null, locale = "en-GB"): string {
 }
 
 /** Clinic-facing label: "Wed 7 Oct 2026, 09:00" in Douala time. */
-export function formatWhen(value?: string | null): string {
+export function formatWhen(value?: string | null, locale = uiLocale()): string {
   const stamp = parseDate(value);
   if (!stamp) return String(value || "");
-  return stamp.toLocaleString("en-GB", {
+  return stamp.toLocaleString(locale, {
     timeZone: CLINIC_TIME_ZONE,
     weekday: "short",
     day: "numeric",

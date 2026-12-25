@@ -1590,6 +1590,7 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
             trimmed,
             lat: position?.lat,
             lng: position?.lng,
+            lang: _languageCode(),
             idempotencyKey: key,
           );
       _pendingPrompt = '';

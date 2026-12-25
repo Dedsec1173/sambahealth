@@ -16,6 +16,7 @@ import {
   AiError,
   agentCalendar,
   buildEmergencyDirective,
+  compactRecord,
   compactToolResult,
   retryAfterMs,
   reserveTokens,
@@ -684,4 +685,36 @@ test("loadAiConfig reads backup models and the token quota", () => {
   assert.deepEqual(config.fallbackModels, ["a", "b"]);
   assert.equal(config.tokensPerMinute, 8000);
   assert.equal(loadAiConfig({}).tokensPerMinute, 0);
+});
+
+test("an explicit UI language wins when the prompt has no French clue", async () => {
+  const provider = mockProvider([
+    textResponse("Votre demande de renouvellement a été envoyée. Ceci n'est pas un diagnostic."),
+  ]);
+  const result = await runCompanionAgent({
+    context: buildRecordContext({}),
+    prompt: "Amlodipine 5 mg",
+    language: "fr",
+    config: { ...TEST_CONFIG, fetchImpl: provider.fetchImpl },
+  });
+  assert.equal(result.language, "fr");
+  assert.match(provider.calls[0].body.messages[0].content, /Answer in French/);
+  assert.match(result.reply, /pas un diagnostic/);
+});
+
+test("refill context carries the pharmacy and latest status into the summary", () => {
+  const context = buildRecordContext(sampleWallet(), {
+    refills: [
+      {
+        medication: "Amlodipine 5 mg",
+        pharmacyName: "Ndop Pharmacy",
+        status: "declined",
+        requestedAt: "2026-09-02T00:00:00.000Z",
+      },
+    ],
+  });
+  assert.equal(context.refills[0].pharmacy, "Ndop Pharmacy");
+  assert.equal(context.refills[0].status, "declined");
+  const summary = compactRecord(context);
+  assert.match(summary.refills[0], /Ndop Pharmacy · declined/);
 });

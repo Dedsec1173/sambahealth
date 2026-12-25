@@ -196,7 +196,10 @@ class _NewMessageScreenState extends ConsumerState<NewMessageScreen> {
                                   ),
                                 ),
                                 Text(
-                                  '${context.l10n.specialtyLabel(doctor.specialty)} · ${doctor.facility}',
+                                  [
+                                    context.l10n.specialtyLabel(doctor.specialty),
+                                    context.l10n.facilityLabel(doctor.facility),
+                                  ].where((part) => part.trim().isNotEmpty).join(' · '),
                                   style: GoogleFonts.manrope(
                                     color: AppColors.muted,
                                     fontWeight: FontWeight.w600,

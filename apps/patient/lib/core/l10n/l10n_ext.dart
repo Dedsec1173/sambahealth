@@ -39,6 +39,18 @@ const Map<String, String> _examNamesFr = {
   'result recorded by': 'Résultat enregistré par',
 };
 
+const Map<String, String> _resultWordsFr = {
+  'negative': 'Négatif',
+  'positive': 'Positif',
+  'not detected': 'Non détecté',
+  'detected': 'Détecté',
+  'non-reactive': 'Non réactif',
+  'reactive': 'Réactif',
+  'indeterminate': 'Indéterminé',
+  'normal': 'Normal',
+  'abnormal': 'Anormal',
+};
+
 extension SambaL10nHelpers on AppLocalizations {
   bool get isFrench => localeName.toLowerCase().startsWith('fr');
 
@@ -73,7 +85,9 @@ extension SambaL10nHelpers on AppLocalizations {
       case 'emergency medicine':
         return specialtyEmergencyMedicine;
       case 'medical laboratory':
-        return specialtyClinicalLaboratory;
+      case 'laboratory':
+      case 'lab':
+        return roleLaboratory;
       case 'other':
         return specialtyOther;
       case 'pharmacy':
@@ -150,7 +164,73 @@ extension SambaL10nHelpers on AppLocalizations {
 
   String detailValue(String raw) {
     if (!isFrench) return raw;
-    return recordSubtitle(raw);
+    return resultText(recordSubtitle(raw));
+  }
+
+  /// Stored lab summaries and single values can be English ("Negative").
+  String resultText(String raw) {
+    if (!isFrench) return raw;
+    final text = raw.trim();
+    if (text.isEmpty) return raw;
+    final exact = _resultWordsFr[text.toLowerCase()];
+    if (exact != null) return exact;
+    var out = text;
+    for (final key in const [
+      'not detected',
+      'non-reactive',
+      'indeterminate',
+      'negative',
+      'positive',
+      'detected',
+      'reactive',
+      'abnormal',
+      'normal',
+    ]) {
+      out = out.replaceAllMapped(
+        RegExp('\\b${RegExp.escape(key)}\\b', caseSensitive: false),
+        (match) {
+          final word = match.group(0) ?? '';
+          final fr = _resultWordsFr[key]!;
+          final capitalised =
+              word.isNotEmpty && word[0] == word[0].toUpperCase();
+          return capitalised ? fr : fr.toLowerCase();
+        },
+      );
+    }
+    return out;
+  }
+
+  /// Billing rows seeded by the server still carry English service names.
+  String billingServiceLabel(String raw) {
+    if (!isFrench) return raw;
+    switch (raw.trim()) {
+      case 'Consultation - blood pressure follow-up':
+        return 'Consultation – suivi de la tension artérielle';
+      case 'Laboratory panel':
+        return 'Bilan de laboratoire';
+      case 'Consultation fee':
+        return 'Frais de consultation';
+      case 'Nursing vital signs':
+        return 'Soins – signes vitaux';
+      case 'Creatinine and electrolytes':
+        return 'Créatinine et électrolytes';
+      case 'Lab draw fee':
+        return 'Frais de prélèvement';
+    }
+    return raw;
+  }
+
+  String billingMethodLabel(String raw) {
+    switch (raw.trim().toLowerCase()) {
+      case 'card':
+        return payMethodCard;
+      case 'mobile_money':
+      case 'mobile money':
+        return payMethodMobileMoney;
+      case 'cash':
+        return payMethodCash;
+    }
+    return raw;
   }
 
   /// Access-log lines written by the server in English.
@@ -164,7 +244,20 @@ extension SambaL10nHelpers on AppLocalizations {
     final opened = RegExp(r'^Care relationship opened \((.+)\)$').firstMatch(text);
     if (opened != null) return 'Relation de soins ouverte (${opened.group(1)})';
     final booked = RegExp(r'^Booked (.+)$').firstMatch(text);
-    if (booked != null) return 'Réservation : ${booked.group(1)}';
+    if (booked != null) {
+      final rest = booked.group(1)!;
+      final at = rest.lastIndexOf(' at ');
+      if (at > 0) {
+        final exams = rest
+            .substring(0, at)
+            .split(', ')
+            .map(_examNameFr)
+            .join(', ');
+        final place = rest.substring(at + 4);
+        return 'Réservation : $exams chez $place';
+      }
+      return 'Réservation : ${rest.split(', ').map(_examNameFr).join(', ')}';
+    }
     final cancelledLab = RegExp(r'^Cancelled lab booking at (.+)$').firstMatch(text);
     if (cancelledLab != null) {
       return 'Réservation de laboratoire annulée chez ${cancelledLab.group(1)}';
@@ -182,35 +275,61 @@ extension SambaL10nHelpers on AppLocalizations {
           return 'Résultats envoyés';
       }
     }
-    final named = <RegExp, String>{
-      RegExp(r'^Opened availability chat with (.+)$'):
-          'Discussion de disponibilité ouverte avec \$1',
-      RegExp(r'^Proposed visit time (.+)$'): 'Horaire de visite proposé : \$1',
-      RegExp(r'^Confirmed visit for (.+)$'): 'Visite confirmée pour \$1',
-      RegExp(r'^Accepted visit time (.+)$'): 'Horaire de visite accepté : \$1',
-      RegExp(r'^Declined visit request for (.+)$'):
-          'Demande de visite refusée pour \$1',
-      RegExp(r'^Cancelled visit for (.+)$'): 'Visite annulée pour \$1',
-      RegExp(r'^Requested refill for (.+)$'):
-          'Renouvellement demandé pour \$1',
-      RegExp(r'^Withdrew refill request for (.+)$'):
-          'Renouvellement retiré pour \$1',
-      RegExp(r'^Uploaded (.+)$'): 'Résultat téléversé : \$1',
-      RegExp(r'^Prescribed (.+)$'): 'Ordonnance : \$1',
-      RegExp(r'^Updated prescription (.+)$'): 'Ordonnance modifiée : \$1',
-      RegExp(r'^Stopped prescription (.+)$'): 'Ordonnance arrêtée : \$1',
-      RegExp(r'^Deleted prescription (.+)$'): 'Ordonnance supprimée : \$1',
-      RegExp(r'^Ordered lab test: (.+)$'): 'Examen prescrit : \$1',
-      RegExp(r'^Recorded lab result: (.+)$'): 'Résultat enregistré : \$1',
-      RegExp(r'^Dispensed (.+)$'): 'Délivré : \$1',
-      RegExp(r'^Verification code sent to (.+)$'): 'Code de vérification envoyé à \$1',
-      RegExp(r'^Account (.+) verified$'): 'Compte \$1 vérifié',
-    };
-    for (final entry in named.entries) {
-      final match = entry.key.firstMatch(text);
-      if (match != null) {
-        return text.replaceFirst(entry.key, entry.value);
-      }
+    final named = <(RegExp, String Function(String))>[
+      (
+        RegExp(r'^Opened availability chat with (.+)$'),
+        (v) => 'Discussion de disponibilité ouverte avec $v',
+      ),
+      (RegExp(r'^Proposed visit time (.+)$'), (v) => 'Horaire de visite proposé : $v'),
+      (RegExp(r'^Confirmed visit for (.+)$'), (v) => 'Visite confirmée pour $v'),
+      (RegExp(r'^Accepted visit time (.+)$'), (v) => 'Horaire de visite accepté : $v'),
+      (
+        RegExp(r'^Declined visit request for (.+)$'),
+        (v) => 'Demande de visite refusée pour $v',
+      ),
+      (RegExp(r'^Cancelled visit for (.+)$'), (v) => 'Visite annulée pour $v'),
+      (
+        RegExp(r'^Requested refill for (.+)$'),
+        (v) => 'Renouvellement demandé pour $v',
+      ),
+      (
+        RegExp(r'^Withdrew refill request for (.+)$'),
+        (v) => 'Renouvellement retiré pour $v',
+      ),
+      (
+        RegExp(r'^Uploaded (.+)$'),
+        (v) => v == 'visit summary'
+            ? 'Compte rendu de visite téléversé'
+            : 'Résultat téléversé : $v',
+      ),
+      (RegExp(r'^Prescribed (.+)$'), (v) => 'Ordonnance : $v'),
+      (
+        RegExp(r'^Updated prescription (.+)$'),
+        (v) => 'Ordonnance modifiée : $v',
+      ),
+      (
+        RegExp(r'^Stopped prescription (.+)$'),
+        (v) => 'Ordonnance arrêtée : $v',
+      ),
+      (
+        RegExp(r'^Deleted prescription (.+)$'),
+        (v) => 'Ordonnance supprimée : $v',
+      ),
+      (RegExp(r'^Ordered lab test: (.+)$'), (v) => 'Examen prescrit : $v'),
+      (
+        RegExp(r'^Recorded lab result: (.+)$'),
+        (v) => 'Résultat enregistré : $v',
+      ),
+      (RegExp(r'^Dispensed (.+)$'), (v) => 'Délivré : $v'),
+      (
+        RegExp(r'^Verification code sent to (.+)$'),
+        (v) => 'Code de vérification envoyé à $v',
+      ),
+      (RegExp(r'^Account (.+) verified$'), (v) => 'Compte $v vérifié'),
+    ];
+    for (final (pattern, build) in named) {
+      final match = pattern.firstMatch(text);
+      if (match != null) return build(match.group(1) ?? '');
     }
     switch (text) {
       case 'Consent revoked':

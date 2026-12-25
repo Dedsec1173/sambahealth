@@ -162,7 +162,10 @@ class RecordDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 14),
                       Text(
-                        event.summary,
+                        event.kind == RecordKind.lab ||
+                                event.kind == RecordKind.radiology
+                            ? context.l10n.resultText(event.summary)
+                            : event.summary,
                         style: GoogleFonts.manrope(height: 1.6, fontSize: 15.5),
                       ),
                     ],

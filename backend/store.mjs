@@ -141,6 +141,9 @@ export const STORE_COLLECTIONS = [
   { key: "labBookings", collection: "labBookings", kind: "array", idOf: (value) => value?.id },
   { key: "labReports", collection: "labReports", kind: "array", idOf: (value) => value?.id },
   { key: "patientReminders", collection: "patientReminders", kind: "array", idOf: (value) => value?.id },
+  // In-app notification feed. Without this entry MongoDB never stored it, so
+  // older notifications vanished on every deploy or restart.
+  { key: "patientNotifications", collection: "patientNotifications", kind: "array", idOf: (value) => value?.id },
 ];
 
 /** Indexes created on connect. Kept explicit so every index is reviewable. */

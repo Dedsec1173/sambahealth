@@ -175,6 +175,7 @@ test("storeSnapshot keeps the exact JSON keys the old persist() wrote, plus the 
     "labBookings",
     "labReports",
     "patientReminders",
+    "patientNotifications",
   ]);
 });
 

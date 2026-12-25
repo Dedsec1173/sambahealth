@@ -241,7 +241,10 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${l10n.specialtyLabel(doctor.specialty)} · ${doctor.facility}',
+                            [
+                              l10n.specialtyLabel(doctor.specialty),
+                              l10n.facilityLabel(doctor.facility),
+                            ].where((part) => part.trim().isNotEmpty).join(' · '),
                             style: GoogleFonts.manrope(color: AppColors.muted),
                           ),
                         ],

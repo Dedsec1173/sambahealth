@@ -379,9 +379,13 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                           title: fr
                               ? 'Pharmacies près de vous'
                               : 'Pharmacies near you',
-                          subtitle: fr
-                              ? 'Où récupérer ${widget.medication} ? Les plus proches d\'abord.'
-                              : 'Where to pick up ${widget.medication}? Nearest first.',
+                          subtitle: widget.medication.trim().isEmpty
+                              ? (fr
+                                    ? 'Choisissez une pharmacie près de vous.'
+                                    : 'Choose a pharmacy near you.')
+                              : (fr
+                                    ? 'Où récupérer ${widget.medication} ? Les plus proches d\'abord.'
+                                    : 'Where to pick up ${widget.medication}? Nearest first.'),
                           onBack: () => Navigator.of(context).pop(),
                         ),
                       ),

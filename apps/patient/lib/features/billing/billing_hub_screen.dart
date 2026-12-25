@@ -11,9 +11,12 @@ import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/models/models.dart';
 
-String _xaf(num amount) {
-  final formatted = NumberFormat('#,##0', 'en_US').format(amount.round());
-  return '$formatted XAF';
+String _xaf(num amount) => formatFcfa(amount.round());
+
+String _isoDate(String iso, bool fr) {
+  final date = DateTime.tryParse(iso.trim());
+  if (date == null) return iso;
+  return DateFormat('d MMMM yyyy', fr ? 'fr' : 'en').format(date);
 }
 
 class BillingHubScreen extends ConsumerStatefulWidget {
@@ -233,7 +236,9 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                     children: [
                                       Expanded(
                                         child: Text(
-                                          account.visitLabel,
+                                          l10n.billingServiceLabel(
+                                            account.visitLabel,
+                                          ),
                                           style: GoogleFonts.manrope(
                                             fontWeight: FontWeight.w800,
                                             color: AppColors.ink,
@@ -254,8 +259,8 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                   const SizedBox(height: 6),
                                   Text(
                                     fr
-                                        ? '${account.facility} · Prestation du ${account.serviceDate}'
-                                        : '${account.facility} · Service ${account.serviceDate}',
+                                        ? '${account.facility} · Prestation du ${_isoDate(account.serviceDate, fr)}'
+                                        : '${account.facility} · Service ${_isoDate(account.serviceDate, fr)}',
                                     style: GoogleFonts.manrope(
                                       color: AppColors.muted,
                                       fontWeight: FontWeight.w600,
@@ -266,11 +271,11 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                   Text(
                                     account.overdue
                                         ? (fr
-                                              ? 'Échu le ${account.dueDate}'
-                                              : 'Past due ${account.dueDate}')
+                                              ? 'Échu le ${_isoDate(account.dueDate, fr)}'
+                                              : 'Past due ${_isoDate(account.dueDate, fr)}')
                                         : (fr
-                                              ? 'Échéance ${account.dueDate}'
-                                              : 'Due ${account.dueDate}'),
+                                              ? 'Échéance ${_isoDate(account.dueDate, fr)}'
+                                              : 'Due ${_isoDate(account.dueDate, fr)}'),
                                     style: GoogleFonts.manrope(
                                       color: account.overdue
                                           ? AppColors.danger
@@ -335,14 +340,16 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      payment.visitLabel,
+                                      l10n.billingServiceLabel(
+                                        payment.visitLabel,
+                                      ),
                                       style: GoogleFonts.manrope(
                                         color: AppColors.muted,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
                                     Text(
-                                      '${DateFormat('d MMM yyyy · HH:mm', fr ? 'fr' : 'en').format(doualaDisplay(payment.paidAt))} · ${payment.method} ·••${payment.last4}',
+                                      '${DateFormat('d MMM yyyy · HH:mm', fr ? 'fr' : 'en').format(doualaDisplay(payment.paidAt))} · ${l10n.billingMethodLabel(payment.method)} ·••${payment.last4}',
                                       style: GoogleFonts.manrope(
                                         color: AppColors.muted,
                                         fontSize: 12.5,
@@ -573,7 +580,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                                   DropdownMenuItem(
                                     value: account.id,
                                     child: Text(
-                                      '${account.visitLabel} · ${_xaf(account.balance)}',
+                                      '${l10n.billingServiceLabel(account.visitLabel)} · ${_xaf(account.balance)}',
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                   ),

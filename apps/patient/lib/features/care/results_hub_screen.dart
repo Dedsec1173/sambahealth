@@ -80,7 +80,7 @@ class ResultsHubScreen extends ConsumerWidget {
                               children: [
                                 Expanded(
                                   child: Text(
-                                    orders[i].test,
+                                    l10n.recordTitle(orders[i].test),
                                     style: GoogleFonts.manrope(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15.5,
@@ -165,7 +165,7 @@ class ResultsHubScreen extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              labs[i].title,
+                              l10n.recordTitle(labs[i].title),
                               style: GoogleFonts.manrope(
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15.5,
@@ -181,7 +181,7 @@ class ResultsHubScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              labs[i].summary,
+                              l10n.resultText(labs[i].summary),
                               style: GoogleFonts.manrope(height: 1.4),
                             ),
                           ],

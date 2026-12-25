@@ -376,6 +376,7 @@ export function buildRecordContext(wallet, extras = {}) {
   const refills = Array.isArray(extras.refills)
     ? extras.refills.slice(0, 10).map((item) => ({
         medication: String(item?.medication || item?.title || "").trim(),
+        pharmacy: String(item?.pharmacyName || item?.pharmacy || "").trim(),
         status: String(item?.status || "").trim(),
         requestedAt: doualaTime(String(item?.requestedAt || "").trim()),
       }))
@@ -709,7 +710,7 @@ export function buildAgentPrompt(now = Date.now()) {
     "Tests: call get_my_lab_orders first, then search_labs with the exams. Present the two or three nearest labs that do all the exams (distance, hours, price). Book only after the patient picks a lab and a slot from get_lab_slots. A lab that is not bookable must be called or visited: give its phone.",
     "Doctor visits: for any request to book a visit with a doctor, call find_doctors, then get_doctor_slots, then book_doctor_visit. Never use message_my_doctor to make a booking: it only sends free text and creates no appointment. Only say a visit request was created after book_doctor_visit returns ok; then say it is a request and the doctor must confirm the time.",
     "Medicines: call lookup_medication. If inCatalog is false, say first, in one sentence, that it is not in the catalog of Samba Health, then name the closest catalog equivalents it returns (closestCatalogMatches) as options to discuss with the doctor. Then do NOT stop or say you do not know: explain from general pharmaceutical knowledge what it is, its generic name and what it is usually used for; a typical adult dose may be given only as general information, stating that the prescription label wins; run check_interactions with it against the patient's medicines; run search_pharmacies by its name; when it is one of their prescriptions, offer a renewal and follow the Renewals rule; use message_my_doctor when a clinician must decide.",
-    "Renewals: when the patient asks to renew a medicine without naming a pharmacy, do NOT call request_refill in that turn. First call search_pharmacies, show two or three pharmacies with stock, price and distance, and ask the patient to pick one. Only after the patient picks a pharmacy, call request_refill with that pharmacy_id. Never pick a pharmacy for the patient.",
+    "Renewals: when the patient asks to renew a medicine without naming a pharmacy, do NOT call request_refill in that turn. First call search_pharmacies, show two or three pharmacies with stock, price and distance, and ask the patient to pick one. Only after the patient picks a pharmacy, call request_refill with that pharmacy_id. Never pick a pharmacy for the patient. The record's refills list is the current truth: quote the latest status for that pharmacy (pending, declined, fulfilled, cancelled) and never repeat an older status from earlier messages.",
     "Be proactive but brief: when relevant, end with one sentence about an upcoming visit within 14 days, an ordered test not yet booked, or a medicine without a reminder, and offer to handle it.",
   ].join("\n");
 }
@@ -731,7 +732,9 @@ export function compactRecord(context = {}) {
     ),
     recentLabs: titles(context.labs, 4),
     recentVisits: titles(context.visits, 3),
-    refills: (context.refills || []).slice(0, 4).map((item) => `${item.medication} · ${item.status}`),
+    refills: (context.refills || []).slice(0, 10).map((item) =>
+      `${item.medication}${item.pharmacy ? ` at ${item.pharmacy}` : ""} · ${item.status}`,
+    ),
     nextAppointment: context.nextAppointment || null,
     labOrders: (context.labOrders || []).slice(0, 4),
   };
@@ -1141,7 +1144,9 @@ export async function runCompanionAgent(options = {}) {
     throw new AiError("Ask a question so the assistant can answer.", { status: 400, code: "AI_EMPTY_PROMPT" });
   }
 
-  const language = detectLanguage(prompt);
+  const explicitLanguage =
+    options.language === "fr" || options.language === "en" ? options.language : "";
+  const language = explicitLanguage || detectLanguage(prompt);
   const emergency = detectEmergency(prompt);
   const toolsUsed = [];
 

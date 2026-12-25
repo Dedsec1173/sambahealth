@@ -5,6 +5,24 @@
  * The model call itself stays in ai.mjs; this module owns only the record of
  * what the patient and assistant said, and the record slice they may use.
  */
+/**
+ * Remap action routes saved by older builds. "See pharmacies" used to open
+ * Medications; it now opens the pharmacy picker.
+ */
+export function normalizeCompanionActions(actions) {
+  return (Array.isArray(actions) ? actions : []).map((action) => {
+    if (!action || typeof action !== "object") return action;
+    const label = String(action.label || "").trim().toLowerCase();
+    if (
+      action.route === "/medications" &&
+      (label === "see pharmacies" || label === "voir les pharmacies")
+    ) {
+      return { ...action, route: "/pharmacy-picker" };
+    }
+    return action;
+  });
+}
+
 export function createCompanion({
   getStore,
   AI_CONFIG,
@@ -90,7 +108,11 @@ export function createCompanion({
     const phone = wallet?.auth?.phone || normalizePhone(wallet?.patient?.phone);
     ensureRefills();
     const refills = phone
-      ? store.refillRequests.filter((item) => item.patientPhone === phone)
+      ? store.refillRequests
+          .filter((item) => item.patientPhone === phone)
+          .sort((a, b) =>
+            String(b.requestedAt || "").localeCompare(String(a.requestedAt || "")),
+          )
       : [];
     const appointment = wallet?.appointment;
     const scheduled =

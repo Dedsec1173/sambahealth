@@ -837,11 +837,14 @@ class _AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    // Home only shows a visit that is still ahead. A declined request stays in
+    // Visits with its reason; it must not be the big card when nothing is up.
     final upcoming = appointmentIsUpcoming(slot);
-    final declined = !upcoming && appointmentIsDeclined(slot);
-    final unscheduled = !upcoming && !declined;
+    final unscheduled = !upcoming;
     final negotiating = upcoming && slot.isNegotiating;
     final pending = negotiating;
+    final facility = l10n.facilityLabel(slot.facility);
+    final specialty = l10n.specialtyLabel(slot.specialty);
     final locale = Localizations.localeOf(context).toString();
     final when = unscheduled
         ? toDoualaTime(DateTime.now())
@@ -852,11 +855,7 @@ class _AppointmentCard extends StatelessWidget {
     final hour = DateFormat('HH:mm').format(when);
     final label = unscheduled
         ? l10n.todayLabel
-        : (declined
-              ? l10n.appointmentDeclined
-              : (negotiating
-                    ? l10n.negotiatingAvailability
-                    : l10n.nextAppointment));
+        : (negotiating ? l10n.negotiatingAvailability : l10n.nextAppointment);
 
     return PatternPanel(
       child: Column(
@@ -876,11 +875,9 @@ class _AppointmentCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      declined
-                          ? Icons.event_busy_rounded
-                          : (pending
-                                ? Icons.hourglass_top_rounded
-                                : Icons.schedule_rounded),
+                      pending
+                          ? Icons.hourglass_top_rounded
+                          : Icons.schedule_rounded,
                       size: 13,
                       color: AppColors.gold,
                     ),
@@ -947,7 +944,11 @@ class _AppointmentCard extends StatelessWidget {
                       ? l10n.bookVisitWithDoctor
                       : (negotiating
                             ? l10n.continueNegotiating
-                            : slot.facility),
+                            : (facility.isNotEmpty
+                                  ? facility
+                                  : (specialty.isNotEmpty
+                                        ? specialty
+                                        : l10n.bookVisitWithDoctor))),
                   style: GoogleFonts.manrope(
                     color: AppColors.mint.withValues(alpha: 0.9),
                     fontSize: 13.5,
@@ -956,7 +957,7 @@ class _AppointmentCard extends StatelessWidget {
               ),
             ],
           ),
-          if (!unscheduled && slot.specialty.isNotEmpty) ...[
+          if (!unscheduled && specialty.isNotEmpty) ...[
             const SizedBox(height: 6),
             Row(
               children: [
@@ -964,7 +965,7 @@ class _AppointmentCard extends StatelessWidget {
                 const SizedBox(width: 7),
                 Expanded(
                   child: Text(
-                    l10n.specialtyLabel(slot.specialty),
+                    specialty,
                     style: GoogleFonts.manrope(
                       color: AppColors.mint.withValues(alpha: 0.9),
                       fontSize: 13.5,
@@ -984,13 +985,9 @@ class _AppointmentCard extends StatelessWidget {
             child: Text(
               unscheduled
                   ? l10n.noAppointmentScheduled
-                  : declined
-                        ? (slot.declineReason.isNotEmpty
-                              ? '${slot.reason.isNotEmpty ? '${slot.reason} · ' : ''}${l10n.declineReasonLine(slot.declineReason)}'
-                              : slot.reason)
-                        : pending
-                              ? '${slot.reason} · ${l10n.waitingForDoctor}'
-                              : slot.reason,
+                  : pending
+                        ? '${slot.reason} · ${l10n.waitingForDoctor}'
+                        : slot.reason,
               style: GoogleFonts.manrope(
                 color: Colors.white,
                 fontSize: 13,
@@ -1008,7 +1005,7 @@ class _AppointmentCard extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               icon: Icon(
-                unscheduled || declined
+                unscheduled
                     ? Icons.event_available_rounded
                     : (negotiating
                           ? Icons.chat_bubble_outline_rounded
@@ -1018,11 +1015,9 @@ class _AppointmentCard extends StatelessWidget {
               label: Text(
                 unscheduled
                     ? l10n.bookAppointment
-                    : (declined
-                          ? l10n.bookAnotherVisit
-                          : (negotiating
-                                ? l10n.continueInMessages
-                                : l10n.changeAppointment)),
+                    : (negotiating
+                          ? l10n.continueInMessages
+                          : l10n.changeAppointment),
               ),
             ),
           ),

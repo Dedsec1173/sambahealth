@@ -132,6 +132,9 @@ export function OverviewTab({
                 <div className="scheduleActions">
                   {confirmTimeId === item.id ? (
                     <>
+                      <p className="muted" style={{ flexBasis: "100%", margin: 0 }}>
+                        {t("doctor.confirmQuestion")}
+                      </p>
                       <button
                         className="btn btnPrimary btnSmall"
                         type="button"
