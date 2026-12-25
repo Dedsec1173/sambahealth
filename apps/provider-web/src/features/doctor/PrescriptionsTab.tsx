@@ -19,6 +19,7 @@ type RefillRequest = {
   pharmacyName?: string;
   pharmacyAddress?: string;
   pharmacyPhone?: string;
+  prescribedBy?: string;
   delivery?: boolean;
   status: string;
   requestedAt: string;
@@ -475,6 +476,12 @@ export function PrescriptionsTab({
                   {request.patientName} · {request.patientPhone}
                   {request.dose ? ` · ${request.dose}` : ""}
                 </span>
+                {request.prescribedBy ? (
+                  <span className="muted">
+                    {t("doctor.refillPrescriber", { name: request.prescribedBy })}
+                    {request.facility ? ` · ${request.facility}` : ""}
+                  </span>
+                ) : null}
                 <span className="chip chipInfo">
                   {request.pharmacyName
                     ? t("doctor.refillPharmacy", {

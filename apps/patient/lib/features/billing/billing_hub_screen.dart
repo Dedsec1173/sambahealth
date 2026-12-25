@@ -80,6 +80,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final summary = _summary;
     return Scaffold(
       body: SambaBackground(
@@ -120,7 +121,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  'Amount due',
+                                  fr ? 'Montant à payer' : 'Amount due',
                                   style: GoogleFonts.manrope(
                                     color: AppColors.muted,
                                     fontWeight: FontWeight.w800,
@@ -139,8 +140,12 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                 const SizedBox(height: 8),
                                 Text(
                                   summary.openAccounts == 0
-                                      ? 'No open visit balances'
-                                      : '${summary.openAccounts} open visit account${summary.openAccounts == 1 ? '' : 's'}',
+                                      ? (fr
+                                            ? 'Aucun solde de visite ouvert'
+                                            : 'No open visit balances')
+                                      : (fr
+                                            ? '${summary.openAccounts} compte${summary.openAccounts == 1 ? '' : 's'} de visite ouvert${summary.openAccounts == 1 ? '' : 's'}'
+                                            : '${summary.openAccounts} open visit account${summary.openAccounts == 1 ? '' : 's'}'),
                                   style: GoogleFonts.manrope(
                                     color: AppColors.muted,
                                     fontWeight: FontWeight.w600,
@@ -149,7 +154,9 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                 if (summary.overdueBalance > 0) ...[
                                   const SizedBox(height: 8),
                                   Text(
-                                    'Overdue ${_xaf(summary.overdueBalance)}',
+                                    fr
+                                        ? 'En retard ${_xaf(summary.overdueBalance)}'
+                                        : 'Overdue ${_xaf(summary.overdueBalance)}',
                                     style: GoogleFonts.manrope(
                                       color: AppColors.danger,
                                       fontWeight: FontWeight.w800,
@@ -182,7 +189,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                             child: SwitchListTile.adaptive(
                               contentPadding: EdgeInsets.zero,
                               title: Text(
-                                'Paperless billing',
+                                fr ? 'Facturation sans papier' : 'Paperless billing',
                                 style: GoogleFonts.manrope(
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.ink,
@@ -190,8 +197,12 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                               ),
                               subtitle: Text(
                                 summary.preferences.paperless
-                                    ? 'Statements are sent electronically'
-                                    : 'Paper statements may also be mailed',
+                                    ? (fr
+                                          ? 'Les relevés sont envoyés électroniquement'
+                                          : 'Statements are sent electronically')
+                                    : (fr
+                                          ? 'Les relevés papier peuvent aussi être envoyés par courrier'
+                                          : 'Paper statements may also be mailed'),
                                 style: GoogleFonts.manrope(
                                   color: AppColors.muted,
                                   fontWeight: FontWeight.w600,
@@ -204,7 +215,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                         ),
                         const SizedBox(height: 18),
                         Text(
-                          'Visit accounts',
+                          fr ? 'Comptes de visite' : 'Visit accounts',
                           style: GoogleFonts.fraunces(
                             fontSize: 22,
                             fontWeight: FontWeight.w600,
@@ -242,7 +253,9 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                   ),
                                   const SizedBox(height: 6),
                                   Text(
-                                    '${account.facility} · Service ${account.serviceDate}',
+                                    fr
+                                        ? '${account.facility} · Prestation du ${account.serviceDate}'
+                                        : '${account.facility} · Service ${account.serviceDate}',
                                     style: GoogleFonts.manrope(
                                       color: AppColors.muted,
                                       fontWeight: FontWeight.w600,
@@ -252,8 +265,12 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                   const SizedBox(height: 4),
                                   Text(
                                     account.overdue
-                                        ? 'Past due ${account.dueDate}'
-                                        : 'Due ${account.dueDate}',
+                                        ? (fr
+                                              ? 'Échu le ${account.dueDate}'
+                                              : 'Past due ${account.dueDate}')
+                                        : (fr
+                                              ? 'Échéance ${account.dueDate}'
+                                              : 'Due ${account.dueDate}'),
                                     style: GoogleFonts.manrope(
                                       color: account.overdue
                                           ? AppColors.danger
@@ -281,7 +298,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                           ),
                         const SizedBox(height: 12),
                         Text(
-                          'Payment history',
+                          fr ? 'Historique des paiements' : 'Payment history',
                           style: GoogleFonts.fraunces(
                             fontSize: 22,
                             fontWeight: FontWeight.w600,
@@ -291,7 +308,9 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                         if (summary.payments.isEmpty)
                           SambaCard(
                             child: Text(
-                              'No payments yet. When you pay a visit account, the confirmation appears here.',
+                              fr
+                                  ? 'Aucun paiement pour l\'instant. Quand vous payez un compte de visite, la confirmation apparaît ici.'
+                                  : 'No payments yet. When you pay a visit account, the confirmation appears here.',
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 height: 1.45,
@@ -323,7 +342,7 @@ class _BillingHubScreenState extends ConsumerState<BillingHubScreen> {
                                       ),
                                     ),
                                     Text(
-                                      '${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(payment.paidAt))} · ${payment.method} ·••${payment.last4}',
+                                      '${DateFormat('d MMM yyyy · HH:mm', fr ? 'fr' : 'en').format(doualaDisplay(payment.paidAt))} · ${payment.method} ·••${payment.last4}',
                                       style: GoogleFonts.manrope(
                                         color: AppColors.muted,
                                         fontSize: 12.5,
@@ -431,14 +450,23 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
   }
 
   Future<void> _pay() async {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final account = _selected;
     if (account == null) {
-      setState(() => _error = 'Choose a visit account.');
+      setState(
+        () => _error = fr
+            ? 'Choisissez un compte de visite.'
+            : 'Choose a visit account.',
+      );
       return;
     }
     final amount = double.tryParse(_amount.text.trim()) ?? 0;
     if (amount <= 0) {
-      setState(() => _error = 'Enter a payment amount.');
+      setState(
+        () => _error = fr
+            ? 'Saisissez un montant à payer.'
+            : 'Enter a payment amount.',
+      );
       return;
     }
     setState(() {
@@ -457,8 +485,9 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
       setState(() {
         _summary = result.summary;
         _busy = false;
-        _success =
-            'Payment ${result.payment.confirmation} recorded for ${_xaf(result.payment.amount)}.';
+        _success = fr
+            ? 'Paiement ${result.payment.confirmation} enregistré pour ${_xaf(result.payment.amount)}.'
+            : 'Payment ${result.payment.confirmation} recorded for ${_xaf(result.payment.amount)}.';
         final remaining =
             result.summary.accounts.where((item) => item.balance > 0).toList();
         _accountId = remaining.isEmpty ? null : remaining.first.id;
@@ -477,6 +506,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final openAccounts =
         _summary?.accounts.where((item) => item.balance > 0).toList() ?? const [];
 
@@ -502,7 +532,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Choose visit account',
+                            fr ? 'Choisir un compte de visite' : 'Choose visit account',
                             style: GoogleFonts.fraunces(
                               fontSize: 22,
                               fontWeight: FontWeight.w600,
@@ -510,7 +540,9 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Pay in full or enter a partial amount. Payments are simulated in this pilot: the ledger updates, but no card is charged and no money moves.',
+                            fr
+                                ? 'Payez le solde complet ou saisissez un montant partiel. Les paiements sont simulés dans ce pilote : le registre est mis à jour, mais aucune carte n\'est débitée et aucun argent ne circule.'
+                                : 'Pay in full or enter a partial amount. Payments are simulated in this pilot: the ledger updates, but no card is charged and no money moves.',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               height: 1.45,
@@ -520,7 +552,9 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                           const SizedBox(height: 16),
                           if (openAccounts.isEmpty)
                             Text(
-                              'All visit accounts are paid.',
+                              fr
+                                  ? 'Tous les comptes de visite sont payés.'
+                                  : 'All visit accounts are paid.',
                               style: GoogleFonts.manrope(
                                 color: AppColors.forest,
                                 fontWeight: FontWeight.w800,
@@ -529,8 +563,10 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                           else ...[
                             DropdownButtonFormField<String>(
                               initialValue: _accountId,
-                              decoration: const InputDecoration(
-                                labelText: 'Visit account',
+                              decoration: InputDecoration(
+                                labelText: fr
+                                    ? 'Compte de visite'
+                                    : 'Visit account',
                               ),
                               items: [
                                 for (final account in openAccounts)
@@ -557,16 +593,20 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                             TextField(
                               controller: _amount,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Amount (XAF)',
-                                prefixIcon: Icon(Icons.payments_rounded),
+                              decoration: InputDecoration(
+                                labelText: fr
+                                    ? 'Montant (XAF)'
+                                    : 'Amount (XAF)',
+                                prefixIcon: const Icon(Icons.payments_rounded),
                               ),
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
                               initialValue: _method,
-                              decoration: const InputDecoration(
-                                labelText: 'Payment method',
+                              decoration: InputDecoration(
+                                labelText: fr
+                                    ? 'Mode de paiement'
+                                    : 'Payment method',
                               ),
                               items: [
                                 DropdownMenuItem(
@@ -593,10 +633,12 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                               controller: _last4,
                               maxLength: 4,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Last 4 digits',
+                              decoration: InputDecoration(
+                                labelText: fr
+                                    ? '4 derniers chiffres'
+                                    : 'Last 4 digits',
                                 counterText: '',
-                                prefixIcon: Icon(Icons.credit_card_rounded),
+                                prefixIcon: const Icon(Icons.credit_card_rounded),
                               ),
                             ),
                             if (_error != null) ...[
@@ -631,7 +673,13 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                                       ),
                                     )
                                   : const Icon(Icons.lock_rounded),
-                              label: Text(_busy ? 'Processing…' : 'Pay securely'),
+                              label: Text(
+                                _busy
+                                    ? (fr ? 'Traitement…' : 'Processing…')
+                                    : (fr
+                                          ? 'Payer en toute sécurité'
+                                          : 'Pay securely'),
+                              ),
                             ),
                           ],
                         ],

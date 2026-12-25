@@ -103,21 +103,23 @@ function LabQueue() {
   const [status, setStatus] = useState("active");
   const [bookings, setBookings] = useState<LabQueueBooking[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resultFor, setResultFor] = useState<string | null>(null);
   const [declineFor, setDeclineFor] = useState<string | null>(null);
+  const [confirmFor, setConfirmFor] = useState<string | null>(null);
   const [declineReason, setDeclineReason] = useState("");
   const [message, setMessage] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError(null);
+    setLoadError(null);
     try {
       const data = await api.labQueue(status);
       setBookings(data.bookings || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("labWs.loadError"));
+      setLoadError(err instanceof Error ? err.message : t("labWs.loadError"));
     } finally {
       setLoading(false);
     }
@@ -129,16 +131,17 @@ function LabQueue() {
 
   async function act(booking: LabQueueBooking, action: "confirm" | "decline" | "sample", body: Record<string, unknown> = {}) {
     setBusyId(booking.id);
-    setError(null);
+    setActionError(null);
     setMessage(null);
     try {
       await api.labBookingAction(booking.id, action, body);
       setMessage(t(`labWs.done.${action}`, { name: booking.patientName }));
       setDeclineFor(null);
+      setConfirmFor(null);
       setDeclineReason("");
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("labWs.actionError"));
+      setActionError(err instanceof Error ? err.message : t("labWs.actionError"));
     } finally {
       setBusyId(null);
     }
@@ -165,10 +168,11 @@ function LabQueue() {
         </>
       }
     >
-      {error ? <ErrorBanner message={error} onRetry={() => void load()} /> : null}
+      {loadError ? <ErrorBanner message={loadError} onRetry={() => void load()} /> : null}
+      {actionError ? <ErrorBanner message={actionError} /> : null}
       {message ? <p className="chip chipInfo">{message}</p> : null}
       {loading ? <Spinner label={t("common.loading")} /> : null}
-      {!loading && !error && bookings.length === 0 ? (
+      {!loading && !loadError && bookings.length === 0 ? (
         <EmptyState title={t("labWs.emptyQueue")} hint={t("labWs.emptyQueueHint")} />
       ) : null}
       <ul className="refillList">
@@ -228,15 +232,35 @@ function LabQueue() {
               ) : null}
             </div>
             <div className="scheduleActions">
-              {booking.status === "requested" ? (
+              {booking.status === "requested" && confirmFor !== booking.id ? (
                 <button
                   className="btn btnPrimary btnSmall"
                   type="button"
                   disabled={busyId === booking.id}
-                  onClick={() => void act(booking, "confirm")}
+                  onClick={() => setConfirmFor(booking.id)}
                 >
                   {t("labWs.confirm")}
                 </button>
+              ) : null}
+              {booking.status === "requested" && confirmFor === booking.id ? (
+                <>
+                  <button
+                    className="btn btnPrimary btnSmall"
+                    type="button"
+                    disabled={busyId === booking.id}
+                    onClick={() => void act(booking, "confirm")}
+                  >
+                    {t("common.confirmYes")}
+                  </button>
+                  <button
+                    className="btn btnGhost btnSmall"
+                    type="button"
+                    disabled={busyId === booking.id}
+                    onClick={() => setConfirmFor(null)}
+                  >
+                    {t("common.cancel")}
+                  </button>
+                </>
               ) : null}
               {booking.status === "requested" || booking.status === "confirmed" ? (
                 <button
@@ -272,7 +296,7 @@ function LabQueue() {
                 <button
                   className="btn btnGhost btnSmall"
                   type="button"
-                  onClick={() => void openReport(booking.reportId!).catch((err) => setError(String(err?.message || err)))}
+                  onClick={() => void openReport(booking.reportId!).catch((err) => setActionError(String(err?.message || err)))}
                 >
                   {t("labWs.viewReport")}
                 </button>

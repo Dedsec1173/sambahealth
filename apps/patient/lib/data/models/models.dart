@@ -396,6 +396,7 @@ class AppointmentSlot {
     this.status = '',
     this.threadId = '',
     this.declineReason = '',
+    this.proposedBy = '',
   });
 
   final String id;
@@ -409,6 +410,10 @@ class AppointmentSlot {
   final String status;
   final String threadId;
   final String declineReason;
+
+  /// Who proposed the current time: "clinician" or "patient". Empty on older
+  /// requests, which the patient opened.
+  final String proposedBy;
 
   bool get isNegotiating => status == 'negotiating';
   bool get isApproved => status == 'approved';
@@ -426,6 +431,7 @@ class AppointmentSlot {
         'status': status,
         'threadId': threadId,
         'declineReason': declineReason,
+        'proposedBy': proposedBy,
       };
 }
 

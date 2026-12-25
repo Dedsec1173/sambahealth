@@ -406,11 +406,16 @@ export const api = {
     id: string,
     action: "confirm" | "decline" | "sample" | "result",
     body: Record<string, unknown> = {},
-  ) =>
-    requestTyped<{ booking: LabQueueBooking }>(
-      `/v1/lab-workspace/bookings/${encodeURIComponent(id)}/${action}`,
+  ) => {
+    const stored = typeof window !== "undefined" ? window.localStorage.getItem("samba.provider.locale") : "";
+    const lang = stored === "fr" || stored === "en"
+      ? stored
+      : (typeof navigator !== "undefined" && navigator.language?.toLowerCase().startsWith("fr") ? "fr" : "en");
+    return requestTyped<{ booking: LabQueueBooking }>(
+      `/v1/lab-workspace/bookings/${encodeURIComponent(id)}/${action}?lang=${lang}`,
       { method: "POST", body: JSON.stringify(body) },
-    ),
+    );
+  },
 
   // --- pharmacy profile and stock ------------------------------------------
   pharmacyProfile: () =>

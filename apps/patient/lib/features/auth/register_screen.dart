@@ -13,12 +13,6 @@ import 'terms_sheet.dart';
 import 'verify_sheet.dart';
 
 const _bloodGroups = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Unknown'];
-const _sexOptions = [
-  ('female', 'Female'),
-  ('male', 'Male'),
-  ('other', 'Other'),
-  ('unspecified', 'Prefer not to say'),
-];
 
 class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({super.key});
@@ -45,6 +39,8 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   var _accepted = false;
   var _busy = false;
   String? _error;
+
+  bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
 
   @override
   void dispose() {
@@ -77,7 +73,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       initialDate: _birthDate ?? DateTime(now.year - 25, 1, 1),
       firstDate: DateTime(1920),
       lastDate: DateTime(now.year, now.month, now.day),
-      helpText: 'Date of birth',
+      helpText: _fr ? 'Date de naissance' : 'Date of birth',
     );
     if (picked != null && mounted) {
       setState(() => _birthDate = picked);
@@ -102,59 +98,100 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     final birth = _birthDate;
     final emergencyName = _emergencyName.text.trim();
     final emergencyPhone = _emergencyPhone.text.trim();
+    final fr = _fr;
 
     if (name.length < 3) {
-      setState(() => _error = 'Enter your full name.');
+      setState(
+        () => _error = fr
+            ? 'Saisissez votre nom complet.'
+            : 'Enter your full name.',
+      );
       return;
     }
     if (!RegExp(r'^[a-z0-9._-]{3,32}$').hasMatch(username)) {
       setState(
-        () => _error =
-            'Choose a username with 3 to 32 letters, numbers, dots or underscores.',
+        () => _error = fr
+            ? 'Choisissez un nom d\'utilisateur de 3 à 32 lettres, chiffres, points ou tirets bas.'
+            : 'Choose a username with 3 to 32 letters, numbers, dots or underscores.',
       );
       return;
     }
     if (email.isEmpty || !email.contains('@')) {
-      setState(() => _error = 'Enter a valid email address.');
+      setState(
+        () => _error = fr
+            ? 'Saisissez une adresse e-mail valide.'
+            : 'Enter a valid email address.',
+      );
       return;
     }
     if (phone.length < 9) {
-      setState(() => _error = 'Enter a valid phone number.');
+      setState(
+        () => _error = fr
+            ? 'Saisissez un numéro de téléphone valide.'
+            : 'Enter a valid phone number.',
+      );
       return;
     }
     if (birth == null) {
-      setState(() => _error = 'Select your date of birth.');
+      setState(
+        () => _error = fr
+            ? 'Sélectionnez votre date de naissance.'
+            : 'Select your date of birth.',
+      );
       return;
     }
     if (city.length < 2) {
-      setState(() => _error = 'Enter your city.');
+      setState(
+        () => _error = fr ? 'Saisissez votre ville.' : 'Enter your city.',
+      );
       return;
     }
     if (_bloodType.isEmpty) {
-      setState(() => _error = 'Select your blood group.');
+      setState(
+        () => _error = fr
+            ? 'Sélectionnez votre groupe sanguin.'
+            : 'Select your blood group.',
+      );
       return;
     }
     if (emergencyName.length < 2) {
-      setState(() => _error = 'Add an emergency contact name.');
+      setState(
+        () => _error = fr
+            ? 'Ajoutez le nom d\'un contact d\'urgence.'
+            : 'Add an emergency contact name.',
+      );
       return;
     }
     if (emergencyPhone.length < 9) {
       setState(
-        () => _error =
-            'Add an emergency phone number. Login codes are sent there.',
+        () => _error = fr
+            ? 'Ajoutez un numéro de téléphone d\'urgence.'
+            : 'Add an emergency phone number.',
       );
       return;
     }
     if (pin.length != 6) {
-      setState(() => _error = 'Choose a 6-digit PIN.');
+      setState(
+        () => _error = fr
+            ? 'Choisissez un PIN à 6 chiffres.'
+            : 'Choose a 6-digit PIN.',
+      );
       return;
     }
     if (pin != confirm) {
-      setState(() => _error = 'PIN codes do not match.');
+      setState(
+        () => _error = fr
+            ? 'Les codes PIN ne correspondent pas.'
+            : 'PIN codes do not match.',
+      );
       return;
     }
     if (!_accepted) {
-      setState(() => _error = 'Accept the terms and conditions to continue.');
+      setState(
+        () => _error = fr
+            ? 'Acceptez les conditions générales pour continuer.'
+            : 'Accept the terms and conditions to continue.',
+      );
       return;
     }
 
@@ -215,11 +252,22 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
     }
   }
 
+  List<(String, String)> get _sexOptions => [
+        ('female', _fr ? 'Femme' : 'Female'),
+        ('male', _fr ? 'Homme' : 'Male'),
+        ('other', _fr ? 'Autre' : 'Other'),
+        ('unspecified', _fr ? 'Je préfère ne pas dire' : 'Prefer not to say'),
+      ];
+
   @override
   Widget build(BuildContext context) {
+    final fr = _fr;
     final birthLabel = _birthDate == null
-        ? 'Select date of birth'
-        : DateFormat('d MMMM yyyy').format(_birthDate!);
+        ? (fr ? 'Sélectionner la date de naissance' : 'Select date of birth')
+        : DateFormat(
+            'd MMMM yyyy',
+            fr ? 'fr' : 'en',
+          ).format(_birthDate!);
 
     return Scaffold(
       body: SambaBackground(
@@ -251,7 +299,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Create your wallet',
+                            fr ? 'Créer votre portefeuille' : 'Create your wallet',
                             style: GoogleFonts.fraunces(
                               fontSize: 22,
                               fontWeight: FontWeight.w600,
@@ -260,7 +308,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                             ),
                           ),
                           Text(
-                            'Complete clinical profile for hospital use',
+                            fr
+                                ? 'Profil clinique complet pour l\'hôpital'
+                                : 'Complete clinical profile for hospital use',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontSize: 12.5,
@@ -289,7 +339,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const SizedBox(width: 14),
                       Expanded(
                         child: Text(
-                          'Doctors need accurate identity and clinical basics before they can treat you safely.',
+                          fr
+                              ? 'Les médecins ont besoin d\'une identité et de bases cliniques exactes avant de vous soigner en sécurité.'
+                              : 'Doctors need accurate identity and clinical basics before they can treat you safely.',
                           style: GoogleFonts.manrope(
                             color: Colors.white,
                             fontWeight: FontWeight.w600,
@@ -311,7 +363,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Identity',
+                        fr ? 'Identité' : 'Identity',
                         style: GoogleFonts.fraunces(
                           fontSize: 24,
                           fontWeight: FontWeight.w600,
@@ -321,7 +373,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Who you are, so clinics can match the right wallet.',
+                        fr
+                            ? 'Qui vous êtes, pour que les cliniques associent le bon portefeuille.'
+                            : 'Who you are, so clinics can match the right wallet.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -331,9 +385,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextField(
                         controller: _name,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
-                          prefixIcon: Icon(Icons.person_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Nom complet' : 'Full name',
+                          prefixIcon: const Icon(Icons.person_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -342,10 +396,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         textCapitalization: TextCapitalization.none,
                         autocorrect: false,
                         autofillHints: const [AutofillHints.username],
-                        decoration: const InputDecoration(
-                          labelText: 'Username',
-                          hintText: 'letters, numbers, dots',
-                          prefixIcon: Icon(Icons.alternate_email_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Nom d\'utilisateur' : 'Username',
+                          hintText: fr
+                              ? 'lettres, chiffres, points'
+                              : 'letters, numbers, dots',
+                          prefixIcon: const Icon(Icons.alternate_email_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -353,20 +409,20 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         controller: _email,
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
-                        decoration: const InputDecoration(
-                          labelText: 'Email',
-                          prefixIcon: Icon(Icons.mail_outline_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'E-mail' : 'Email',
+                          prefixIcon: const Icon(Icons.mail_outline_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _phone,
                         keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Phone',
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Téléphone' : 'Phone',
                           hintText: '6XX XXX XXX',
                           prefixText: '+237  ',
-                          prefixIcon: Icon(Icons.smartphone_rounded),
+                          prefixIcon: const Icon(Icons.smartphone_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -374,9 +430,11 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         onTap: _pickBirthDate,
                         borderRadius: BorderRadius.circular(16),
                         child: InputDecorator(
-                          decoration: const InputDecoration(
-                            labelText: 'Date of birth',
-                            prefixIcon: Icon(Icons.cake_rounded),
+                          decoration: InputDecoration(
+                            labelText: fr
+                                ? 'Date de naissance'
+                                : 'Date of birth',
+                            prefixIcon: const Icon(Icons.cake_rounded),
                           ),
                           child: Text(
                             birthLabel,
@@ -392,9 +450,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                         initialValue: _sex,
-                        decoration: const InputDecoration(
-                          labelText: 'Sex',
-                          prefixIcon: Icon(Icons.wc_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Sexe' : 'Sex',
+                          prefixIcon: const Icon(Icons.wc_rounded),
                         ),
                         items: [
                           for (final option in _sexOptions)
@@ -411,14 +469,14 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextField(
                         controller: _city,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'City',
-                          prefixIcon: Icon(Icons.location_city_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Ville' : 'City',
+                          prefixIcon: const Icon(Icons.location_city_rounded),
                         ),
                       ),
                       const SizedBox(height: 26),
                       Text(
-                        'Clinical basics',
+                        fr ? 'Bases cliniques' : 'Clinical basics',
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -427,7 +485,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Shared with authorised clinicians after you grant access.',
+                        fr
+                            ? 'Partagées avec les soignants autorisés après votre accord.'
+                            : 'Shared with authorised clinicians after you grant access.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -436,9 +496,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String>(
                         initialValue: _bloodType,
-                        decoration: const InputDecoration(
-                          labelText: 'Blood group',
-                          prefixIcon: Icon(Icons.water_drop_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Groupe sanguin' : 'Blood group',
+                          prefixIcon: const Icon(Icons.water_drop_rounded),
                         ),
                         items: [
                           for (final group in _bloodGroups)
@@ -454,25 +514,33 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextField(
                         controller: _allergies,
                         textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Known allergies',
-                          hintText: 'Penicillin, peanuts…',
-                          prefixIcon: Icon(Icons.warning_amber_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr
+                              ? 'Allergies connues'
+                              : 'Known allergies',
+                          hintText: fr
+                              ? 'Pénicilline, arachides…'
+                              : 'Penicillin, peanuts…',
+                          prefixIcon: const Icon(Icons.warning_amber_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _conditions,
                         textCapitalization: TextCapitalization.sentences,
-                        decoration: const InputDecoration(
-                          labelText: 'Chronic conditions',
-                          hintText: 'Hypertension, asthma…',
-                          prefixIcon: Icon(Icons.monitor_heart_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr
+                              ? 'Maladies chroniques'
+                              : 'Chronic conditions',
+                          hintText: fr
+                              ? 'Hypertension, asthme…'
+                              : 'Hypertension, asthma…',
+                          prefixIcon: const Icon(Icons.monitor_heart_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Emergency contact',
+                        fr ? 'Contact d\'urgence' : 'Emergency contact',
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -481,7 +549,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Login and recovery codes are sent to this emergency number.',
+                        fr
+                            ? 'Les codes de connexion et de récupération sont envoyés à votre e-mail et à votre téléphone, pas à ce contact d\'urgence.'
+                            : 'Login and recovery codes go to your email and phone, not to this emergency contact.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -491,24 +561,28 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       TextField(
                         controller: _emergencyName,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Emergency contact name',
-                          prefixIcon: Icon(Icons.contact_emergency_rounded),
+                        decoration: InputDecoration(
+                          labelText: fr
+                              ? 'Nom du contact d\'urgence'
+                              : 'Emergency contact name',
+                          prefixIcon: const Icon(Icons.contact_emergency_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _emergencyPhone,
                         keyboardType: TextInputType.phone,
-                        decoration: const InputDecoration(
-                          labelText: 'Emergency phone for login codes',
+                        decoration: InputDecoration(
+                          labelText: fr
+                              ? 'Téléphone du contact d\'urgence'
+                              : 'Emergency contact phone',
                           prefixText: '+237  ',
-                          prefixIcon: Icon(Icons.call_rounded),
+                          prefixIcon: const Icon(Icons.call_rounded),
                         ),
                       ),
                       const SizedBox(height: 26),
                       Text(
-                        'Security',
+                        fr ? 'Sécurité' : 'Security',
                         style: GoogleFonts.fraunces(
                           fontSize: 22,
                           fontWeight: FontWeight.w600,
@@ -517,7 +591,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Your PIN unlocks this wallet on phone and web. Use Forgot password on sign-in if you lose it.',
+                        fr
+                            ? 'Votre PIN ouvre ce portefeuille sur téléphone et sur le web. Utilisez Mot de passe oublié à la connexion si vous le perdez.'
+                            : 'Your PIN unlocks this wallet on phone and web. Use Forgot password on sign-in if you lose it.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.45,
@@ -529,10 +605,12 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         obscureText: true,
                         keyboardType: TextInputType.number,
                         maxLength: 6,
-                        decoration: const InputDecoration(
-                          labelText: 'Create 6-digit PIN',
+                        decoration: InputDecoration(
+                          labelText: fr
+                              ? 'Créer un PIN à 6 chiffres'
+                              : 'Create 6-digit PIN',
                           counterText: '',
-                          prefixIcon: Icon(Icons.lock_rounded),
+                          prefixIcon: const Icon(Icons.lock_rounded),
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -541,10 +619,10 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         obscureText: true,
                         keyboardType: TextInputType.number,
                         maxLength: 6,
-                        decoration: const InputDecoration(
-                          labelText: 'Confirm PIN',
+                        decoration: InputDecoration(
+                          labelText: fr ? 'Confirmer le PIN' : 'Confirm PIN',
                           counterText: '',
-                          prefixIcon: Icon(Icons.verified_user_rounded),
+                          prefixIcon: const Icon(Icons.verified_user_rounded),
                         ),
                       ),
                       const SizedBox(height: 18),
@@ -593,7 +671,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                                 )
                               : const Icon(Icons.health_and_safety_rounded, size: 20),
                           label: Text(
-                            _busy ? 'Creating wallet…' : 'Create wallet',
+                            _busy
+                                ? (fr ? 'Création du portefeuille…' : 'Creating wallet…')
+                                : (fr ? 'Créer le portefeuille' : 'Create wallet'),
                           ),
                         ),
                       ),
@@ -602,7 +682,9 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         child: TextButton(
                           onPressed: () => context.go('/login'),
                           child: Text(
-                            'Already have a wallet? Sign in',
+                            fr
+                                ? 'Vous avez déjà un portefeuille ? Se connecter'
+                                : 'Already have a wallet? Sign in',
                             style: GoogleFonts.manrope(
                               fontWeight: FontWeight.w700,
                               color: AppColors.forest,
@@ -635,6 +717,7 @@ class _TermsTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     return AnimatedContainer(
       duration: const Duration(milliseconds: 240),
       padding: const EdgeInsets.all(14),
@@ -669,19 +752,25 @@ class _TermsTile extends StatelessWidget {
                       fontWeight: FontWeight.w600,
                     ),
                     children: [
-                      const TextSpan(
-                        text: 'I have read and accept the ',
+                      TextSpan(
+                        text: fr
+                            ? 'J\'ai lu et j\'accepte les '
+                            : 'I have read and accept the ',
                       ),
                       TextSpan(
-                        text: 'Terms & Conditions',
+                        text: fr
+                            ? 'Conditions générales'
+                            : 'Terms & Conditions',
                         style: GoogleFonts.manrope(
                           color: AppColors.forest,
                           fontWeight: FontWeight.w800,
                           decoration: TextDecoration.underline,
                         ),
                       ),
-                      const TextSpan(
-                        text: ' and the privacy policy for my health data.',
+                      TextSpan(
+                        text: fr
+                            ? ' et la politique de confidentialité de mes données de santé.'
+                            : ' and the privacy policy for my health data.',
                       ),
                     ],
                   ),

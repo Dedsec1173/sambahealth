@@ -1054,7 +1054,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginVerifyRequired =>
-      'Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.';
+      'Verify your phone or email before signing in. Use Send verification code to sign in and verify.';
 
   @override
   String get consultationNote => 'Consultation note';
@@ -1500,7 +1500,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get profileSelectBirthDateError => 'Select your date of birth.';
 
   @override
-  String get profileEmergencyPhoneLogin => 'Emergency phone (login codes)';
+  String get profileEmergencyPhoneLogin => 'Emergency phone';
 
   @override
   String get profileNotSet => 'Not set';
@@ -1540,7 +1540,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get loginSubtitle =>
-      'Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.';
+      'Sign in with username or email. We send a 6-digit code to your email or phone, or you can use your PIN.';
 
   @override
   String get loginErrorIdentifier =>

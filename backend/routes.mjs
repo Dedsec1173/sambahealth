@@ -815,7 +815,7 @@ export function createRoutes(deps) {
         item.body = body;
         if (status) item.status = status;
         item.readAt = item.readAt || nowIso;
-        if (status === "declined") item.readAt = null;
+        if (status === "declined" || status === "proposed") item.readAt = null;
         item.staleAt = nowIso;
         updated += 1;
       }
@@ -954,6 +954,13 @@ export function createRoutes(deps) {
         wallet.patient.fullName,
         `Opened availability chat with ${displayName}`,
       );
+      settleAppointmentNotifications(appointment, {
+        title: fr ? "Demande de rendez-vous envoyée" : "Visit request sent",
+        body: fr
+          ? `Votre demande de rendez-vous avec ${appointment.clinician} pour le ${whenLabel} a été envoyée. Le médecin doit la confirmer dans Messages.`
+          : `Your visit request with ${appointment.clinician} for ${whenLabel} was sent. The doctor must confirm it in Messages.`,
+        status: "negotiating",
+      });
       persist();
       send(res, 201, {
         appointment: wallet.appointment,
@@ -1046,6 +1053,15 @@ export function createRoutes(deps) {
         syncWalletAppointment(appointment.patientPhone);
         const wallet = walletByPhone(appointment.patientPhone);
         if (wallet) addLog(wallet, actorLabel, `Proposed visit time ${appointment.when}`);
+        if (asDoctor) {
+          settleAppointmentNotifications(appointment, {
+            title: proposedFr ? "Nouvel horaire proposé" : "New time proposed",
+            body: proposedFr
+              ? `${appointment.clinician} propose le ${proposedWhen}. Acceptez-le ou proposez un autre horaire dans Messages.`
+              : `${appointment.clinician} suggests ${proposedWhen}. Accept it or suggest another time in Messages.`,
+            status: "proposed",
+          });
+        }
         persist();
         send(res, 200, {
           appointment,
@@ -1149,8 +1165,8 @@ export function createRoutes(deps) {
         settleAppointmentNotifications(appointment, {
           title: declinedFr ? "Demande de rendez-vous refusée" : "Visit request declined",
           body: declinedFr
-            ? `Le docteur ${appointment.clinician} a refusé le rendez-vous du ${declinedWhen}${note ? ` : ${note}` : "."}`
-            : `Dr ${appointment.clinician} declined the visit on ${declinedWhen}${note ? `: ${note}` : "."}`,
+            ? `${appointment.clinician} a refusé le rendez-vous du ${declinedWhen}${note ? ` : ${note}` : "."}`
+            : `${appointment.clinician} declined the visit on ${declinedWhen}${note ? `: ${note}` : "."}`,
           status: "declined",
         });
         const message = postAvailabilityMessage({
@@ -3399,6 +3415,38 @@ export function createRoutes(deps) {
           phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
         }
       }
+      // A revoked, ended or expired code still exists on the patient's wallet.
+      // Say so instead of claiming no patient matches the code.
+      if (!grant) {
+        for (const candidate of Object.values(store.wallets || {})) {
+          const prior = (candidate.consents || []).find(
+            (item) =>
+              String(item.shareCode || "").toUpperCase().replace(/\s+/g, "") ===
+              shareCode,
+          );
+          if (!prior) continue;
+          wallet = candidate;
+          phone = wallet.auth?.phone || normalizePhone(wallet.patient?.phone);
+          if (["revoked", "ended", "inactive"].includes(String(prior.status || "").toLowerCase())) {
+            send(res, 403, {
+              error: "That share code was revoked or ended. Ask the patient to share a new code.",
+              code: "CONSENT_REVOKED",
+            });
+            return true;
+          }
+          if (
+            prior.status === "expired" ||
+            new Date(prior.expiresAt).getTime() < Date.now()
+          ) {
+            send(res, 403, {
+              error: "That consent code has expired. Ask the patient to renew Access.",
+              code: "CONSENT_EXPIRED",
+            });
+            return true;
+          }
+          break;
+        }
+      }
       if (!wallet?.patient) {
         send(res, 404, {
           error: "No patient wallet matches that share code. Ask the patient to open Access and generate a code.",
@@ -3899,8 +3947,8 @@ export function createRoutes(deps) {
           send(res, 403, {
             error:
               walletLanguage(account.wallet) === "fr"
-                ? "Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez Envoyer un code à 6 chiffres pour vous connecter et vérifier."
-                : "Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.",
+                ? "Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez « Envoyer le code de vérification » pour vous connecter et vérifier."
+                : "Verify your phone or email before signing in. Use Send verification code to sign in and verify.",
             code: "VERIFICATION_REQUIRED",
           });
           return true;

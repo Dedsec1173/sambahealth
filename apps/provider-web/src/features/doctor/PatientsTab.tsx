@@ -210,15 +210,17 @@ export function PatientsTab({
       const raw = err instanceof Error ? err.message : "";
       const lower = raw.toLowerCase();
       const message =
-        lower.includes("inactive") || lower.includes("not found")
-          ? t("doctor.shareCodeInactive")
-          : lower.includes("expired")
-            ? t("doctor.shareCodeExpired")
-            : lower.includes("matches that share code")
-              ? t("doctor.shareCodeUnknown")
-              : lower.includes("not a doctor access")
-                ? t("doctor.shareCodeWrongRole")
-                : raw || t("doctor.linkError");
+        lower.includes("revoked") || lower.includes("ended")
+          ? t("doctor.shareCodeRevoked")
+          : lower.includes("inactive") || lower.includes("not found")
+            ? t("doctor.shareCodeInactive")
+            : lower.includes("expired")
+              ? t("doctor.shareCodeExpired")
+              : lower.includes("matches that share code")
+                ? t("doctor.shareCodeUnknown")
+                : lower.includes("not a doctor access")
+                  ? t("doctor.shareCodeWrongRole")
+                  : raw || t("doctor.linkError");
       setLinkError(message);
     } finally {
       setLinkBusy(false);

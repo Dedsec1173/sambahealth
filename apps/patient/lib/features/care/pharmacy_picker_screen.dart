@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/platform/maps.dart';
@@ -11,7 +12,104 @@ import '../../core/widgets/map_view.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
-import '../../data/models/care_network.dart';
+import '../../data/models/models.dart';
+
+/// Route opened by the assistant's "See pharmacies" action: pick a pharmacy
+/// and send the refill for the matching prescription, then open Médications.
+class PharmacyPickerRouteScreen extends ConsumerWidget {
+  const PharmacyPickerRouteScreen({super.key, required this.medication});
+
+  final String medication;
+
+  Future<void> _chosen(
+    BuildContext context,
+    WidgetRef ref,
+    PharmacyChoice choice,
+  ) async {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final messenger = ScaffoldMessenger.of(context);
+    final notifier = ref.read(walletProvider.notifier);
+    final records = ref
+        .read(walletProvider)
+        .records
+        .where((item) => item.kind == RecordKind.prescription)
+        .toList();
+    final wanted = medication.trim().toLowerCase();
+    HealthEvent? match;
+    for (final item in records) {
+      if (item.title.trim().toLowerCase() == wanted) {
+        match = item;
+        break;
+      }
+    }
+    if (match == null && wanted.isNotEmpty) {
+      for (final item in records) {
+        if (item.title.toLowerCase().contains(wanted)) {
+          match = item;
+          break;
+        }
+      }
+    }
+    if (match == null && records.isNotEmpty) match = records.first;
+    if (match == null) {
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            fr
+                ? 'Aucune ordonnance en cours pour demander un renouvellement.'
+                : 'No current prescription to request a refill for.',
+          ),
+        ),
+      );
+      if (context.mounted) context.go('/medications');
+      return;
+    }
+    final pharmacy = choice.pharmacy;
+    try {
+      await notifier.requestRefill(
+        recordId: match.id,
+        note: 'Patient refill request from Samba Health',
+        pharmacyId: pharmacy?.id,
+        delivery: choice.delivery,
+      );
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            pharmacy == null
+                ? (fr
+                      ? 'Demande de renouvellement de ${match.title} envoyée.'
+                      : 'Refill request for ${match.title} sent.')
+                : (fr
+                      ? 'Demande de renouvellement de ${match.title} envoyée à ${pharmacy.name}.'
+                      : 'Renewal request for ${match.title} sent to ${pharmacy.name}.'),
+          ),
+        ),
+      );
+    } catch (error) {
+      final raw = '$error'.replaceFirst('Exception: ', '').trim();
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            raw.isEmpty
+                ? (fr
+                      ? 'La demande n\'a pas pu être envoyée. Réessayez.'
+                      : 'The request could not be sent. Please try again.')
+                : raw,
+          ),
+        ),
+      );
+    }
+    if (context.mounted) context.go('/medications');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return PharmacyPickerScreen(
+      medication: medication,
+      onChosen: (choice) => _chosen(context, ref, choice),
+    );
+  }
+}
 
 /// What the patient chose in the "Pharmacies near you" step.
 class PharmacyChoice {
@@ -52,9 +150,17 @@ Color pharmacyAvailabilityColor(String availability) {
 /// Step of the renewal flow: pharmacies near the patient, nearest first, with
 /// whether they have the medicine. Pops a [PharmacyChoice], or null to cancel.
 class PharmacyPickerScreen extends ConsumerStatefulWidget {
-  const PharmacyPickerScreen({super.key, required this.medication});
+  const PharmacyPickerScreen({
+    super.key,
+    required this.medication,
+    this.onChosen,
+  });
 
   final String medication;
+
+  /// When set, the picker hands the choice to this callback instead of
+  /// popping the route (used by the AI's "See pharmacies" action).
+  final Future<void> Function(PharmacyChoice choice)? onChosen;
 
   @override
   ConsumerState<PharmacyPickerScreen> createState() =>
@@ -74,6 +180,15 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
+
+  void _finish(PharmacyChoice choice) {
+    final onChosen = widget.onChosen;
+    if (onChosen != null) {
+      onChosen(choice);
+    } else {
+      Navigator.of(context).pop(choice);
+    }
+  }
 
   @override
   void initState() {
@@ -449,7 +564,7 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                     FilledButton.icon(
                       onPressed: selected == null
                           ? null
-                          : () => Navigator.of(context).pop(
+                          : () => _finish(
                               PharmacyChoice(
                                 pharmacy: selected,
                                 delivery: _delivery,
@@ -467,8 +582,7 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
                       ),
                     ),
                     TextButton(
-                      onPressed: () =>
-                          Navigator.of(context).pop(const PharmacyChoice()),
+                      onPressed: () => _finish(const PharmacyChoice()),
                       child: Text(
                         fr
                             ? 'Envoyer sans choisir de pharmacie'

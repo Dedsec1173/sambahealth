@@ -2039,7 +2039,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginVerifyRequired.
   ///
   /// In en, this message translates to:
-  /// **'Verify your phone or email before signing in. Use Send 6-digit code to sign in and verify.'**
+  /// **'Verify your phone or email before signing in. Use Send verification code to sign in and verify.'**
   String get loginVerifyRequired;
 
   /// No description provided for @consultationNote.
@@ -2831,7 +2831,7 @@ abstract class AppLocalizations {
   /// No description provided for @profileEmergencyPhoneLogin.
   ///
   /// In en, this message translates to:
-  /// **'Emergency phone (login codes)'**
+  /// **'Emergency phone'**
   String get profileEmergencyPhoneLogin;
 
   /// No description provided for @profileNotSet.
@@ -2903,7 +2903,7 @@ abstract class AppLocalizations {
   /// No description provided for @loginSubtitle.
   ///
   /// In en, this message translates to:
-  /// **'Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.'**
+  /// **'Sign in with username or email. We send a 6-digit code to your email or phone, or you can use your PIN.'**
   String get loginSubtitle;
 
   /// No description provided for @loginErrorIdentifier.

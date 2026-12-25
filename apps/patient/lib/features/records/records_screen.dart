@@ -23,6 +23,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final events = ref.watch(eventsProvider);
     final visible = _filter == null
         ? events
@@ -40,11 +41,14 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(20, 10, 20, 110),
               children: [
-                const FadeSlideIn(
+                FadeSlideIn(
                   child: ScreenTitle(
-                    title: 'Longitudinal record',
-                    subtitle:
-                        'Every visit, prescription, lab and vaccine in one timeline.',
+                    title: fr
+                        ? 'Dossier longitudinal'
+                        : 'Longitudinal record',
+                    subtitle: fr
+                        ? 'Chaque visite, ordonnance, analyse et vaccin sur une seule frise.'
+                        : 'Every visit, prescription, lab and vaccine in one timeline.',
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -56,7 +60,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                       scrollDirection: Axis.horizontal,
                       children: [
                         _Filter(
-                          label: 'All',
+                          label: fr ? 'Tout' : 'All',
                           icon: Icons.apps_rounded,
                           color: AppColors.forest,
                           selected: _filter == null,
@@ -90,7 +94,9 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                           ),
                           const SizedBox(height: 14),
                           Text(
-                            'No entries in this filter yet.',
+                            fr
+                                ? 'Aucune entrée dans ce filtre pour l\'instant.'
+                                : 'No entries in this filter yet.',
                             style: GoogleFonts.manrope(
                               color: AppColors.muted,
                               fontWeight: FontWeight.w600,
@@ -187,7 +193,11 @@ class _RecordTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final date = DateFormat('d MMM yyyy').format(doualaDisplay(event.date));
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final date = DateFormat(
+      'd MMM yyyy',
+      fr ? 'fr' : 'en',
+    ).format(doualaDisplay(event.date));
     final color = RecordStyle.color(event.kind);
 
     return SambaCard(

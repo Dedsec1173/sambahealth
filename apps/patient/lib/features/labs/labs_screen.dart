@@ -79,6 +79,22 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
 
+  /// Keep the list order stable across rebuilds: fewest missing exams, then
+  /// distance, then name.
+  List<LabPlace> _orderedLabs(List<LabPlace> labs) {
+    final list = [...labs];
+    list.sort((a, b) {
+      final missing = a.missing.length.compareTo(b.missing.length);
+      if (missing != 0) return missing;
+      final da = a.distanceKm ?? double.infinity;
+      final db = b.distanceKm ?? double.infinity;
+      final distance = da.compareTo(db);
+      if (distance != 0) return distance;
+      return a.name.compareTo(b.name);
+    });
+    return list;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -572,17 +588,17 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
                       ),
                       const SizedBox(height: 10),
                     ],
-                    for (var i = 0; i < result.labs.length; i++)
+                    for (final lab in _orderedLabs(result.labs))
                       Padding(
+                        key: ValueKey('lab-${lab.id}'),
                         padding: const EdgeInsets.only(bottom: 10),
-                        child: FadeSlideIn(
-                          key: ValueKey('lab-${result.labs[i].id}'),
-                          order: i,
-                          child: _LabCard(
-                            lab: result.labs[i],
-                            fr: fr,
-                            onTap: () => _openLab(result.labs[i]),
-                          ),
+                        // No entrance animation here: a delayed slide/scale on
+                        // each card made the list look like it reshuffled while
+                        // scrolling and could send a tap to the wrong lab.
+                        child: _LabCard(
+                          lab: lab,
+                          fr: fr,
+                          onTap: () => _openLab(lab),
                         ),
                       ),
                   ],
@@ -632,8 +648,8 @@ class _OrderCard extends StatelessWidget {
                 ),
               ),
               if (order.priority == 'urgent')
-                const Chip(
-                  label: Text('Urgent'),
+                Chip(
+                  label: Text(fr ? 'Urgent' : 'Urgent'),
                   backgroundColor: AppColors.dangerSoft,
                 ),
             ],

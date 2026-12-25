@@ -10,6 +10,7 @@ import '../../features/care/care_menu_screen.dart';
 import '../../features/care/care_team_screen.dart';
 import '../../features/care/find_care_screen.dart';
 import '../../features/care/medications_hub_screen.dart';
+import '../../features/care/pharmacy_picker_screen.dart';
 import '../../features/care/reminders_screen.dart';
 import '../../features/care/results_hub_screen.dart';
 import '../../features/care/visits_hub_screen.dart';
@@ -174,6 +175,13 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = Uri.decodeComponent(state.pathParameters['threadId']!);
           return MessageThreadScreen(threadId: id);
         },
+      ),
+      GoRoute(
+        parentNavigatorKey: _rootKey,
+        path: '/pharmacy-picker',
+        builder: (context, state) => PharmacyPickerRouteScreen(
+          medication: state.uri.queryParameters['medication'] ?? '',
+        ),
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,

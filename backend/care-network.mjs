@@ -700,7 +700,7 @@ export function createCareNetwork({
   }
 
   /** Laboratory side: confirm / decline / sample received / result. */
-  async function labAction(clinician, bookingId, action, body = {}) {
+  async function labAction(clinician, bookingId, action, body = {}, uiLanguage = '') {
     ensureCollections();
     ensureLabOrders();
     const booking = store().labBookings.find((item) => item.id === bookingId);
@@ -715,12 +715,16 @@ export function createCareNetwork({
     const whenLabel = formatWhenLabel(booking.when, fr ? 'fr' : 'en');
     const visitAt = Date.parse(String(booking.when || ''));
     if ((action === 'sample' || action === 'result') && Number.isFinite(visitAt) && Date.now() < visitAt) {
+      // The error answers the laboratory user, so it follows the portal
+      // language, not the patient's wallet language.
+      const errorFr = uiLanguage ? uiLanguage === 'fr' : fr;
+      const errorWhen = formatWhenLabel(booking.when, errorFr ? 'fr' : 'en');
       return {
         ok: false,
         status: 409,
-        error: fr
-          ? `Ce prélèvement est prévu le ${whenLabel}. Vous ne pouvez pas enregistrer l'échantillon ou les résultats avant cette heure.`
-          : `This visit is booked for ${whenLabel}. You cannot record the sample or results before that time.`,
+        error: errorFr
+          ? `Ce prélèvement est prévu le ${errorWhen}. Vous ne pouvez pas enregistrer l'échantillon ou les résultats avant cette heure.`
+          : `This visit is booked for ${errorWhen}. You cannot record the sample or results before that time.`,
       };
     }
 
@@ -1747,7 +1751,11 @@ export function createCareNetwork({
             );
             const picks = result.pharmacies.filter((item) => item.source === 'samba' && item.availability !== 'out').slice(0, 2);
             if (!own || !picks.length) {
-              return [{ type: 'refill', label: language === 'fr' ? 'Voir les pharmacies' : 'See pharmacies', route: '/medications' }];
+              return [{
+                type: 'refill',
+                label: language === 'fr' ? 'Voir les pharmacies' : 'See pharmacies',
+                route: `/pharmacy-picker?medication=${encodeURIComponent(String(medication || own?.title || ''))}`,
+              }];
             }
             return picks.map((item) => ({
               type: 'refill',
@@ -2190,7 +2198,9 @@ export function createCareNetwork({
       const action = path.match(/^\/v1\/lab-workspace\/bookings\/([^/]+)\/(confirm|decline|sample|result)$/);
       if (method === 'POST' && action) {
         const body = await readBody(req, action[2] === 'result' ? MAX_MEDIA_JSON_BYTES : undefined);
-        reply(res, await labAction(clinician, decodeURIComponent(action[1]), action[2], body));
+        const rawLang = String(url.searchParams.get('lang') || '').toLowerCase();
+        const uiLanguage = rawLang === 'fr' || rawLang === 'en' ? rawLang : '';
+        reply(res, await labAction(clinician, decodeURIComponent(action[1]), action[2], body, uiLanguage));
         return true;
       }
       send(res, 404, { error: 'Not found.' });

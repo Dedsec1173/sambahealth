@@ -1070,7 +1070,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get loginVerifyRequired =>
-      'Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez Envoyer un code à 6 chiffres pour vous connecter et vérifier.';
+      'Vérifiez votre téléphone ou votre e-mail avant de vous connecter. Utilisez « Envoyer le code de vérification » pour vous connecter et vérifier.';
 
   @override
   String get consultationNote => 'Note de consultation';
@@ -1519,8 +1519,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Choisissez votre date de naissance.';
 
   @override
-  String get profileEmergencyPhoneLogin =>
-      'Téléphone d\'urgence (codes de connexion)';
+  String get profileEmergencyPhoneLogin => 'Téléphone d\'urgence';
 
   @override
   String get profileNotSet => 'Non renseigné';
@@ -1562,7 +1561,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get loginSubtitle =>
-      'Connectez-vous avec votre nom d\'utilisateur ou e-mail. Nous envoyons un code à 6 chiffres à votre numéro d\'urgence, ou vous pouvez utiliser votre PIN.';
+      'Connectez-vous avec votre nom d\'utilisateur ou e-mail. Nous envoyons un code à 6 chiffres à votre e-mail ou téléphone, ou vous pouvez utiliser votre PIN.';
 
   @override
   String get loginErrorIdentifier =>

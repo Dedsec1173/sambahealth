@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/config.dart';
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/web_notifications.dart';
 import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
@@ -61,6 +62,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _photoBase64;
   String? _error;
   String? _hint;
+  String? _notifMessage;
+  var _notifEnabled = false;
+
+  Future<void> _enableNotifications() async {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final notifier = ref.read(sessionProvider.notifier);
+    final browser = await requestBrowserNotificationPermission();
+    var ok = browser == 'granted';
+    if (notifier.pushConfigured) {
+      final pushed = await notifier.enablePush();
+      ok = ok || pushed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _notifEnabled = ok;
+      _notifMessage = browser == 'denied'
+          ? (fr
+                ? 'Les notifications du navigateur sont bloquées. Autorisez-les dans les réglages du navigateur.'
+                : 'Browser notifications are blocked. Allow them in your browser settings.')
+          : ok
+          ? (fr
+                ? 'Notifications autorisées sur cet appareil.'
+                : 'Notifications allowed on this device.')
+          : (fr
+                ? 'Les notifications push ne sont pas configurées pour cette version. Les notifications dans l\'application restent disponibles.'
+                : 'Push notifications are not configured for this build. In-app notifications still work.');
+    });
+  }
 
   @override
   void dispose() {
@@ -223,7 +252,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         setState(_seedFromPatient);
       });
     }
-    final birth = DateFormat('d MMMM yyyy').format(patient.birthDate);
+    final birth = DateFormat(
+      'd MMMM yyyy',
+      locale.languageCode,
+    ).format(patient.birthDate);
     final platformLabel = kIsWeb ? l10n.platformWeb : l10n.platformMobile;
     final previewUrl = _photoBase64 ?? (_clearPhoto ? '' : patient.photoUrl);
 
@@ -369,6 +401,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ? l10n.profileSelectBirthDate
                                       : DateFormat(
                                           'd MMMM yyyy',
+                                          locale.languageCode,
                                         ).format(_birthDate!),
                                   style: GoogleFonts.manrope(
                                     fontWeight: FontWeight.w700,
@@ -671,6 +704,31 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             locale.languageCode == 'fr'
                                 ? l10n.switchToEnglish
                                 : l10n.switchToFrench,
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1, color: AppColors.line),
+                      _InfoTile(
+                        icon: Icons.notifications_active_rounded,
+                        tint: AppColors.goldSoft,
+                        color: AppColors.goldDeep,
+                        title: locale.languageCode == 'fr'
+                            ? 'Notifications'
+                            : 'Notifications',
+                        subtitle: _notifMessage ??
+                            (locale.languageCode == 'fr'
+                                ? 'Alertes de rendez-vous, résultats et renouvellements.'
+                                : 'Visit, result and refill alerts.'),
+                        trailing: FilledButton.tonal(
+                          onPressed: _notifEnabled ? null : _enableNotifications,
+                          child: Text(
+                            _notifEnabled
+                                ? (locale.languageCode == 'fr'
+                                      ? 'Autorisées'
+                                      : 'Allowed')
+                                : (locale.languageCode == 'fr'
+                                      ? 'Autoriser'
+                                      : 'Enable'),
                           ),
                         ),
                       ),

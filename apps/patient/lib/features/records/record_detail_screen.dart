@@ -32,11 +32,15 @@ class RecordDetailScreen extends ConsumerWidget {
           () => ref.read(walletProvider.notifier).refreshFromApi(),
         );
       }
+      final missingFr =
+          Localizations.localeOf(context).languageCode == 'fr';
       return Scaffold(
         body: SambaBackground(
           child: Center(
             child: Text(
-              'This entry is no longer in the wallet.',
+              missingFr
+                  ? 'Cette entrée n\'est plus dans le portefeuille.'
+                  : 'This entry is no longer in the wallet.',
               style: GoogleFonts.manrope(color: AppColors.muted),
             ),
           ),
@@ -44,8 +48,10 @@ class RecordDetailScreen extends ConsumerWidget {
       );
     }
 
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
     final date = DateFormat(
-      "d MMMM yyyy 'at' HH:mm",
+      fr ? "d MMMM yyyy 'à' HH:mm" : "d MMMM yyyy 'at' HH:mm",
+      fr ? 'fr' : 'en',
     ).format(doualaDisplay(event.date));
     final color = RecordStyle.color(event.kind);
 
@@ -92,7 +98,7 @@ class RecordDetailScreen extends ConsumerWidget {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        event.subtitle,
+                        context.l10n.recordSubtitle(event.subtitle),
                         style: GoogleFonts.manrope(
                           color: AppColors.mint,
                           fontSize: 14.5,
@@ -185,8 +191,8 @@ class RecordDetailScreen extends ConsumerWidget {
                       children: [
                         for (final entry in event.details.entries)
                           _DetailRow(
-                            label: entry.key,
-                            value: entry.value,
+                            label: context.l10n.detailLabel(entry.key),
+                            value: context.l10n.detailValue(entry.value),
                             fr: Localizations.localeOf(context).languageCode ==
                                 'fr',
                           ),

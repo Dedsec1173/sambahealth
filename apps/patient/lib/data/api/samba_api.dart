@@ -997,6 +997,7 @@ AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
     status: json['status'] as String? ?? '',
     threadId: json['threadId'] as String? ?? '',
     declineReason: json['declineReason'] as String? ?? '',
+    proposedBy: json['proposedBy'] as String? ?? '',
   );
 }
 

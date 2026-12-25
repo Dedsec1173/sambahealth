@@ -22,6 +22,20 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
 
+  String _localizeError(String raw) {
+    if (!_fr) return raw;
+    final text = raw.trim();
+    switch (text) {
+      case 'The assistant could not answer just now. Please try again in a moment.':
+        return 'L\'assistant n\'a pas pu répondre pour le moment. Réessayez dans un instant.';
+      case 'The assistant is temporarily unavailable. Please try again.':
+        return 'L\'assistant est temporairement indisponible. Réessayez.';
+      case 'The AI service could not answer. Try again in a moment.':
+        return 'Le service d\'IA n\'a pas pu répondre. Réessayez dans un instant.';
+    }
+    return raw;
+  }
+
   // The assistant acts, not only explains: these start real actions.
   List<({String label, IconData icon})> _prompts(bool fr) => [
     (
@@ -95,18 +109,22 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Start a new conversation?'),
-        content: const Text(
-          'This clears the assistant conversation saved on the server. Your medical record is not affected.',
+        title: Text(
+          _fr ? 'Commencer une nouvelle conversation ?' : 'Start a new conversation?',
+        ),
+        content: Text(
+          _fr
+              ? 'Cela efface la conversation de l\'assistant enregistrée sur le serveur. Votre dossier médical n\'est pas modifié.'
+              : 'This clears the assistant conversation saved on the server. Your medical record is not affected.',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
+            child: Text(_fr ? 'Annuler' : 'Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Clear'),
+            child: Text(_fr ? 'Effacer' : 'Clear'),
           ),
         ],
       ),
@@ -166,9 +184,21 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
 
   Widget _header(CompanionState state) {
     final (label, color, live) = switch (state.engine) {
-      CompanionEngine.live => ('AI · live', AppColors.leaf, true),
-      CompanionEngine.unavailable => ('AI · unavailable', AppColors.ward, false),
-      CompanionEngine.unknown => ('Checking…', AppColors.muted, false),
+      CompanionEngine.live => (
+          _fr ? 'IA · en ligne' : 'AI · live',
+          AppColors.leaf,
+          true,
+        ),
+      CompanionEngine.unavailable => (
+          _fr ? 'IA · indisponible' : 'AI · unavailable',
+          AppColors.ward,
+          false,
+        ),
+      CompanionEngine.unknown => (
+          _fr ? 'Vérification…' : 'Checking…',
+          AppColors.muted,
+          false,
+        ),
     };
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
@@ -185,7 +215,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'AI companion',
+                        _fr ? 'Assistant IA' : 'AI companion',
                         style: GoogleFonts.fraunces(
                           fontSize: 25,
                           fontWeight: FontWeight.w600,
@@ -211,7 +241,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                   ),
                 ),
                 IconButton(
-                  tooltip: 'New conversation',
+                  tooltip: _fr ? 'Nouvelle conversation' : 'New conversation',
                   onPressed: _confirmReset,
                   icon: const Icon(Icons.restart_alt_rounded),
                 ),
@@ -450,8 +480,10 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
             Text(
               unavailable
                   ? (state.error.isEmpty
-                      ? 'The AI service could not answer. Try again in a moment.'
-                      : state.error)
+                      ? (_fr
+                            ? 'Le service d\'IA n\'a pas pu répondre. Réessayez dans un instant.'
+                            : 'The AI service could not answer. Try again in a moment.')
+                      : _localizeError(state.error))
                   : (_fr
                         ? 'Il connaît votre dossier (médicaments, visites, résultats, examens prescrits) et peut réserver un laboratoire, renouveler un médicament près de chez vous, créer un rappel ou écrire à votre médecin. Français ou anglais.'
                         : 'It knows your record (medicines, visits, results, ordered tests) and can book a lab, renew a medicine near you, set a reminder or write to your doctor. English or French.'),
@@ -489,7 +521,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  state.error,
+                  _localizeError(state.error),
                   style: GoogleFonts.manrope(
                     color: AppColors.ink,
                     height: 1.4,
@@ -500,7 +532,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
                 Pressable(
                   onTap: () => ref.read(companionProvider.notifier).retry(),
                   child: Text(
-                    'Try again',
+                    _fr ? 'Réessayer' : 'Try again',
                     style: GoogleFonts.manrope(
                       color: AppColors.forest,
                       fontWeight: FontWeight.w800,
@@ -533,7 +565,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
               border: Border.all(color: AppColors.line),
             ),
             child: Text(
-              'Thinking…',
+              _fr ? 'Réflexion…' : 'Thinking…',
               style: GoogleFonts.manrope(
                 color: AppColors.muted,
                 fontWeight: FontWeight.w600,

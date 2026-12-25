@@ -171,7 +171,11 @@ class _ConsentCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
-    final until = DateFormat('d MMM yyyy').format(doualaDisplay(grant.expiresAt));
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final until = DateFormat(
+      'd MMM yyyy',
+      fr ? 'fr' : 'en',
+    ).format(doualaDisplay(grant.expiresAt));
     final offline = ref.watch(sessionProvider).offline;
     final active = grant.status == ConsentStatus.active;
     final (label, color, bg, icon) = switch (grant.status) {
@@ -392,7 +396,11 @@ class _LogTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final when = DateFormat('d MMM HH:mm').format(doualaDisplay(log.at));
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final when = DateFormat(
+      'd MMM HH:mm',
+      fr ? 'fr' : 'en',
+    ).format(doualaDisplay(log.at));
     return SambaCard(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -411,7 +419,7 @@ class _LogTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  log.action,
+                  l10n.logAction(log.action),
                   style: GoogleFonts.manrope(
                     fontWeight: FontWeight.w700,
                     fontSize: 14,

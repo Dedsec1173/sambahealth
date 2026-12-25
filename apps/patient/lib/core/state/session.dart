@@ -185,6 +185,16 @@ class SessionNotifier extends StateNotifier<SessionState> {
     unawaited(_syncPushToken());
   }
 
+  /// Whether a push-provider configuration exists in this build.
+  bool get pushConfigured => _push.isConfigured;
+
+  /// Ask for a push token now (from the Notifications setting).
+  Future<bool> enablePush() async {
+    if (!_push.isConfigured) return false;
+    await _syncPushToken();
+    return _pushToken != null;
+  }
+
   /// Ask Firebase for this device's FCM token and store it on the account.
   /// Best effort: missing Firebase config or a denied permission never blocks
   /// sign-in.

@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
 import '../../data/api/care_network_api.dart';
 import '../../data/models/models.dart';
+import '../shell/app_shell.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
@@ -27,7 +29,20 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   @override
   void initState() {
     super.initState();
+    appShellBranchIndex.addListener(_onBranchChanged);
     _load();
+  }
+
+  @override
+  void dispose() {
+    appShellBranchIndex.removeListener(_onBranchChanged);
+    super.dispose();
+  }
+
+  /// The inbox lives in a persistent tab: reload it when the patient comes
+  /// back to it, so new refills, bookings and messages appear in previews.
+  void _onBranchChanged() {
+    if (appShellBranchIndex.value == 2 && mounted) _load();
   }
 
   Future<void> _load() async {
@@ -93,7 +108,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             _load();
           },
           icon: const Icon(Icons.edit_rounded),
-          label: const Text('Message a doctor'),
+          label: Text(fr ? 'Écrire à un médecin' : 'Message a doctor'),
         ),
       ),
       body: SambaBackground(
@@ -214,7 +229,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                     order: 1,
                     child: SambaCard(
                       child: Text(
-                        'No conversations yet. Tap Message a doctor to write to a clinician from the public directory.',
+                        fr
+                            ? 'Aucune conversation. Touchez Écrire à un médecin pour écrire à un soignant de l\'annuaire public.'
+                            : 'No conversations yet. Tap Message a doctor to write to a clinician from the public directory.',
                         style: GoogleFonts.manrope(
                           color: AppColors.muted,
                           height: 1.5,
@@ -255,10 +272,15 @@ class _ThreadTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final preview = thread.lastMessage?.body ?? 'No messages yet';
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final preview =
+        thread.lastMessage?.body ?? (fr ? 'Aucun message' : 'No messages yet');
     final when = thread.updatedAt == null
         ? ''
-        : DateFormat('d MMM HH:mm').format(doualaDisplay(thread.updatedAt!));
+        : DateFormat(
+            'd MMM HH:mm',
+            fr ? 'fr' : 'en',
+          ).format(doualaDisplay(thread.updatedAt!));
 
     return SambaCard(
       onTap: onOpen,
@@ -311,7 +333,7 @@ class _ThreadTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  thread.clinicianSpecialty,
+                  context.l10n.specialtyLabel(thread.clinicianSpecialty),
                   style: GoogleFonts.manrope(
                     color: AppColors.forest,
                     fontWeight: FontWeight.w700,

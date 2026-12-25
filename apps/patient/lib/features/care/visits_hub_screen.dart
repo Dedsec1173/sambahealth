@@ -194,7 +194,10 @@ class VisitsHubScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${slot.clinician} · ${slot.facility}',
+                          [
+                            slot.clinician,
+                            l10n.facilityLabel(slot.facility),
+                          ].where((part) => part.trim().isNotEmpty).join(' · '),
                           style: GoogleFonts.manrope(color: AppColors.muted),
                         ),
                         const SizedBox(height: 4),

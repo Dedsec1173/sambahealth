@@ -6,6 +6,10 @@ import 'package:go_router/go_router.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/theme/app_colors.dart';
 
+/// Current bottom-bar tab. Screens in the persistent shell listen so they can
+/// reload their data when the patient returns to them.
+final ValueNotifier<int> appShellBranchIndex = ValueNotifier<int>(0);
+
 class AppShell extends StatelessWidget {
   const AppShell({super.key, required this.navigationShell});
 
@@ -51,6 +55,7 @@ class AppShell extends StatelessWidget {
                       NavigationDestinationLabelBehavior.alwaysShow,
                   selectedIndex: index,
                   onDestinationSelected: (next) {
+                    appShellBranchIndex.value = next;
                     navigationShell.goBranch(
                       next,
                       initialLocation: next == index,

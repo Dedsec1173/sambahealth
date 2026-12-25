@@ -543,7 +543,7 @@ class IntegrityChip extends StatelessWidget {
           const SizedBox(width: 6),
           Flexible(
             child: Text(
-              'Integrity $hash',
+              '${context.l10n.integrity} $hash',
               overflow: TextOverflow.ellipsis,
               style: GoogleFonts.manrope(
                 fontSize: 12,

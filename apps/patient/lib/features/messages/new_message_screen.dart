@@ -577,6 +577,13 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     final title =
         _thread?.clinicianName ?? (_fr ? 'Conversation' : 'Conversation');
     final negotiation = _negotiation;
+    final proposedByDoctor = negotiation?.proposedBy == 'clinician';
+    final negotiationWhen = negotiation == null
+        ? ''
+        : DateFormat(
+            'd MMM yyyy · HH:mm',
+            _fr ? 'fr' : 'en',
+          ).format(doualaDisplay(negotiation.when));
 
     return Scaffold(
       body: SambaBackground(
@@ -615,7 +622,14 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                           ),
                           if (_thread != null)
                             Text(
-                              '${_thread!.clinicianSpecialty} · ${_thread!.clinicianFacility}',
+                              [
+                                context.l10n.specialtyLabel(
+                                  _thread!.clinicianSpecialty,
+                                ),
+                                context.l10n.facilityLabel(
+                                  _thread!.clinicianFacility,
+                                ),
+                              ].where((part) => part.trim().isNotEmpty).join(' · '),
                               style: GoogleFonts.manrope(
                                 color: AppColors.muted,
                                 fontWeight: FontWeight.w600,
@@ -647,9 +661,13 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          _fr
-                              ? 'Horaire préféré : ${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(negotiation.when))}. Acceptez cet horaire, échangez avec votre médecin ou proposez un autre créneau.'
-                              : 'Preferred time: ${DateFormat('d MMM yyyy · HH:mm').format(doualaDisplay(negotiation.when))}. Accept this time, chat with your doctor to agree, or suggest another slot.',
+                          !proposedByDoctor
+                              ? (_fr
+                                    ? 'Horaire souhaité : $negotiationWhen. Votre demande a été envoyée au médecin. Vous pouvez proposer un autre créneau.'
+                                    : 'Requested time: $negotiationWhen. Your request was sent to the doctor. You can suggest another slot.')
+                              : (_fr
+                                    ? 'Horaire proposé : $negotiationWhen. Acceptez cet horaire, échangez avec votre médecin ou proposez un autre créneau.'
+                                    : 'Proposed time: $negotiationWhen. Accept this time, chat with your doctor to agree, or suggest another slot.'),
                           style: GoogleFonts.manrope(
                             color: AppColors.muted,
                             height: 1.4,
@@ -661,13 +679,16 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
-                            FilledButton.icon(
-                              onPressed: _busy ? null : _acceptProposal,
-                              icon: const Icon(Icons.check_rounded, size: 18),
-                              label: Text(
-                                _fr ? 'Accepter cet horaire' : 'Accept this time',
+                            if (proposedByDoctor)
+                              FilledButton.icon(
+                                onPressed: _busy ? null : _acceptProposal,
+                                icon: const Icon(Icons.check_rounded, size: 18),
+                                label: Text(
+                                  _fr
+                                      ? 'Accepter cet horaire'
+                                      : 'Accept this time',
+                                ),
                               ),
-                            ),
                             OutlinedButton.icon(
                               onPressed: _busy ? null : _proposeAlternate,
                               icon: const Icon(
@@ -913,7 +934,10 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                   ],
                                   const SizedBox(height: 6),
                                   Text(
-                                    DateFormat('d MMM HH:mm').format(
+                                    DateFormat(
+                                      'd MMM HH:mm',
+                                      _fr ? 'fr' : 'en',
+                                    ).format(
                                       doualaDisplay(message.createdAt),
                                     ),
                                     style: GoogleFonts.manrope(
