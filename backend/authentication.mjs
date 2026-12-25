@@ -344,6 +344,19 @@ export function createAuthentication({
     if (!store.otps || typeof store.otps !== 'object') store.otps = {};
     const code = makeOtpCode();
     const key = otpKey(audience, accountId, purpose);
+    const previous = store.otps[key] || null;
+    const nowMs = Date.now();
+    // A patient can tap Resend while the first code is still on its way, or
+    // ask twice quickly. Keep the newest unexpired codes valid side by side so
+    // the code that actually arrived first is never rejected.
+    const keep = [previous, ...(Array.isArray(previous?.alternates) ? previous.alternates : [])]
+      .filter((item) => item?.codeHash && new Date(item.expiresAt).getTime() > nowMs)
+      .map((item) => ({
+        codeHash: item.codeHash,
+        channel: item.channel,
+        dest: item.dest,
+        expiresAt: item.expiresAt,
+      }));
     const entry = {
       codeHash: hashOtpCode(code, PIN_PEPPER),
       channel,
@@ -352,15 +365,18 @@ export function createAuthentication({
       audience,
       accountId,
       attempts: 0,
-      expiresAt: new Date(Date.now() + OTP_TTL_MS).toISOString(),
-      createdAt: new Date().toISOString(),
+      expiresAt: new Date(nowMs + OTP_TTL_MS).toISOString(),
+      createdAt: new Date(nowMs).toISOString(),
+      alternates: keep.slice(-4),
     };
     store.otps[key] = entry;
     persist();
     const delivery = await deliverOtp({ channel, dest, purpose, code, audience, emailDest });
     if (!delivery.delivered) {
       // Do not keep an undeliverable code around: the user never received it.
-      delete store.otps[key];
+      // A previously delivered code (if any) stays valid.
+      if (previous) store.otps[key] = previous;
+      else delete store.otps[key];
       persist();
     } else {
       // A live SMS failure can fall back to email; remember where the code
@@ -378,7 +394,11 @@ export function createAuthentication({
     const key = otpKey(audience, accountId, purpose);
     const entry = store.otps[key];
     if (!entry) return { ok: false, error: 'No active code. Request a new one.' };
-    if (new Date(entry.expiresAt).getTime() < Date.now()) {
+    const nowMs = Date.now();
+    const live = [entry, ...(Array.isArray(entry.alternates) ? entry.alternates : [])].filter(
+      (item) => item?.codeHash && new Date(item.expiresAt).getTime() >= nowMs,
+    );
+    if (!live.length) {
       delete store.otps[key];
       persist();
       return { ok: false, error: 'That code expired. Request a new one.' };
@@ -389,11 +409,13 @@ export function createAuthentication({
       persist();
       return { ok: false, error: 'Too many attempts. Request a new code.' };
     }
-    if (entry.codeHash !== hashOtpCode(code, PIN_PEPPER)) {
+    const hash = hashOtpCode(code, PIN_PEPPER);
+    const match = live.find((item) => item.codeHash === hash);
+    if (!match) {
       persist();
       return { ok: false, error: 'Incorrect code.' };
     }
-    const consumed = { channel: entry.channel, dest: entry.dest };
+    const consumed = { channel: match.channel, dest: match.dest };
     delete store.otps[key];
     persist();
     return { ok: true, ...consumed };

@@ -136,6 +136,12 @@ test("medicines are found by brand, generic or a typo; others get guidance", () 
   const unknown = lookupMedication("Zestoretic 20/12.5");
   assert.equal(unknown.inCatalog, false);
   assert.ok(unknown.guidance.length > 20);
+  const sitagliptine = lookupMedication("Sitagliptine 100 mg");
+  assert.equal(sitagliptine.inCatalog, false);
+  assert.ok(
+    sitagliptine.closestCatalogMatches.some((item) => item.id === "metformin"),
+    "an out-of-catalog gliptin offers diabetes medicines from the catalog",
+  );
 });
 
 test("interaction checks flag the dangerous pairs", () => {
@@ -161,6 +167,10 @@ test("pharmacy stock matches brand and generic names", () => {
   assert.equal(stockFor(parsed.profile, "amoxicilline acide clavulanique").status, "out");
   assert.equal(stockFor(parsed.profile, "Insulin").status, "unknown");
   assert.equal(normalizePharmacyProfile({ stock: [{ name: "Quinine", status: "maybe" }] }).ok, false);
+  // Reference pharmacies store stock names only (no catalog id yet).
+  const reference = { stock: [{ name: "Amlodipine 5 mg", status: "in_stock", price: 1200 }] };
+  assert.equal(stockFor(reference, "Amlor").status, "in_stock");
+  assert.equal(stockFor(reference, "Amlor").price, 1200);
 });
 
 test("personal reminders compute the next Douala time", () => {

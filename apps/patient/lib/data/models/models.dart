@@ -395,6 +395,7 @@ class AppointmentSlot {
     this.city = '',
     this.status = '',
     this.threadId = '',
+    this.declineReason = '',
   });
 
   final String id;
@@ -407,9 +408,11 @@ class AppointmentSlot {
   final String city;
   final String status;
   final String threadId;
+  final String declineReason;
 
   bool get isNegotiating => status == 'negotiating';
   bool get isApproved => status == 'approved';
+  bool get isDeclined => status == 'declined';
 
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -422,7 +425,19 @@ class AppointmentSlot {
         'city': city,
         'status': status,
         'threadId': threadId,
+        'declineReason': declineReason,
       };
+}
+
+/// True when the wallet slot is a future request the doctor declined. It is
+/// no longer an upcoming visit, but it stays visible so the patient sees the
+/// refusal and its reason instead of it vanishing from Home and Visits.
+bool appointmentIsDeclined(AppointmentSlot slot, {DateTime? now}) {
+  if (slot.id == 'none' || slot.reason.toLowerCase().contains('no appointment')) {
+    return false;
+  }
+  if (slot.status.toLowerCase() != 'declined') return false;
+  return slot.when.isAfter(now ?? DateTime.now());
 }
 
 /// True when the wallet slot is a real visit still ahead of [now]. A past

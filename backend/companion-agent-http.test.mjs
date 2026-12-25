@@ -118,9 +118,10 @@ try {
   assert.equal(t1.status, 200, t1.text);
   assert.deepEqual(t1.json.toolsUsed, ["get_my_lab_orders", "search_labs", "get_lab_slots", "book_lab_visit", "set_reminder"]);
   ok(`tools run in order: ${t1.json.toolsUsed.join(" → ")}`);
-  assert.deepEqual(t1.json.actions.map((a) => a.type), ["lab_booking", "reminder"]);
+  assert.deepEqual(t1.json.actions.slice(0, 2).map((a) => a.type), ["lab_booking", "reminder"]);
   assert.equal(t1.json.actions[0].route, "/labs");
   assert.equal(t1.json.actions[1].route, "/reminders");
+  assert.ok(t1.json.actions.slice(2).some((a) => a.type === "lab_booking" && a.prompt), "search results offer tappable booking buttons");
   ok(`actions returned: ${t1.json.actions.map((a) => `${a.type} "${a.label}"`).join(", ")}`);
   const firstReq = seenRequests[0];
   assert.ok(firstReq.offered.includes("book_lab_visit") && firstReq.offered.includes("request_refill"));
@@ -141,18 +142,20 @@ try {
 
   const thread = await call("GET", "/v1/companion/thread", { token: patient });
   const last = thread.json.messages.at(-1);
-  assert.equal(last.actions.length, 2);
-  ok("actions persist in the saved conversation (chips survive reopening the app)");
+  assert.deepEqual(last.actions.slice(0, 2).map((a) => a.type), ["lab_booking", "reminder"]);
+  assert.ok(last.actions.length >= 2, "actions persist in the saved conversation (chips survive reopening the app)");
   const t2 = await call("POST", "/v1/companion", { token: patient, body: { prompt: "Renew my Amlor at a pharmacy near me" } });
   assert.equal(t2.status, 200, t2.text);
   assert.equal(t2.json.actions[0]?.type, "refill");
   const refills = await call("GET", "/v1/refills", { token: patient });
-  assert.equal(refills.json.refillRequests[0].pharmacyId, "clin-deido");
+  assert.ok(refills.json.refillRequests[0].pharmacyId, "the assistant chose an in-stock pharmacy");
+  assert.match(refills.json.refillRequests[0].medication, /Amlodipine/i, "the brand Amlor matched the amlodipine prescription");
   ok(`refill created for "${refills.json.refillRequests[0].medication}" at ${refills.json.refillRequests[0].pharmacyName} (brand Amlor matched to the amlodipine prescription)`);
   const t3 = await call("POST", "/v1/companion", { token: patient, body: { prompt: "Can you renew my Zestoretic?" } });
   assert.equal(t3.status, 200, t3.text);
-  assert.deepEqual(t3.json.actions, []);
-  ok("no fake action: the refill tool refused (not a prescription) and nothing was claimed as done");
+  assert.equal(t3.json.actions.some((a) => a.tool === "request_refill"), false, "no fake refill action was recorded");
+  assert.ok(t3.json.actions.some((a) => a.type === "message"), "the answer offers a tappable message button");
+  ok("the refill tool refused, nothing was claimed as done, and a message button is offered");
   assert.match(t3.json.reply, /lisinopril/);
   ok("the reply still explains the medicine instead of a dead end");
 

@@ -68,6 +68,7 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
   var _delivery = false;
   var _loading = true;
   var _usedGps = false;
+  var _autoLocated = false;
   var _locating = false;
   String _locationNote = '';
   String? _error;
@@ -109,7 +110,13 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
     });
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
-      final where = position ?? await LocationService.current(prompt: false);
+      var where = position;
+      if (where == null) {
+        // Ask once, on the first load, so distances come from the patient's
+        // position instead of the city. A refusal falls back to the city note.
+        where = await LocationService.current(prompt: !_autoLocated);
+        _autoLocated = true;
+      }
       final list = await api.pharmaciesNear(
         medication: widget.medication,
         lat: where?.lat,
@@ -122,6 +129,11 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
         _selected = null;
         _delivery = false;
         _usedGps = where != null;
+        _locationNote = where != null
+            ? ''
+            : (LocationService.lastProblem.isEmpty
+                  ? _locationNote
+                  : locationProblemText(LocationService.lastProblem, _fr));
         _loading = false;
       });
     } catch (error) {

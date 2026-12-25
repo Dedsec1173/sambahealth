@@ -71,6 +71,7 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
   RoughPosition? _position;
   var _loading = true;
   var _searching = false;
+  var _autoLocated = false;
   var _locating = false;
   String _locationNote = '';
   List<String>? _lastCodes;
@@ -158,9 +159,12 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
     });
     final api = ref.read(walletProvider.notifier).apiForCompanion;
     try {
-      // Do not pop the permission prompt automatically: the patient taps
-      // "Use my location" when they want GPS distances.
-      _position ??= await LocationService.current(prompt: false);
+      // Ask once, on the first search, so distances come from the patient's
+      // position instead of the city. A refusal shows the fallback note.
+      if (_position == null) {
+        _position = await LocationService.current(prompt: !_autoLocated);
+        _autoLocated = true;
+      }
       final typed = _examText.text.trim();
       final result = await api.searchLabs(
         exams: codes ?? (typed.isEmpty ? const [] : [typed]),
@@ -172,6 +176,11 @@ class _LabsScreenState extends ConsumerState<LabsScreen> {
       setState(() {
         _result = result;
         _searching = false;
+        _locationNote = _position != null
+            ? ''
+            : (LocationService.lastProblem.isEmpty
+                  ? _locationNote
+                  : locationProblemText(LocationService.lastProblem, _fr));
       });
     } catch (error) {
       if (!mounted) return;

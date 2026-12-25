@@ -752,6 +752,8 @@ export type LabOrder = {
   exams?: string[];
   resultRecordId?: string | null;
   resultLab?: string;
+  /** Clinician who typed the result, when no laboratory sent it. */
+  resultRecordedBy?: string;
   // Result captured on completion.
   resultSummary?: string;
   /** Where the patient booked the sample, and how far the lab has got. */

@@ -28,12 +28,12 @@ import {
   normalizeLabResult,
   pricedExams,
   publicExam,
+  referenceLabProfile,
   resolveExamCodes,
   searchExams,
   LAB_EXAMS,
   LAB_UTC_OFFSET,
 } from './lab-catalog.mjs';
-import { clinicianApprovalStatus, isTestClinician } from './account-filter.mjs';
 import {
   STOCK_RANK,
   checkInteractions,
@@ -176,7 +176,7 @@ export function createCareNetwork({
    * devices; best effort, never an SMS (cost). The in-app copy is what the app
    * shows in its notification list when push is not configured.
    */
-  function notifyPatient(phone, title, text, kind, route = '') {
+  function notifyPatient(phone, title, text, kind, route = '', meta = {}) {
     const target = normalizePhone(phone) || phone;
     try {
       ensureCollections();
@@ -188,6 +188,7 @@ export function createCareNetwork({
         body: text,
         kind: kind || 'info',
         route: route || '',
+        ...meta,
         createdAt: new Date().toISOString(),
         readAt: null,
       });
@@ -279,7 +280,7 @@ export function createCareNetwork({
 
   function labAccounts() {
     return Object.values(store().clinicians || {}).filter(
-      (item) => item?.role === 'lab' && item.labProfile?.published && isApproved(item) && !isTestClinician(item),
+      (item) => item?.role === 'lab' && item.labProfile?.published && isApproved(item),
     );
   }
 
@@ -304,32 +305,42 @@ export function createCareNetwork({
     };
   }
 
-  function publicReferenceLab(facility) {
+  function labReferenceFacility(id) {
+    return (careFacilities || []).find(
+      (item) => item.kind === 'lab' && item.id === String(id || ''),
+    );
+  }
+
+  function publicReferenceLab(facility, language = 'en') {
+    const profile = referenceLabProfile(facility);
+    const codes = (profile?.exams || []).map((item) => item.code);
     return {
       id: facility.id,
       name: facility.name,
       source: 'reference',
-      bookable: false,
-      lat: facility.lat ?? null,
-      lng: facility.lng ?? null,
-      address: facility.address || '',
-      city: facility.city || '',
-      phone: facility.phone || '',
-      hours: null,
-      hoursLabel: facility.hours || '',
+      bookable: Boolean(profile),
+      lat: profile?.lat ?? facility.lat ?? null,
+      lng: profile?.lng ?? facility.lng ?? null,
+      address: profile?.address || facility.address || '',
+      city: profile?.city || facility.city || '',
+      phone: profile?.phone || facility.phone || '',
+      hours: profile?.hours || null,
+      hoursLabel: profile ? hoursLabel(profile.hours, language) : facility.hours || '',
       homeCollection: false,
-      exams: (facility.exams || [])
-        .map((code) => examByCode(code))
-        .filter(Boolean)
-        .map((exam) => ({
-          code: exam.code,
-          name: exam.name,
-          nameFr: exam.nameFr,
-          price: null,
-          turnaroundHours: null,
-          fasting: exam.fasting,
-        })),
-      updatedAt: null,
+      exams: profile
+        ? pricedExams(profile, codes)
+        : (facility.exams || [])
+            .map((code) => examByCode(code))
+            .filter(Boolean)
+            .map((exam) => ({
+              code: exam.code,
+              name: exam.name,
+              nameFr: exam.nameFr,
+              price: null,
+              turnaroundHours: null,
+              fasting: exam.fasting,
+            })),
+      updatedAt: profile?.updatedAt || null,
     };
   }
 
@@ -338,7 +349,7 @@ export function createCareNetwork({
     const taken = new Set(accounts.map((item) => foldText(item.name)));
     const reference = (careFacilities || [])
       .filter((item) => item.kind === 'lab' && !taken.has(foldText(item.name)))
-      .map(publicReferenceLab);
+      .map((facility) => publicReferenceLab(facility, language));
     return [...accounts, ...reference];
   }
 
@@ -383,6 +394,33 @@ export function createCareNetwork({
     return clinician?.role === 'lab' ? clinician : null;
   }
 
+  /** A bookable lab: a Samba lab account or a listed reference lab. */
+  function labTarget(id) {
+    const lab = labAccountById(id);
+    if (lab) {
+      if (!lab.labProfile?.published || !isApproved(lab)) return null;
+      return {
+        id: lab.id,
+        name: lab.facility || lab.fullName,
+        profile: lab.labProfile,
+        phone: lab.phone || '',
+        reference: false,
+        account: lab,
+      };
+    }
+    const facility = labReferenceFacility(id);
+    const profile = facility ? referenceLabProfile(facility) : null;
+    if (!facility || !profile) return null;
+    return {
+      id: facility.id,
+      name: facility.name,
+      profile,
+      phone: facility.phone || '',
+      reference: true,
+      facility,
+    };
+  }
+
   function takenLabSlots(labId) {
     ensureCollections();
     return store()
@@ -391,9 +429,9 @@ export function createCareNetwork({
   }
 
   function labSlots(labId, day, now = Date.now()) {
-    const lab = labAccountById(labId);
-    if (!lab?.labProfile?.published || !isApproved(lab)) return null;
-    return labSlotsFor(lab.labProfile, day, takenLabSlots(lab.id), now);
+    const lab = labTarget(labId);
+    if (!lab) return null;
+    return labSlotsFor(lab.profile, day, takenLabSlots(lab.id), now);
   }
 
   // -------------------------------------------------------------------------
@@ -470,18 +508,15 @@ export function createCareNetwork({
     ensureLabOrders();
     if (!wallet?.patient) return { ok: false, status: 404, error: 'No patient wallet yet. Register first.' };
     const phone = wallet.auth.phone;
-    const lab = labAccountById(input.labId);
+    const lab = labTarget(input.labId);
     if (!lab) {
-      const reference = (careFacilities || []).find((item) => item.id === input.labId && item.kind === 'lab');
-      return reference
-        ? { ok: false, status: 409, error: `${reference.name} does not take bookings on Samba Health yet. Call ${reference.phone} or walk in.` }
+      const known = findClinicianById(String(input.labId || '')) || labReferenceFacility(input.labId);
+      return known
+        ? { ok: false, status: 409, error: `${known.name || known.facility || known.fullName} is not taking bookings right now.` }
         : { ok: false, status: 404, error: 'That laboratory was not found.' };
     }
-    if (!lab.labProfile?.published || !isApproved(lab)) {
-      return { ok: false, status: 409, error: 'That laboratory is not taking bookings right now.' };
-    }
-    const labName = lab.facility || lab.fullName;
-    const profile = lab.labProfile;
+    const labName = lab.name;
+    const profile = lab.profile;
 
     let order = null;
     if (input.labOrderId) {
@@ -508,7 +543,7 @@ export function createCareNetwork({
           : [],
     );
     if (!requested.length) return { ok: false, status: 400, error: 'Choose at least one exam.' };
-    const exams = pricedExams(lab.labProfile, requested);
+    const exams = pricedExams(profile, requested);
     const notOffered = requested.filter((code) => !exams.some((item) => item.code === code));
     if (!exams.length || notOffered.length) {
       const names = notOffered.map((code) => examByCode(code)?.name || code).join(', ');
@@ -521,15 +556,32 @@ export function createCareNetwork({
 
     const when = parseLocalWhen(input.when);
     if (!when) return { ok: false, status: 400, error: 'Choose a collection time.' };
-    if (!isLabSlot(lab.labProfile, when)) {
+    if (!isLabSlot(profile, when)) {
       return { ok: false, status: 400, error: 'Pick one of the laboratory\'s collection slots.' };
     }
+    const duplicate = store().labBookings.find(
+      (item) =>
+        item.patientPhone === phone &&
+        item.labId === lab.id &&
+        item.when === when.toISOString() &&
+        ACTIVE_LAB_BOOKING.includes(item.status),
+    );
+    if (duplicate) {
+      return {
+        ok: false,
+        status: 409,
+        error: 'You already have a lab visit at that laboratory and time.',
+        booking: publicBooking(duplicate),
+      };
+    }
     const day = douala(when).day;
-    const open = labSlotsFor(lab.labProfile, day, takenLabSlots(lab.id), now);
+    const open = labSlotsFor(profile, day, takenLabSlots(lab.id), now);
     if (!open.includes(when.toISOString())) {
       return { ok: false, status: 409, error: 'That slot is full or has passed. Pick another time.' };
     }
 
+    const status = lab.reference ? 'confirmed' : 'requested';
+    const atIso = new Date(now).toISOString();
     const booking = {
       id: randomUUID(),
       patientPhone: phone,
@@ -542,15 +594,18 @@ export function createCareNetwork({
       exams,
       totalPrice: exams.reduce((sum, item) => sum + (item.price || 0), 0),
       when: when.toISOString(),
-      status: 'requested',
+      status,
       labOrderId: order?.id || null,
       prescriberId: order?.clinicianId || null,
       prescriberName: order?.clinicianName || '',
       note: String(input.note || '').trim().slice(0, 240),
       createdBy: input.createdBy === 'companion' ? 'companion' : 'patient',
-      createdAt: new Date(now).toISOString(),
-      updatedAt: new Date(now).toISOString(),
-      history: [{ status: 'requested', at: new Date(now).toISOString(), by: 'patient' }],
+      createdAt: atIso,
+      updatedAt: atIso,
+      history: [
+        { status: 'requested', at: atIso, by: 'patient' },
+        ...(lab.reference ? [{ status: 'confirmed', at: atIso, by: 'system' }] : []),
+      ],
     };
     store().labBookings.unshift(booking);
     if (order) order.bookingId = booking.id;
@@ -562,12 +617,17 @@ export function createCareNetwork({
     const fr = languageOf(wallet) === 'fr';
     notifyPatient(
       phone,
-      fr ? 'Prélèvement demandé' : 'Lab booking requested',
+      fr ? (lab.reference ? 'Prélèvement confirmé' : 'Prélèvement demandé') : (lab.reference ? 'Lab visit confirmed' : 'Lab booking requested'),
       fr
-        ? `${booking.labName} doit confirmer votre prélèvement du ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
-        : `${booking.labName} must confirm your sample collection on ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`,
+        ? lab.reference
+          ? `Votre prélèvement chez ${booking.labName} est confirmé pour le ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
+          : `${booking.labName} doit confirmer votre prélèvement du ${formatWhenLabel(booking.when)}. Suivez-le dans Laboratoires.`
+        : lab.reference
+          ? `Your sample collection at ${booking.labName} is confirmed for ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`
+          : `${booking.labName} must confirm your sample collection on ${formatWhenLabel(booking.when)}. Follow it in Laboratories.`,
       'lab',
       '/labs',
+      { labBookingId: booking.id },
     );
     persist();
     return { ok: true, booking: publicBooking(booking) };
@@ -762,7 +822,7 @@ export function createCareNetwork({
   function pharmacyAccounts() {
     return Object.values(store().clinicians || {}).filter(
       (item) =>
-        item?.role === 'pharmacist' && item.pharmacyProfile?.published && isApproved(item) && !isTestClinician(item),
+        item?.role === 'pharmacist' && item.pharmacyProfile?.published && isApproved(item),
     );
   }
 
@@ -906,7 +966,13 @@ export function createCareNetwork({
         ? ` à ${pharmacy.name}${request.delivery ? ' (livraison demandée)' : ''}`
         : ` to ${pharmacy.name}${request.delivery ? ' (delivery requested)' : ''}`
       : '';
-    const prescriberId = String(record.details?.ClinicianId || record.clinicianId || '');
+    let prescriberId = String(record.details?.ClinicianId || record.clinicianId || '');
+    if (!prescriberId || !findClinicianById(prescriberId)) {
+      const team = patientCareTeam(wallet.auth.phone) || [];
+      const doctor = team.find((item) => item.role === 'doctor') ||
+        team.find((item) => findClinicianById(item.id));
+      prescriberId = doctor?.id || '';
+    }
     const refillMeta = { refillId: request.id, status: 'pending' };
     if (prescriberId) {
       postUpdateMessage(
@@ -917,6 +983,23 @@ export function createCareNetwork({
           : `Refill request sent for ${record.title}${where}.`,
         refillMeta,
       );
+    } else {
+      // No doctor in the care team yet: still give the patient a trace in
+      // Messages so a refill request is never silent.
+      const fallback = Object.values(store().clinicians || {}).find(
+        (item) => item?.role === 'doctor' && !item.closedAt && isApproved(item),
+      );
+      if (fallback) {
+        postUpdateMessage(
+          wallet.auth.phone,
+          fallback.id,
+          fr
+            ? `Demande de renouvellement envoyée pour ${record.title}${where}.`
+            : `Refill request sent for ${record.title}${where}.`,
+          refillMeta,
+        );
+        prescriberId = fallback.id;
+      }
     }
     if (pharmacy?.source === 'samba' && pharmacy.id !== prescriberId) {
       postUpdateMessage(
@@ -942,6 +1025,7 @@ export function createCareNetwork({
         : `Your request for ${record.title}${pharmacy ? ` at ${pharmacy.name}` : ''} is waiting for an answer. You can withdraw it in Medications.`,
       'refill',
       '/medications',
+      { refillId: request.id },
     );
     persist();
     return { ok: true, refillRequest: request };
@@ -965,15 +1049,38 @@ export function createCareNetwork({
     request.decidedBy = 'patient';
     addLog(wallet, wallet.patient?.fullName || 'Patient', `Withdrew refill request for ${request.medication}`);
     const fr = languageOf(wallet) === 'fr';
-    notifyPatient(
-      wallet.auth.phone,
-      fr ? 'Demande de renouvellement retirée' : 'Refill request withdrawn',
-      fr
-        ? `Votre demande pour ${request.medication} a été retirée.`
-        : `Your request for ${request.medication} was withdrawn.`,
-      'refill',
-      '/medications',
+    // Replace the old "request sent" notice instead of stacking a second one,
+    // so the notification list never asks about a refill that was withdrawn.
+    ensureCollections();
+    const target = normalizePhone(wallet.auth.phone) || wallet.auth.phone;
+    const old = store().patientNotifications.filter(
+      (item) => item.patientPhone === target && item.refillId === request.id,
     );
+    for (const item of old) {
+      item.title = fr ? 'Demande de renouvellement retirée' : 'Refill request withdrawn';
+      item.body = fr
+        ? `Votre demande pour ${request.medication} a été retirée.`
+        : `Your request for ${request.medication} was withdrawn.`;
+      item.status = 'cancelled';
+      item.readAt = item.readAt || nowIso;
+    }
+    if (!old.length) {
+      notifyPatient(
+        wallet.auth.phone,
+        fr ? 'Demande de renouvellement retirée' : 'Refill request withdrawn',
+        fr
+          ? `Votre demande pour ${request.medication} a été retirée.`
+          : `Your request for ${request.medication} was withdrawn.`,
+        'refill',
+        '/medications',
+        { refillId: request.id, status: 'cancelled' },
+      );
+    }
+    for (const message of store().messages || []) {
+      if (message.meta?.refillId === request.id) {
+        message.meta = { ...message.meta, status: 'cancelled' };
+      }
+    }
     persist();
     return { ok: true, refillRequest: request };
   }
@@ -1095,6 +1202,15 @@ export function createCareNetwork({
     if (action === 'confirm') {
       appointment.patientConfirmedAt = new Date().toISOString();
       markReminders('confirmed');
+      const fr = languageOf(wallet) === 'fr';
+      for (const item of store().patientNotifications || []) {
+        if (item.appointmentId !== appointment.id) continue;
+        item.title = fr ? 'Présence confirmée' : 'Attendance confirmed';
+        item.body = fr
+          ? `Vous avez confirmé votre présence au rendez-vous avec ${appointment.clinician} le ${formatWhenLabel(appointment.when)}.`
+          : `You confirmed you will come to your visit with ${appointment.clinician} on ${formatWhenLabel(appointment.when)}.`;
+        item.readAt = item.readAt || appointment.patientConfirmedAt;
+      }
       const message = postAvailabilityMessage({
         patientPhone: appointment.patientPhone,
         clinicianId: appointment.clinicianId,

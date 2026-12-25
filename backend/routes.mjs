@@ -10,6 +10,7 @@ import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
 import { decodeLabReport, matchExams, normalizeLabResult } from "./lab-catalog.mjs";
 import { parseLocalWhen } from "./care-network.mjs";
 import { confirmedVisitsOnDay } from "./availability.mjs";
+import { clinicianApprovalStatus, isTestClinician } from "./account-filter.mjs";
 
 // Account creation had no limit: sign-in was locked after five wrong PINs, but a
 // single client could still create wallets in bulk. Generous on purpose — one
@@ -745,6 +746,25 @@ export function createRoutes(deps) {
       return true;
     }
 
+    /** Refresh the bell-list copy for a visit after it is cancelled, declined or confirmed. */
+    function settleAppointmentNotifications(appointment, { title, body }) {
+      if (!Array.isArray(store.patientNotifications)) store.patientNotifications = [];
+      const target = normalizePhone(appointment.patientPhone) || appointment.patientPhone;
+      const nowIso = new Date().toISOString();
+      for (const item of store.patientNotifications || []) {
+        if (item.patientPhone !== target || item.appointmentId !== appointment.id) continue;
+        item.title = title;
+        item.body = body;
+        item.readAt = item.readAt || nowIso;
+        item.staleAt = nowIso;
+      }
+    }
+
+    function appointmentLanguage(appointment) {
+      const wallet = walletByPhone(appointment.patientPhone);
+      return String(wallet?.patient?.language || "").toLowerCase().startsWith("fr") ? "fr" : "en";
+    }
+
     if (method === "GET" && path === "/v1/appointments") {
       // Report D3: this collection endpoint is documented, so it must answer
       // with JSON instead of falling through to the SPA's index page.
@@ -769,6 +789,10 @@ export function createRoutes(deps) {
           status: item.status,
           bookedAt: item.bookedAt || "",
           decidedAt: item.decidedAt || null,
+          declineReason: item.declineReason || "",
+          proposalNote: item.proposalNote || "",
+          proposedBy: item.proposedBy || "",
+          patientConfirmedAt: item.patientConfirmedAt || null,
           threadId: item.threadId || threadIdFor(phone, item.clinicianId),
         }));
       send(res, 200, { appointments: items });
@@ -959,6 +983,28 @@ export function createRoutes(deps) {
         appointment.status = "approved";
         appointment.decidedAt = new Date().toISOString();
         appointment.decidedBy = asDoctor ? clinician.id : appointment.patientPhone;
+        if (asPatient) {
+          // The patient accepted a proposed time, so they have already
+          // confirmed their presence: no reminder should ask them again.
+          appointment.patientConfirmedAt = appointment.decidedAt;
+          for (const old of store.messages || []) {
+            if (old.kind === "reminder" && old.meta?.appointmentId === appointment.id) {
+              old.meta = {
+                ...old.meta,
+                actions: [],
+                confirmed: true,
+                respondedAt: appointment.decidedAt,
+              };
+            }
+          }
+        }
+        const confirmedFr = appointmentLanguage(appointment) === "fr";
+        settleAppointmentNotifications(appointment, {
+          title: confirmedFr ? "Rendez-vous confirmé" : "Visit confirmed",
+          body: confirmedFr
+            ? `Votre rendez-vous avec ${appointment.clinician} est confirmé pour le ${formatWhenLabel(appointment.when)}.`
+            : `Your visit with ${appointment.clinician} is confirmed for ${formatWhenLabel(appointment.when)}.`,
+        });
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
           clinicianId: appointment.clinicianId,
@@ -1007,6 +1053,19 @@ export function createRoutes(deps) {
         appointment.status = "declined";
         appointment.decidedAt = new Date().toISOString();
         appointment.decidedBy = clinician.id;
+        appointment.declineReason = note.slice(0, 240);
+        for (const old of store.messages || []) {
+          if (old.kind === "reminder" && old.meta?.appointmentId === appointment.id) {
+            old.meta = { ...old.meta, actions: [], cancelled: true, staleAt: appointment.decidedAt };
+          }
+        }
+        const declinedFr = appointmentLanguage(appointment) === "fr";
+        settleAppointmentNotifications(appointment, {
+          title: declinedFr ? "Demande de rendez-vous refusée" : "Visit request declined",
+          body: declinedFr
+            ? `Le docteur ${appointment.clinician} a refusé le rendez-vous du ${formatWhenLabel(appointment.when)}${note ? ` : ${note}` : "."}`
+            : `Dr ${appointment.clinician} declined the visit on ${formatWhenLabel(appointment.when)}${note ? `: ${note}` : "."}`,
+        });
         const message = postAvailabilityMessage({
           patientPhone: appointment.patientPhone,
           clinicianId: appointment.clinicianId,
@@ -1069,6 +1128,13 @@ export function createRoutes(deps) {
           old.meta = { ...old.meta, actions: [], cancelled: true, staleAt: appointment.decidedAt };
         }
       }
+      const cancelledFr = appointmentLanguage(appointment) === "fr";
+      settleAppointmentNotifications(appointment, {
+        title: cancelledFr ? "Rendez-vous annulé" : "Visit cancelled",
+        body: cancelledFr
+          ? `Votre rendez-vous avec ${appointment.clinician} du ${formatWhenLabel(appointment.when)} a été annulé.`
+          : `Your visit with ${appointment.clinician} on ${formatWhenLabel(appointment.when)} was cancelled.`,
+      });
       const message = postAvailabilityMessage({
         patientPhone: appointment.patientPhone,
         clinicianId: appointment.clinicianId,
@@ -1106,7 +1172,9 @@ export function createRoutes(deps) {
       else if (appointment.when !== message.meta.when) state = "moved";
       else if (appointment.status !== "approved") state = "moved";
       else if (!Number.isFinite(visitAt) || visitAt < Date.now()) state = "past";
-      return { ...message, meta: { ...message.meta, state } };
+      else if (appointment.patientConfirmedAt) state = "confirmed";
+      const actions = state === "open" ? message.meta.actions : [];
+      return { ...message, meta: { ...message.meta, state, actions } };
     }
 
     if (method === "GET" && path === "/v1/messages/threads") {
@@ -2149,10 +2217,13 @@ export function createRoutes(deps) {
         const { summary, values } = parsed.ok ? parsed.value : { summary: "", values: [] };
         const details = {};
         for (const item of values) {
+          const flagLabel = item.flag
+            ? `${item.flag.charAt(0).toUpperCase()}${item.flag.slice(1)}`
+            : "";
           details[item.name] =
             [item.value, item.unit].filter(Boolean).join(" ") +
             (item.range ? ` (ref ${item.range})` : "") +
-            (item.flag && item.flag !== "normal" ? ` [${item.flag}]` : "");
+            (flagLabel ? ` [${flagLabel}]` : "");
         }
         let reportId = null;
         if (pdf.file) {
@@ -2190,13 +2261,17 @@ export function createRoutes(deps) {
             (pdf.file ? `PDF report attached (${pdf.file.name})` : ""),
           hash: integrityHash({ summary, values, order: order.id }),
           details,
+          values,
           reportId,
           labOrderId: order.id,
+          recordedBy: actor,
         };
         if (!Array.isArray(wallet.records)) wallet.records = [];
         wallet.records.unshift(resultRecord);
         order.resultRecordId = resultRecord.id;
-        order.resultLab = order.facility || clinician.facility || "Clinic";
+        // A result typed by the doctor was not received from a laboratory.
+        order.resultRecordedBy = actor;
+        delete order.resultLab;
         addLog(wallet, actor, `Recorded lab result: ${title}`);
       }
       order.status = next;
@@ -2226,7 +2301,14 @@ export function createRoutes(deps) {
         return true;
       }
       const colleagues = Object.values(store.clinicians || {})
-        .filter((item) => item.role === "doctor" && item.id !== clinician.id)
+        .filter(
+          (item) =>
+            item.role === "doctor" &&
+            item.id !== clinician.id &&
+            !item.closedAt &&
+            clinicianApprovalStatus(item) === "approved" &&
+            !isTestClinician(item),
+        )
         .map((item) => ({
           id: item.id,
           fullName: item.fullName || "Doctor",
@@ -4029,14 +4111,32 @@ export function createRoutes(deps) {
         send(res, 401, { error: checked.error });
         return true;
       }
-      wallet.auth.verification[channel] = { verified: true, at: new Date().toISOString() };
-      addLog(wallet, wallet.patient.fullName, `Account ${channel} verified`);
+      // The code may have fallen back to the other channel (SMS failed and
+      // email was used, or the reverse). Mark where it really went, never the
+      // channel the form asked for.
+      const actualChannel = String(checked.channel || channel).trim().toLowerCase();
+      const channels = patientChannels(wallet);
+      const ownDest =
+        actualChannel === "email"
+          ? normalizeEmail(checked.dest) === channels.email
+          : actualChannel === "phone"
+            ? normalizePhone(checked.dest) === normalizePhone(channels.phone)
+            : false;
+      if (ownDest && ["phone", "email"].includes(actualChannel)) {
+        wallet.auth.verification[actualChannel] = { verified: true, at: new Date().toISOString() };
+        addLog(wallet, wallet.patient.fullName, `Account ${actualChannel} verified`);
+      }
       persist();
       send(res, 200, {
         ok: true,
-        channel,
+        channel: actualChannel,
+        verified: ownDest,
         verification: wallet.auth.verification,
-        message: channel === "phone" ? "Your phone number is now verified." : "Your email address is now verified.",
+        message: !ownDest
+          ? "That code was sent to a contact number or email that is not the one on your profile."
+          : actualChannel === "phone"
+            ? "Your phone number is now verified."
+            : "Your email address is now verified.",
       });
       return true;
     }

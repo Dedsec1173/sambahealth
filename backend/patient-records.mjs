@@ -83,7 +83,14 @@ export function createPatientRecords({
       });
     }
     // Fall back to the wallet snapshot for legacy data with no appointments list.
-    if (!appointments.length && !unscheduledAppointment(wallet, wallet.appointment)) {
+    // A declined request is visible in the wallet, but it is not an upcoming visit.
+    const fallbackStatus = String(wallet.appointment?.status || "").toLowerCase();
+    if (
+      !appointments.length &&
+      !unscheduledAppointment(wallet, wallet.appointment) &&
+      fallbackStatus !== "declined" &&
+      fallbackStatus !== "cancelled"
+    ) {
       const appointment = wallet.appointment;
       reminders.push({
         id: `rem-appt-${appointment.id}`,
@@ -138,10 +145,11 @@ export function createPatientRecords({
     const status = String(appointment?.status || '').toLowerCase();
     const whenMs = appointment?.when ? Date.parse(appointment.when) : NaN;
     const past = Number.isFinite(whenMs) && whenMs < Date.now();
+    // A future declined request stays in the wallet so Home and Visits can show
+    // the refusal and the reason. Cancelled, past and placeholder slots stay empty.
     return (
       !appointment ||
       appointment.id === 'none' ||
-      status === 'declined' ||
       status === 'cancelled' ||
       status === 'none' ||
       past ||

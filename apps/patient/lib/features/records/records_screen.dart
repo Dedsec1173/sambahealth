@@ -63,7 +63,7 @@ class _RecordsScreenState extends ConsumerState<RecordsScreen> {
                         ),
                         for (final kind in RecordKind.values)
                           _Filter(
-                            label: RecordStyle.label(kind),
+                            label: RecordStyle.label(kind, context),
                             icon: RecordStyle.icon(kind),
                             color: RecordStyle.color(kind),
                             selected: _filter == kind,

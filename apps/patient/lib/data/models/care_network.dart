@@ -18,7 +18,9 @@ int? _i(dynamic value) {
 
 DateTime? _date(dynamic value) {
   if (value == null) return null;
-  return DateTime.tryParse('$value')?.toLocal();
+  // Keep the server's UTC instant: callers shift it to Douala time once.
+  // Calling toLocal() here showed visits in the device time zone instead.
+  return DateTime.tryParse('$value');
 }
 
 Map<String, dynamic> _map(dynamic value) {

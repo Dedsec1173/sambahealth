@@ -1499,4 +1499,201 @@ class AppLocalizationsEn extends AppLocalizations {
   String connectApiSet(String url) {
     return 'API set to $url';
   }
+
+  @override
+  String get loginIdentifierLabel => 'Username or email';
+
+  @override
+  String get loginIdentifierHint => 'username, email, phone, or Samba ID';
+
+  @override
+  String get loginSubtitle =>
+      'Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.';
+
+  @override
+  String get loginErrorIdentifier =>
+      'Enter your username, email, phone, or Samba ID.';
+
+  @override
+  String get loginErrorCode => 'Enter the 6-digit code.';
+
+  @override
+  String get loginErrorPin => 'Enter your 6-digit PIN.';
+
+  @override
+  String get loginErrorNewPin => 'Choose a new 6-digit PIN.';
+
+  @override
+  String get loginErrorPinMismatch => 'PIN codes do not match.';
+
+  @override
+  String get loginErrorNewPinHint =>
+      'Choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts.';
+
+  @override
+  String get loginResetTitle => 'Reset your PIN';
+
+  @override
+  String get loginOtpTitle => 'Enter verification code';
+
+  @override
+  String get loginOtpSubtitle => 'Enter the 6-digit code.';
+
+  @override
+  String loginCodeSent(String dest) {
+    return 'We sent a 6-digit code to $dest. Codes expire in 10 minutes and allow 5 attempts.';
+  }
+
+  @override
+  String loginCodeSentEmergency(String dest) {
+    return 'We sent a 6-digit code to your emergency number ($dest). Codes expire in 10 minutes and allow 5 attempts.';
+  }
+
+  @override
+  String loginCodeSentDev(String dest, String code) {
+    return 'Code sent to $dest. Dev code: $code';
+  }
+
+  @override
+  String loginCodeSentEmergencyDev(String dest, String code) {
+    return 'Code sent to emergency number $dest. Dev code: $code';
+  }
+
+  @override
+  String get loginPinTitle => 'Enter your PIN';
+
+  @override
+  String loginPinSubtitle(String identifier) {
+    return 'Use the 6-digit PIN for $identifier.';
+  }
+
+  @override
+  String get loginNewPinTitle => 'Choose a new PIN';
+
+  @override
+  String get loginNewPinSubtitle =>
+      'Set a new 6-digit PIN after verifying your identity. This signs you in.';
+
+  @override
+  String get loginSendCode => 'Send 6-digit code';
+
+  @override
+  String get loginSending => 'Sending…';
+
+  @override
+  String get loginUsePin => 'Use PIN instead';
+
+  @override
+  String get loginForgotPin => 'Forgot password?';
+
+  @override
+  String get loginSendCodeButton => 'Sign in';
+
+  @override
+  String get loginVerifyContinue => 'Verify and continue';
+
+  @override
+  String get loginChecking => 'Checking…';
+
+  @override
+  String get loginResend => 'Resend code';
+
+  @override
+  String get loginBack => 'Back';
+
+  @override
+  String get loginPinLabel => '6-digit PIN';
+
+  @override
+  String get loginSignInWithPin => 'Sign in with PIN';
+
+  @override
+  String get loginSigningIn => 'Signing in…';
+
+  @override
+  String get loginSendVerificationCode => 'Send verification code';
+
+  @override
+  String get loginBackToCode => 'Back to code sign-in';
+
+  @override
+  String get loginNewPinLabel => 'New 6-digit PIN';
+
+  @override
+  String get loginConfirmNewPinLabel => 'Confirm new PIN';
+
+  @override
+  String get loginSaving => 'Saving…';
+
+  @override
+  String get loginSavePin => 'Save PIN and sign in';
+
+  @override
+  String get loginCreateWallet => 'Create a new wallet';
+
+  @override
+  String get noAppointmentScheduled => 'No appointment scheduled';
+
+  @override
+  String get appointmentDeclined => 'Declined';
+
+  @override
+  String declineReasonLine(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get negotiatingAvailability => 'Negotiating availability';
+
+  @override
+  String get preferredTimeAwaiting =>
+      'Preferred time awaiting agreement in Messages';
+
+  @override
+  String get waitingForDoctor => 'Waiting for the doctor to validate this slot';
+
+  @override
+  String get continueInMessages => 'Continue in Messages';
+
+  @override
+  String get continueNegotiating => 'Continue negotiating in Messages';
+
+  @override
+  String get recordKindVisit => 'Visit';
+
+  @override
+  String get recordKindMedication => 'Medication';
+
+  @override
+  String get recordKindLab => 'Lab';
+
+  @override
+  String get recordKindRadiology => 'Radiology';
+
+  @override
+  String get recordKindVaccine => 'Vaccine';
+
+  @override
+  String offlinePending(int count) {
+    return 'Offline. $count action(s) waiting to sync.';
+  }
+
+  @override
+  String get offlineLocal => 'Offline. Records stay on this device.';
+
+  @override
+  String liveSyncing(int count) {
+    return 'Live with Samba Health. Syncing $count action(s).';
+  }
+
+  @override
+  String get liveRefresh => 'Live with Samba Health. Pull down to refresh.';
+
+  @override
+  String apiPending(int count) {
+    return 'API unreachable. $count action(s) kept on this device.';
+  }
+
+  @override
+  String get apiCached => 'API unreachable. Showing the cached record.';
 }

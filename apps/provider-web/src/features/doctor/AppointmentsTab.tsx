@@ -24,6 +24,7 @@ export function AppointmentsTab({
   const [declineReasons, setDeclineReasons] = useState<Record<string, string>>({});
   const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
   const [confirmTimeId, setConfirmTimeId] = useState<string | null>(null);
+  const [confirmProposeId, setConfirmProposeId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -75,6 +76,7 @@ export function AppointmentsTab({
       setNotes((current) => ({ ...current, [item.id]: "" }));
       setDeclineReasons((current) => ({ ...current, [item.id]: "" }));
       setConfirmTimeId(null);
+      setConfirmProposeId(null);
       await load();
       onChanged();
     } catch (err) {
@@ -138,14 +140,38 @@ export function AppointmentsTab({
                   />
                 </label>
                 <div className="rowGap">
-                  <button
-                    className="btn btnSecondary btnSmall"
-                    type="button"
-                    disabled={busyId === item.id}
-                    onClick={() => void act(item, "propose")}
-                  >
-                    {t("doctor.proposeOther")}
-                  </button>
+                  {confirmProposeId === item.id ? (
+                    <>
+                      <button
+                        className="btn btnPrimary btnSmall"
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => {
+                          setConfirmProposeId(null);
+                          void act(item, "propose");
+                        }}
+                      >
+                        {t("common.confirmYes")}
+                      </button>
+                      <button
+                        className="btn btnGhost btnSmall"
+                        type="button"
+                        disabled={busyId === item.id}
+                        onClick={() => setConfirmProposeId(null)}
+                      >
+                        {t("common.cancel")}
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      className="btn btnSecondary btnSmall"
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() => setConfirmProposeId(item.id)}
+                    >
+                      {t("doctor.proposeOther")}
+                    </button>
+                  )}
                   {confirmTimeId === item.id ? (
                     <>
                       <button

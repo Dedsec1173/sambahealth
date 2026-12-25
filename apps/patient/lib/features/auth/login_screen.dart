@@ -56,7 +56,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Future<void> _sendCode({required bool reset}) async {
     final identifier = _identifier.text.trim();
     if (identifier.length < 3) {
-      setState(() => _error = 'Enter your username, email, phone, or Samba ID.');
+      setState(() => _error = context.l10n.loginErrorIdentifier);
       return;
     }
     setState(() {
@@ -75,6 +75,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 channel: _preferredChannel(identifier),
               );
       if (!mounted) return;
+      final l10n = context.l10n;
       setState(() {
         _challenge = challenge;
         _resetMode = reset;
@@ -84,11 +85,17 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _busy = false;
         _hint = challenge.devOtp.isNotEmpty
             ? (challenge.via == 'emergency'
-                ? 'Code sent to emergency number ${challenge.maskedDest}. Dev code: ${challenge.devOtp}'
-                : 'Code sent to ${challenge.maskedDest}. Dev code: ${challenge.devOtp}')
+                ? l10n.loginCodeSentEmergencyDev(
+                    challenge.maskedDest,
+                    challenge.devOtp,
+                  )
+                : l10n.loginCodeSentDev(
+                    challenge.maskedDest,
+                    challenge.devOtp,
+                  ))
             : (challenge.via == 'emergency'
-                ? 'Code sent to your emergency number (${challenge.maskedDest}).'
-                : 'Code sent to ${challenge.maskedDest}.');
+                ? l10n.loginCodeSentEmergency(challenge.maskedDest)
+                : l10n.loginCodeSent(challenge.maskedDest));
       });
     } catch (error) {
       if (!mounted) return;
@@ -103,7 +110,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final identifier = _identifier.text.trim();
     final code = _code.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(code)) {
-      setState(() => _error = 'Enter the 6-digit code.');
+      setState(() => _error = context.l10n.loginErrorCode);
       return;
     }
     setState(() {
@@ -123,8 +130,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           _newPin.clear();
           _confirmPin.clear();
           _busy = false;
-          _hint =
-              'Choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts.';
+          _hint = context.l10n.loginErrorNewPinHint;
         });
         return;
       }
@@ -147,11 +153,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final identifier = _identifier.text.trim();
     final pin = _pin.text.trim();
     if (identifier.length < 3) {
-      setState(() => _error = 'Enter your username, email, phone, or Samba ID.');
+      setState(() => _error = context.l10n.loginErrorIdentifier);
       return;
     }
     if (pin.length != 6) {
-      setState(() => _error = 'Enter your 6-digit PIN.');
+      setState(() => _error = context.l10n.loginErrorPin);
       return;
     }
     setState(() {
@@ -181,11 +187,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final pin = _newPin.text.trim();
     final confirm = _confirmPin.text.trim();
     if (!RegExp(r'^\d{6}$').hasMatch(pin)) {
-      setState(() => _error = 'Choose a new 6-digit PIN.');
+      setState(() => _error = context.l10n.loginErrorNewPin);
       return;
     }
     if (pin != confirm) {
-      setState(() => _error = 'PIN codes do not match.');
+      setState(() => _error = context.l10n.loginErrorPinMismatch);
       return;
     }
     setState(() {
@@ -242,22 +248,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     switch (_step) {
       case _LoginStep.identify:
         title = greeting;
-        subtitle =
-            'Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.';
+        subtitle = l10n.loginSubtitle;
       case _LoginStep.otp:
-        title = _resetMode ? 'Reset your PIN' : 'Enter verification code';
+        title = _resetMode ? l10n.loginResetTitle : l10n.loginOtpTitle;
         subtitle = _challenge == null
-            ? 'Enter the 6-digit code.'
+            ? l10n.loginOtpSubtitle
             : _challenge!.via == 'emergency'
-                ? 'We sent a 6-digit code to your emergency number (${_challenge!.maskedDest}). Codes expire in 10 minutes and allow 5 attempts.'
-                : 'We sent a 6-digit code to ${_challenge!.maskedDest}. Codes expire in 10 minutes and allow 5 attempts.';
+                ? l10n.loginCodeSentEmergency(_challenge!.maskedDest)
+                : l10n.loginCodeSent(_challenge!.maskedDest);
       case _LoginStep.pin:
-        title = 'Enter your PIN';
-        subtitle = 'Use the 6-digit PIN for ${_identifier.text.trim()}.';
+        title = l10n.loginPinTitle;
+        subtitle = l10n.loginPinSubtitle(_identifier.text.trim());
       case _LoginStep.newPin:
-        title = 'Choose a new PIN';
-        subtitle =
-            'Set a new 6-digit PIN after verifying your identity. This signs you in.';
+        title = l10n.loginNewPinTitle;
+        subtitle = l10n.loginNewPinSubtitle;
     }
 
     return Scaffold(
@@ -397,10 +401,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               AutofillHints.email,
                               AutofillHints.telephoneNumber,
                             ],
-                            decoration: const InputDecoration(
-                              labelText: 'Username or email',
-                              hintText: 'username, email, phone, or Samba ID',
-                              prefixIcon: Icon(Icons.badge_rounded),
+                            decoration: InputDecoration(
+                              labelText: l10n.loginIdentifierLabel,
+                              hintText: l10n.loginIdentifierHint,
+                              prefixIcon: const Icon(Icons.badge_rounded),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -413,7 +417,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: CircularProgressIndicator(strokeWidth: 2),
                                   )
                                 : const Icon(Icons.sms_rounded, size: 20),
-                            label: Text(_busy ? 'Sending…' : 'Send 6-digit code'),
+                            label: Text(
+                              _busy ? l10n.loginSending : l10n.loginSendCode,
+                            ),
                           ),
                           const SizedBox(height: 8),
                           OutlinedButton(
@@ -424,13 +430,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                       _error = null;
                                       _hint = null;
                                     }),
-                            child: const Text('Use PIN instead'),
+                            child: Text(l10n.loginUsePin),
                           ),
                           Center(
                             child: TextButton(
                               onPressed: _busy ? null : () => _sendCode(reset: true),
                               child: Text(
-                                'Forgot password?',
+                                l10n.loginForgotPin,
                                 style: GoogleFonts.manrope(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.forest,
@@ -445,10 +451,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             keyboardType: TextInputType.number,
                             maxLength: 6,
                             autofillHints: const [AutofillHints.oneTimeCode],
-                            decoration: const InputDecoration(
-                              labelText: '6-digit code',
+                            decoration: InputDecoration(
+                              labelText: l10n.verifyCodeLabel,
                               counterText: '',
-                              prefixIcon: Icon(Icons.pin_rounded),
+                              prefixIcon: const Icon(Icons.pin_rounded),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -463,8 +469,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 : const Icon(Icons.verified_rounded, size: 20),
                             label: Text(
                               _busy
-                                  ? 'Checking…'
-                                  : (_resetMode ? 'Verify and continue' : 'Sign in'),
+                                  ? l10n.loginChecking
+                                  : (_resetMode
+                                        ? l10n.loginVerifyContinue
+                                        : l10n.loginSendCodeButton),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -472,20 +480,20 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: _busy
                                 ? null
                                 : () => _sendCode(reset: _resetMode),
-                            child: const Text('Resend code'),
+                            child: Text(l10n.loginResend),
                           ),
                           TextButton(
                             onPressed: _busy ? null : _backToIdentify,
-                            child: const Text('Back'),
+                            child: Text(l10n.loginBack),
                           ),
                         ],
                         if (_step == _LoginStep.pin) ...[
                           TextField(
                             controller: _identifier,
-                            decoration: const InputDecoration(
-                              labelText: 'Username or email',
-                              hintText: 'username, email, phone, or Samba ID',
-                              prefixIcon: Icon(Icons.badge_rounded),
+                            decoration: InputDecoration(
+                              labelText: l10n.loginIdentifierLabel,
+                              hintText: l10n.loginIdentifierHint,
+                              prefixIcon: const Icon(Icons.badge_rounded),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -494,10 +502,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             obscureText: true,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
-                            decoration: const InputDecoration(
-                              labelText: '6-digit PIN',
+                            decoration: InputDecoration(
+                              labelText: l10n.loginPinLabel,
                               counterText: '',
-                              prefixIcon: Icon(Icons.lock_rounded),
+                              prefixIcon: const Icon(Icons.lock_rounded),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -510,19 +518,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: CircularProgressIndicator(strokeWidth: 2),
                                   )
                                 : const Icon(Icons.login_rounded, size: 20),
-                            label: Text(_busy ? 'Signing in…' : 'Sign in with PIN'),
+                            label: Text(
+                              _busy ? l10n.loginSigningIn : l10n.loginSignInWithPin,
+                            ),
                           ),
                           if (_needsVerification) ...[
                             const SizedBox(height: 8),
                             OutlinedButton.icon(
                               onPressed: _busy ? null : () => _sendCode(reset: false),
                               icon: const Icon(Icons.mark_email_read_rounded, size: 20),
-                              label: const Text('Send verification code'),
+                              label: Text(l10n.loginSendVerificationCode),
                             ),
                           ],
                           TextButton(
                             onPressed: _busy ? null : _backToIdentify,
-                            child: const Text('Back to code sign-in'),
+                            child: Text(l10n.loginBackToCode),
                           ),
                         ],
                         if (_step == _LoginStep.newPin) ...[
@@ -531,10 +541,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             obscureText: true,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
-                            decoration: const InputDecoration(
-                              labelText: 'New 6-digit PIN',
+                            decoration: InputDecoration(
+                              labelText: l10n.loginNewPinLabel,
                               counterText: '',
-                              prefixIcon: Icon(Icons.lock_rounded),
+                              prefixIcon: const Icon(Icons.lock_rounded),
                             ),
                           ),
                           const SizedBox(height: 12),
@@ -543,10 +553,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             obscureText: true,
                             keyboardType: TextInputType.number,
                             maxLength: 6,
-                            decoration: const InputDecoration(
-                              labelText: 'Confirm new PIN',
+                            decoration: InputDecoration(
+                              labelText: l10n.loginConfirmNewPinLabel,
                               counterText: '',
-                              prefixIcon: Icon(Icons.lock_outline_rounded),
+                              prefixIcon: const Icon(Icons.lock_outline_rounded),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -559,11 +569,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     child: CircularProgressIndicator(strokeWidth: 2),
                                   )
                                 : const Icon(Icons.check_rounded, size: 20),
-                            label: Text(_busy ? 'Saving…' : 'Save PIN and sign in'),
+                            label: Text(
+                              _busy ? l10n.loginSaving : l10n.loginSavePin,
+                            ),
                           ),
                           TextButton(
                             onPressed: _busy ? null : _backToIdentify,
-                            child: const Text('Cancel'),
+                            child: Text(l10n.cancel),
                           ),
                         ],
                         if (_hint != null)
@@ -612,7 +624,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               onPressed:
                                   _busy ? null : () => context.go('/register'),
                               child: Text(
-                                'Create a new wallet',
+                                l10n.loginCreateWallet,
                                 style: GoogleFonts.manrope(
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.forest,

@@ -1520,4 +1520,203 @@ class AppLocalizationsFr extends AppLocalizations {
   String connectApiSet(String url) {
     return 'API définie sur $url';
   }
+
+  @override
+  String get loginIdentifierLabel => 'Nom d\'utilisateur ou e-mail';
+
+  @override
+  String get loginIdentifierHint =>
+      'nom d\'utilisateur, e-mail, téléphone ou Samba ID';
+
+  @override
+  String get loginSubtitle =>
+      'Connectez-vous avec votre nom d\'utilisateur ou e-mail. Nous envoyons un code à 6 chiffres à votre numéro d\'urgence, ou vous pouvez utiliser votre PIN.';
+
+  @override
+  String get loginErrorIdentifier =>
+      'Saisissez votre nom d\'utilisateur, e-mail, téléphone ou Samba ID.';
+
+  @override
+  String get loginErrorCode => 'Saisissez le code à 6 chiffres.';
+
+  @override
+  String get loginErrorPin => 'Saisissez votre PIN à 6 chiffres.';
+
+  @override
+  String get loginErrorNewPin => 'Choisissez un nouveau PIN à 6 chiffres.';
+
+  @override
+  String get loginErrorPinMismatch => 'Les PIN ne correspondent pas.';
+
+  @override
+  String get loginErrorNewPinHint =>
+      'Choisissez un nouveau PIN à 6 chiffres. Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.';
+
+  @override
+  String get loginResetTitle => 'Réinitialiser votre PIN';
+
+  @override
+  String get loginOtpTitle => 'Saisir le code de vérification';
+
+  @override
+  String get loginOtpSubtitle => 'Saisissez le code à 6 chiffres.';
+
+  @override
+  String loginCodeSent(String dest) {
+    return 'Nous avons envoyé un code à 6 chiffres à $dest. Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.';
+  }
+
+  @override
+  String loginCodeSentEmergency(String dest) {
+    return 'Nous avons envoyé un code à 6 chiffres à votre numéro d\'urgence ($dest). Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.';
+  }
+
+  @override
+  String loginCodeSentDev(String dest, String code) {
+    return 'Code envoyé à $dest. Code de développement : $code';
+  }
+
+  @override
+  String loginCodeSentEmergencyDev(String dest, String code) {
+    return 'Code envoyé au numéro d\'urgence $dest. Code de développement : $code';
+  }
+
+  @override
+  String get loginPinTitle => 'Saisir votre PIN';
+
+  @override
+  String loginPinSubtitle(String identifier) {
+    return 'Utilisez le PIN à 6 chiffres de $identifier.';
+  }
+
+  @override
+  String get loginNewPinTitle => 'Choisir un nouveau PIN';
+
+  @override
+  String get loginNewPinSubtitle =>
+      'Définissez un nouveau PIN à 6 chiffres après avoir vérifié votre identité. Cela vous connecte.';
+
+  @override
+  String get loginSendCode => 'Envoyer le code à 6 chiffres';
+
+  @override
+  String get loginSending => 'Envoi…';
+
+  @override
+  String get loginUsePin => 'Utiliser le PIN à la place';
+
+  @override
+  String get loginForgotPin => 'Mot de passe oublié ?';
+
+  @override
+  String get loginSendCodeButton => 'Se connecter';
+
+  @override
+  String get loginVerifyContinue => 'Vérifier et continuer';
+
+  @override
+  String get loginChecking => 'Vérification…';
+
+  @override
+  String get loginResend => 'Renvoyer le code';
+
+  @override
+  String get loginBack => 'Retour';
+
+  @override
+  String get loginPinLabel => 'PIN à 6 chiffres';
+
+  @override
+  String get loginSignInWithPin => 'Se connecter avec le PIN';
+
+  @override
+  String get loginSigningIn => 'Connexion…';
+
+  @override
+  String get loginSendVerificationCode => 'Envoyer le code de vérification';
+
+  @override
+  String get loginBackToCode => 'Retour à la connexion par code';
+
+  @override
+  String get loginNewPinLabel => 'Nouveau PIN à 6 chiffres';
+
+  @override
+  String get loginConfirmNewPinLabel => 'Confirmer le nouveau PIN';
+
+  @override
+  String get loginSaving => 'Enregistrement…';
+
+  @override
+  String get loginSavePin => 'Enregistrer le PIN et se connecter';
+
+  @override
+  String get loginCreateWallet => 'Créer un nouveau portefeuille';
+
+  @override
+  String get noAppointmentScheduled => 'Aucun rendez-vous planifié';
+
+  @override
+  String get appointmentDeclined => 'Refusé';
+
+  @override
+  String declineReasonLine(String reason) {
+    return 'Motif : $reason';
+  }
+
+  @override
+  String get negotiatingAvailability => 'Horaire en négociation';
+
+  @override
+  String get preferredTimeAwaiting =>
+      'Horaire préféré en attente d\'accord dans Messages';
+
+  @override
+  String get waitingForDoctor => 'En attente de validation par le médecin';
+
+  @override
+  String get continueInMessages => 'Continuer dans Messages';
+
+  @override
+  String get continueNegotiating => 'Continuer la négociation dans Messages';
+
+  @override
+  String get recordKindVisit => 'Visite';
+
+  @override
+  String get recordKindMedication => 'Médicament';
+
+  @override
+  String get recordKindLab => 'Laboratoire';
+
+  @override
+  String get recordKindRadiology => 'Radiologie';
+
+  @override
+  String get recordKindVaccine => 'Vaccin';
+
+  @override
+  String offlinePending(int count) {
+    return 'Hors ligne. $count action(s) en attente de synchronisation.';
+  }
+
+  @override
+  String get offlineLocal =>
+      'Hors ligne. Les dossiers restent sur cet appareil.';
+
+  @override
+  String liveSyncing(int count) {
+    return 'Connecté à Samba Health. Synchronisation de $count action(s).';
+  }
+
+  @override
+  String get liveRefresh => 'Connecté à Samba Health. Tirez pour actualiser.';
+
+  @override
+  String apiPending(int count) {
+    return 'API injoignable. $count action(s) conservée(s) sur cet appareil.';
+  }
+
+  @override
+  String get apiCached => 'API injoignable. Affichage du dossier en cache.';
 }

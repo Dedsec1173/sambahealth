@@ -94,13 +94,14 @@ export function createScheduling({
       .appointments.filter(
         (item) =>
           item.patientPhone === patientPhone &&
-          ['negotiating', 'approved'].includes(item.status) &&
+          ['negotiating', 'approved', 'declined'].includes(item.status) &&
           clinicDayKey(item.when) >= todayKey,
       )
       .sort((a, b) => String(a.when).localeCompare(String(b.when)));
     return (
       upcoming.find((item) => item.status === 'approved') ||
       upcoming.find((item) => item.status === 'negotiating') ||
+      upcoming.find((item) => item.status === 'declined') ||
       null
     );
   }
@@ -127,6 +128,7 @@ export function createScheduling({
       decidedAt: preferred.decidedAt || null,
       proposalNote: preferred.proposalNote || '',
       proposedBy: preferred.proposedBy || '',
+      declineReason: preferred.declineReason || '',
       threadId: preferred.threadId || threadIdFor(patientPhone, preferred.clinicianId),
     };
   }

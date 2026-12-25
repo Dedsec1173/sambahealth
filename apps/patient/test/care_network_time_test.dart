@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:samba_health/data/api/samba_api.dart';
+import 'package:samba_health/data/models/care_network.dart';
 import 'package:samba_health/data/models/models.dart';
 
 AppointmentSlot _slot({
@@ -90,6 +91,37 @@ void main() {
       ),
       isFalse,
     );
+  });
+
+  test('a future declined request stays visible but is not an upcoming visit', () {
+    final now = DateTime.utc(2026, 12, 21, 10, 0);
+    final slot = AppointmentSlot(
+      id: 'a-declined',
+      facility: 'Clinic',
+      clinician: 'Dr Test',
+      when: DateTime.utc(2026, 12, 28, 9, 0),
+      reason: 'Consultation',
+      status: 'declined',
+      declineReason: 'Doctor is away',
+    );
+    expect(appointmentIsUpcoming(slot, now: now), isFalse);
+    expect(appointmentIsDeclined(slot, now: now), isTrue);
+    expect(slot.isDeclined, isTrue);
+  });
+
+  test('a lab booking keeps the server UTC instant and shows Douala time', () {
+    final booking = LabBooking.fromJson({
+      'id': 'b-1',
+      'labId': 'lab-1',
+      'labName': 'Test Lab',
+      'when': '2026-12-24T06:00:00.000Z',
+    });
+    expect(booking.when, isNotNull);
+    expect(booking.when!.isUtc, isTrue);
+    final shown = doualaDisplay(booking.when!);
+    expect(shown.day, 24);
+    expect(shown.hour, 7);
+    expect(shown.minute, 0);
   });
 
   test('a future negotiating visit stays upcoming and waiting', () {

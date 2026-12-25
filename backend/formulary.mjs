@@ -162,12 +162,31 @@ export function lookupMedication(text) {
   const query = String(text || "").trim();
   const med = findMedication(query);
   if (med) return { query, inCatalog: true, medication: publicMedication(med) };
-  const words = foldText(query).split(" ").filter((word) => word.length >= 4);
-  const related = words.length
+  const foldedQuery = foldText(query);
+  const words = foldedQuery.split(" ").filter((word) => word.length >= 4);
+  // Class stems that name the same family under another molecule or brand
+  // (e.g. sitagliptine is a DPP-4 inhibitor). The catalog has no gliptin, so
+  // offer the closest catalog options it does hold.
+  const FAMILY_HINTS = [
+    { pattern: /gliptin|sitagliptin|linagliptin|saxagliptin|vildagliptin|alogliptin/, ids: ["metformin", "gliclazide", "glibenclamide"] },
+    { pattern: /gliflozin|gliflozine|dapagliflozin|empagliflozin|canagliflozin/, ids: ["metformin", "gliclazide", "glibenclamide"] },
+    { pattern: /statin|statine|atorvastatine|simvastatin|rosuvastatin/, ids: ["atorvastatin"] },
+    { pattern: /sartan|losartan|candesartan|valsartan|irbesartan/, ids: ["losartan", "enalapril"] },
+    { pattern: /pril|ramipril|perindopril|captopril/, ids: ["enalapril", "lisinopril"] },
+    { pattern: /prazole|omeprazole|pantoprazole|esomeprazole/, ids: ["omeprazole"] },
+    { pattern: /cortisone|prednisone|hydrocortisone|dexamethasone/, ids: ["prednisolone"] },
+    { pattern: /penicillin|ampicillin|amoxicillin|augmentin/, ids: ["amoxicillin", "amoxi_clav"] },
+  ];
+  const hintedIds = FAMILY_HINTS.find((item) => item.pattern.test(foldedQuery))?.ids || [];
+  const hinted = hintedIds
+    .map((id) => MEDICATIONS.find((item) => item.id === id))
+    .filter(Boolean);
+  const wordMatches = words.length
     ? MEDICATIONS.filter((item) =>
         words.some((word) => foldText(`${item.class} ${item.generic}`).includes(word)),
-      ).slice(0, 3)
+      )
     : [];
+  const related = [...new Set([...hinted, ...wordMatches])].slice(0, 3);
   return {
     query,
     inCatalog: false,
@@ -305,9 +324,11 @@ export function stockFor(profile, medicationText) {
   const stock = Array.isArray(profile?.stock) ? profile.stock : [];
   const med = findMedication(medicationText);
   const folded = foldText(medicationText);
-  const hit = stock.find((item) =>
-    med ? item.medicationId === med.id : folded && foldText(item.name).includes(folded),
-  );
+  const hit = stock.find((item) => {
+    const id = item.medicationId || findMedication(item.name)?.id;
+    if (med) return id === med.id;
+    return Boolean(folded) && foldText(item.name).includes(folded);
+  });
   if (!hit) return { status: "unknown", price: null, matched: null };
   return { status: hit.status, price: hit.price ?? null, matched: hit.name };
 }

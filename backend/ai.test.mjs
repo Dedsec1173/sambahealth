@@ -468,7 +468,11 @@ test("runCompanionAgent maps upstream failures to honest errors", async () => {
 
   const rateLimited = mockProvider([httpError(429, "slow down")]);
   await assert.rejects(
-    () => runCompanionAgent({ context: buildRecordContext({}), prompt: "hi", config: { ...TEST_CONFIG, fetchImpl: rateLimited.fetchImpl } }),
+    () => runCompanionAgent({
+      context: buildRecordContext({}),
+      prompt: "hi",
+      config: { ...TEST_CONFIG, fetchImpl: rateLimited.fetchImpl, rateLimitRetries: 0 },
+    }),
     (error) => error instanceof AiError && error.code === "AI_RATE_LIMITED_UPSTREAM" && error.status === 429,
   );
 
@@ -568,6 +572,26 @@ test("a rate-limited provider is retried after the wait it asks for", async () =
   assert.ok(waits[0] >= 7_500 && waits[0] < 9_000, `waited ${waits[0]} ms`);
 });
 
+test("a rate limit with no Retry-After header retries after a short pause", async () => {
+  const limited = {
+    ok: false,
+    status: 429,
+    headers: { get: () => "" },
+    text: async () => JSON.stringify({ error: { message: "Too many requests" } }),
+  };
+  const provider = mockProvider([limited, textResponse("Your next visit is on Wednesday. This is not a diagnosis.")]);
+  const waits = [];
+  const result = await runCompanionAgent({
+    context: buildRecordContext({}),
+    prompt: "When is my visit?",
+    config: { ...TEST_CONFIG, fetchImpl: provider.fetchImpl, sleep: async (ms) => waits.push(ms) },
+  });
+  assert.match(result.reply, /Wednesday/);
+  assert.equal(provider.calls.length, 2);
+  assert.equal(waits.length, 1);
+  assert.ok(waits[0] > 0 && waits[0] <= 45_000, `waited ${waits[0]} ms`);
+});
+
 test("a rate limit the provider will not lift soon ends with a plain message", async () => {
   const limited = () => ({
     ok: false,
@@ -599,6 +623,11 @@ test("tool results reach the model small and in Douala time", () => {
   assert.equal(compact.labs.at(-1), "(+4 more)");
   assert.equal(compact.labs[0].lat, undefined);
   assert.equal(compact.booking.when, "Monday 2026-12-28 09:00");
+  const withSuggestions = compactToolResult({
+    ok: true,
+    suggest: [{ type: "message", label: "Message my doctor", prompt: "Send a message" }],
+  });
+  assert.equal(withSuggestions.suggest.length, 1, "tappable suggestion buttons survive compaction");
 });
 
 test("the agent reads weekdays from a calendar instead of computing them", () => {

@@ -203,6 +203,7 @@ class SambaApi {
     String path,
     Map<String, dynamic> body, {
     String? idempotencyKey,
+    Duration timeout = const Duration(seconds: 20),
   }) async {
     final key = idempotencyKey?.trim() ?? '';
     final response = await http
@@ -211,7 +212,7 @@ class SambaApi {
           headers: {..._headers, if (key.isNotEmpty) 'Idempotency-Key': key},
           body: jsonEncode(body),
         )
-        .timeout(const Duration(seconds: 20));
+        .timeout(timeout);
     return _decode(response);
   }
 
@@ -527,12 +528,13 @@ class SambaApi {
     String prompt, {
     double? lat,
     double? lng,
+    String? idempotencyKey,
   }) async {
     final json = await _post('/v1/companion', {
       'prompt': prompt,
       if (lat != null && lng != null) 'lat': lat,
       if (lat != null && lng != null) 'lng': lng,
-    });
+    }, idempotencyKey: idempotencyKey, timeout: const Duration(seconds: 90));
     return CompanionReply.fromJson(json);
   }
 
@@ -994,6 +996,7 @@ AppointmentSlot appointmentFromJson(Map<String, dynamic> json) {
     city: json['city'] as String? ?? '',
     status: json['status'] as String? ?? '',
     threadId: json['threadId'] as String? ?? '',
+    declineReason: json['declineReason'] as String? ?? '',
   );
 }
 

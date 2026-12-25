@@ -443,6 +443,7 @@ class _Header extends StatelessWidget {
                     Text(
                       DateFormat(
                         'EEEE d MMMM yyyy',
+                        Localizations.localeOf(context).toString(),
                       ).format(toDoualaTime(DateTime.now())),
                       style: GoogleFonts.manrope(
                         color: Colors.white.withValues(alpha: 0.85),
@@ -753,7 +754,7 @@ class _PulseCard extends StatelessWidget {
           const _Divider(),
           _PulseStat(
             value: radiology,
-            label: 'Radiology',
+            label: l10n.recordKindRadiology,
             icon: Icons.radar_rounded,
             tint: const Color(0xFFECEFF1),
             color: AppColors.ward,
@@ -836,19 +837,26 @@ class _AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final unscheduled = !appointmentIsUpcoming(slot);
-    final negotiating = !unscheduled && slot.isNegotiating;
+    final upcoming = appointmentIsUpcoming(slot);
+    final declined = !upcoming && appointmentIsDeclined(slot);
+    final unscheduled = !upcoming && !declined;
+    final negotiating = upcoming && slot.isNegotiating;
     final pending = negotiating;
+    final locale = Localizations.localeOf(context).toString();
     final when = unscheduled
         ? toDoualaTime(DateTime.now())
         : doualaDisplay(slot.when);
     final date = unscheduled
-        ? l10n.todayDate(DateFormat('d MMMM yyyy').format(when))
-        : DateFormat('d MMMM yyyy').format(when);
+        ? l10n.todayDate(DateFormat('d MMMM yyyy', locale).format(when))
+        : DateFormat('d MMMM yyyy', locale).format(when);
     final hour = DateFormat('HH:mm').format(when);
     final label = unscheduled
-        ? 'TODAY'
-        : (negotiating ? 'Negotiating availability' : 'Next appointment');
+        ? l10n.todayLabel
+        : (declined
+              ? l10n.appointmentDeclined
+              : (negotiating
+                    ? l10n.negotiatingAvailability
+                    : l10n.nextAppointment));
 
     return PatternPanel(
       child: Column(
@@ -868,9 +876,11 @@ class _AppointmentCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
-                      pending
-                          ? Icons.hourglass_top_rounded
-                          : Icons.schedule_rounded,
+                      declined
+                          ? Icons.event_busy_rounded
+                          : (pending
+                                ? Icons.hourglass_top_rounded
+                                : Icons.schedule_rounded),
                       size: 13,
                       color: AppColors.gold,
                     ),
@@ -901,7 +911,7 @@ class _AppointmentCard extends StatelessWidget {
           if (negotiating) ...[
             const SizedBox(height: 8),
             Text(
-              'Preferred time awaiting agreement in Messages',
+              l10n.preferredTimeAwaiting,
               style: GoogleFonts.manrope(
                 color: AppColors.mint,
                 fontWeight: FontWeight.w700,
@@ -934,10 +944,10 @@ class _AppointmentCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   unscheduled
-                      ? 'Book a visit with your doctor'
+                      ? l10n.bookVisitWithDoctor
                       : (negotiating
-                          ? 'Continue negotiating in Messages'
-                          : slot.facility),
+                            ? l10n.continueNegotiating
+                            : slot.facility),
                   style: GoogleFonts.manrope(
                     color: AppColors.mint.withValues(alpha: 0.9),
                     fontSize: 13.5,
@@ -973,10 +983,14 @@ class _AppointmentCard extends StatelessWidget {
             ),
             child: Text(
               unscheduled
-                  ? slot.reason
-                  : pending
-                      ? '${slot.reason} · Waiting for the doctor to validate this slot'
-                      : slot.reason,
+                  ? l10n.noAppointmentScheduled
+                  : declined
+                        ? (slot.declineReason.isNotEmpty
+                              ? '${slot.reason.isNotEmpty ? '${slot.reason} · ' : ''}${l10n.declineReasonLine(slot.declineReason)}'
+                              : slot.reason)
+                        : pending
+                              ? '${slot.reason} · ${l10n.waitingForDoctor}'
+                              : slot.reason,
               style: GoogleFonts.manrope(
                 color: Colors.white,
                 fontSize: 13,
@@ -994,19 +1008,21 @@ class _AppointmentCard extends StatelessWidget {
                 foregroundColor: Colors.white,
               ),
               icon: Icon(
-                unscheduled
+                unscheduled || declined
                     ? Icons.event_available_rounded
                     : (negotiating
-                        ? Icons.chat_bubble_outline_rounded
-                        : Icons.edit_calendar_rounded),
+                          ? Icons.chat_bubble_outline_rounded
+                          : Icons.edit_calendar_rounded),
                 size: 18,
               ),
               label: Text(
                 unscheduled
-                    ? 'Book appointment'
-                    : (negotiating
-                        ? 'Continue in Messages'
-                        : 'Change appointment'),
+                    ? l10n.bookAppointment
+                    : (declined
+                          ? l10n.bookAnotherVisit
+                          : (negotiating
+                                ? l10n.continueInMessages
+                                : l10n.changeAppointment)),
               ),
             ),
           ),

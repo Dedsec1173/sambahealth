@@ -36,6 +36,7 @@ export function LabsTab({
   const [resultSummary, setResultSummary] = useState("");
   const [resultValue, setResultValue] = useState("");
   const [resultUnit, setResultUnit] = useState("");
+  const [resultFlag, setResultFlag] = useState("normal");
   const [resultFile, setResultFile] = useState<{ name: string; dataUrl: string } | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -133,6 +134,7 @@ export function LabsTab({
     setResultSummary("");
     setResultValue("");
     setResultUnit("");
+    setResultFlag("normal");
     setResultFile(null);
   }
 
@@ -171,7 +173,14 @@ export function LabsTab({
       await api.closeLabOrder(order.id, "completed", {
         summary,
         values: value
-          ? [{ name: order.test || t("doctor.labResultValue"), value, ...(unit ? { unit } : {}) }]
+          ? [
+              {
+                name: order.test || t("doctor.labResultValue"),
+                value,
+                ...(unit ? { unit } : {}),
+                flag: resultFlag,
+              },
+            ]
           : [],
         ...(resultFile ? { attachment: resultFile } : {}),
       });
@@ -301,7 +310,11 @@ export function LabsTab({
                 ) : order.status === "pending" ? (
                   <span className="muted">{t("doctor.labNotBooked")}</span>
                 ) : null}
-                {order.resultLab ? (
+                {order.resultRecordedBy ? (
+                  <span className="muted">
+                    {t("doctor.labResultRecordedBy", { name: order.resultRecordedBy })}
+                  </span>
+                ) : order.resultLab ? (
                   <span className="muted">{t("doctor.labResultFrom", { lab: order.resultLab })}</span>
                 ) : null}
                 {order.labBooking?.reportId ? (
@@ -347,6 +360,18 @@ export function LabsTab({
                           value={resultUnit}
                           onChange={(e) => setResultUnit(e.target.value)}
                         />
+                      </label>
+                      <label>
+                        {t("doctor.labResultFlag")}
+                        <select
+                          className="field"
+                          value={resultFlag}
+                          onChange={(e) => setResultFlag(e.target.value)}
+                        >
+                          <option value="normal">{t("doctor.labFlagNormal")}</option>
+                          <option value="low">{t("doctor.labFlagLow")}</option>
+                          <option value="high">{t("doctor.labFlagHigh")}</option>
+                        </select>
                       </label>
                     </div>
                     <label className="fieldLabel">

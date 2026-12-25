@@ -628,5 +628,110 @@
   "connectApiSet": "API set to {url}",
   "@connectApiSet": {
     "placeholders": { "url": { "type": "String" } }
-  }
+  },
+  "loginIdentifierLabel": "Username or email",
+  "loginIdentifierHint": "username, email, phone, or Samba ID",
+  "loginSubtitle": "Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.",
+  "loginErrorIdentifier": "Enter your username, email, phone, or Samba ID.",
+  "loginErrorCode": "Enter the 6-digit code.",
+  "loginErrorPin": "Enter your 6-digit PIN.",
+  "loginErrorNewPin": "Choose a new 6-digit PIN.",
+  "loginErrorPinMismatch": "PIN codes do not match.",
+  "loginErrorNewPinHint": "Choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts.",
+  "loginResetTitle": "Reset your PIN",
+  "loginOtpTitle": "Enter verification code",
+  "loginOtpSubtitle": "Enter the 6-digit code.",
+  "loginCodeSent": "We sent a 6-digit code to {dest}. Codes expire in 10 minutes and allow 5 attempts.",
+  "@loginCodeSent": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "loginCodeSentEmergency": "We sent a 6-digit code to your emergency number ({dest}). Codes expire in 10 minutes and allow 5 attempts.",
+  "@loginCodeSentEmergency": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "loginCodeSentDev": "Code sent to {dest}. Dev code: {code}",
+  "@loginCodeSentDev": {
+    "placeholders": {
+      "dest": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "loginCodeSentEmergencyDev": "Code sent to emergency number {dest}. Dev code: {code}",
+  "@loginCodeSentEmergencyDev": {
+    "placeholders": {
+      "dest": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "loginPinTitle": "Enter your PIN",
+  "loginPinSubtitle": "Use the 6-digit PIN for {identifier}.",
+  "@loginPinSubtitle": {
+    "placeholders": {
+      "identifier": { "type": "String" }
+    }
+  },
+  "loginNewPinTitle": "Choose a new PIN",
+  "loginNewPinSubtitle": "Set a new 6-digit PIN after verifying your identity. This signs you in.",
+  "loginSendCode": "Send 6-digit code",
+  "loginSending": "Sending…",
+  "loginUsePin": "Use PIN instead",
+  "loginForgotPin": "Forgot password?",
+  "loginSendCodeButton": "Sign in",
+  "loginVerifyContinue": "Verify and continue",
+  "loginChecking": "Checking…",
+  "loginResend": "Resend code",
+  "loginBack": "Back",
+  "loginPinLabel": "6-digit PIN",
+  "loginSignInWithPin": "Sign in with PIN",
+  "loginSigningIn": "Signing in…",
+  "loginSendVerificationCode": "Send verification code",
+  "loginBackToCode": "Back to code sign-in",
+  "loginNewPinLabel": "New 6-digit PIN",
+  "loginConfirmNewPinLabel": "Confirm new PIN",
+  "loginSaving": "Saving…",
+  "loginSavePin": "Save PIN and sign in",
+  "loginCreateWallet": "Create a new wallet",
+  "noAppointmentScheduled": "No appointment scheduled",
+  "appointmentDeclined": "Declined",
+  "declineReasonLine": "Reason: {reason}",
+  "@declineReasonLine": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "negotiatingAvailability": "Negotiating availability",
+  "preferredTimeAwaiting": "Preferred time awaiting agreement in Messages",
+  "waitingForDoctor": "Waiting for the doctor to validate this slot",
+  "continueInMessages": "Continue in Messages",
+  "continueNegotiating": "Continue negotiating in Messages",
+  "recordKindVisit": "Visit",
+  "recordKindMedication": "Medication",
+  "recordKindLab": "Lab",
+  "recordKindRadiology": "Radiology",
+  "recordKindVaccine": "Vaccine",
+  "offlinePending": "Offline. {count} action(s) waiting to sync.",
+  "@offlinePending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "offlineLocal": "Offline. Records stay on this device.",
+  "liveSyncing": "Live with Samba Health. Syncing {count} action(s).",
+  "@liveSyncing": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "liveRefresh": "Live with Samba Health. Pull down to refresh.",
+  "apiPending": "API unreachable. {count} action(s) kept on this device.",
+  "@apiPending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "apiCached": "API unreachable. Showing the cached record."
 }

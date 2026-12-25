@@ -385,11 +385,13 @@ export function createNotifications({
           when: appointment.when,
           timeZone: prefs.timeZone,
           stage,
+          confirmed: Boolean(appointment.patientConfirmedAt),
           now,
         });
 
         // The in-app reminder always lands in the Messages thread with the
-        // doctor, with Confirm / Propose another time actions on it.
+        // doctor. Once the patient already confirmed (for example by accepting
+        // a proposed time), it is informational and has no Confirm button.
         ensureMessages();
         store.messages.unshift({
           id: randomUUID(),
@@ -403,7 +405,8 @@ export function createNotifications({
             appointmentId: appointment.id,
             stage,
             when: appointment.when,
-            actions: ['confirm', 'reschedule'],
+            confirmed: Boolean(appointment.patientConfirmedAt),
+            actions: appointment.patientConfirmedAt ? [] : ['confirm', 'reschedule'],
           },
           createdAt: new Date(now).toISOString(),
           readAt: null,
@@ -419,6 +422,8 @@ export function createNotifications({
           title: template.title,
           body: template.message,
           kind: 'appointment',
+          appointmentId: appointment.id,
+          stage,
           route: `/messages/${encodeURIComponent(
             appointment.threadId || threadIdFor(phone, appointment.clinicianId),
           )}`,

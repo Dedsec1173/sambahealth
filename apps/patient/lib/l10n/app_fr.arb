@@ -526,5 +526,110 @@
   "connectApiSet": "API définie sur {url}",
   "@connectApiSet": {
     "placeholders": { "url": { "type": "String" } }
-  }
+  },
+  "loginIdentifierLabel": "Nom d'utilisateur ou e-mail",
+  "loginIdentifierHint": "nom d'utilisateur, e-mail, téléphone ou Samba ID",
+  "loginSubtitle": "Connectez-vous avec votre nom d'utilisateur ou e-mail. Nous envoyons un code à 6 chiffres à votre numéro d'urgence, ou vous pouvez utiliser votre PIN.",
+  "loginErrorIdentifier": "Saisissez votre nom d'utilisateur, e-mail, téléphone ou Samba ID.",
+  "loginErrorCode": "Saisissez le code à 6 chiffres.",
+  "loginErrorPin": "Saisissez votre PIN à 6 chiffres.",
+  "loginErrorNewPin": "Choisissez un nouveau PIN à 6 chiffres.",
+  "loginErrorPinMismatch": "Les PIN ne correspondent pas.",
+  "loginErrorNewPinHint": "Choisissez un nouveau PIN à 6 chiffres. Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.",
+  "loginResetTitle": "Réinitialiser votre PIN",
+  "loginOtpTitle": "Saisir le code de vérification",
+  "loginOtpSubtitle": "Saisissez le code à 6 chiffres.",
+  "loginCodeSent": "Nous avons envoyé un code à 6 chiffres à {dest}. Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.",
+  "@loginCodeSent": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "loginCodeSentEmergency": "Nous avons envoyé un code à 6 chiffres à votre numéro d'urgence ({dest}). Les codes expirent au bout de 10 minutes et autorisent 5 tentatives.",
+  "@loginCodeSentEmergency": {
+    "placeholders": {
+      "dest": { "type": "String" }
+    }
+  },
+  "loginCodeSentDev": "Code envoyé à {dest}. Code de développement : {code}",
+  "@loginCodeSentDev": {
+    "placeholders": {
+      "dest": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "loginCodeSentEmergencyDev": "Code envoyé au numéro d'urgence {dest}. Code de développement : {code}",
+  "@loginCodeSentEmergencyDev": {
+    "placeholders": {
+      "dest": { "type": "String" },
+      "code": { "type": "String" }
+    }
+  },
+  "loginPinTitle": "Saisir votre PIN",
+  "loginPinSubtitle": "Utilisez le PIN à 6 chiffres de {identifier}.",
+  "@loginPinSubtitle": {
+    "placeholders": {
+      "identifier": { "type": "String" }
+    }
+  },
+  "loginNewPinTitle": "Choisir un nouveau PIN",
+  "loginNewPinSubtitle": "Définissez un nouveau PIN à 6 chiffres après avoir vérifié votre identité. Cela vous connecte.",
+  "loginSendCode": "Envoyer le code à 6 chiffres",
+  "loginSending": "Envoi…",
+  "loginUsePin": "Utiliser le PIN à la place",
+  "loginForgotPin": "Mot de passe oublié ?",
+  "loginSendCodeButton": "Se connecter",
+  "loginVerifyContinue": "Vérifier et continuer",
+  "loginChecking": "Vérification…",
+  "loginResend": "Renvoyer le code",
+  "loginBack": "Retour",
+  "loginPinLabel": "PIN à 6 chiffres",
+  "loginSignInWithPin": "Se connecter avec le PIN",
+  "loginSigningIn": "Connexion…",
+  "loginSendVerificationCode": "Envoyer le code de vérification",
+  "loginBackToCode": "Retour à la connexion par code",
+  "loginNewPinLabel": "Nouveau PIN à 6 chiffres",
+  "loginConfirmNewPinLabel": "Confirmer le nouveau PIN",
+  "loginSaving": "Enregistrement…",
+  "loginSavePin": "Enregistrer le PIN et se connecter",
+  "loginCreateWallet": "Créer un nouveau portefeuille",
+  "noAppointmentScheduled": "Aucun rendez-vous planifié",
+  "appointmentDeclined": "Refusé",
+  "declineReasonLine": "Motif : {reason}",
+  "@declineReasonLine": {
+    "placeholders": {
+      "reason": { "type": "String" }
+    }
+  },
+  "negotiatingAvailability": "Horaire en négociation",
+  "preferredTimeAwaiting": "Horaire préféré en attente d'accord dans Messages",
+  "waitingForDoctor": "En attente de validation par le médecin",
+  "continueInMessages": "Continuer dans Messages",
+  "continueNegotiating": "Continuer la négociation dans Messages",
+  "recordKindVisit": "Visite",
+  "recordKindMedication": "Médicament",
+  "recordKindLab": "Laboratoire",
+  "recordKindRadiology": "Radiologie",
+  "recordKindVaccine": "Vaccin",
+  "offlinePending": "Hors ligne. {count} action(s) en attente de synchronisation.",
+  "@offlinePending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "offlineLocal": "Hors ligne. Les dossiers restent sur cet appareil.",
+  "liveSyncing": "Connecté à Samba Health. Synchronisation de {count} action(s).",
+  "@liveSyncing": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "liveRefresh": "Connecté à Samba Health. Tirez pour actualiser.",
+  "apiPending": "API injoignable. {count} action(s) conservée(s) sur cet appareil.",
+  "@apiPending": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "apiCached": "API injoignable. Affichage du dossier en cache."
 }

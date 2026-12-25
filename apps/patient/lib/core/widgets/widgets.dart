@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../data/models/models.dart';
+import '../l10n/l10n_ext.dart';
 import '../theme/app_colors.dart';
 import 'motion.dart';
 
@@ -459,19 +460,14 @@ class OfflineBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
     final waiting = pending > 0;
     final connected = !offline && live;
     final text = offline
-        ? (waiting
-            ? 'Offline. $pending action(s) waiting to sync.'
-            : 'Offline. Records stay on this device.')
+        ? (waiting ? l10n.offlinePending(pending) : l10n.offlineLocal)
         : live
-            ? (waiting
-                ? 'Live with Samba Health. Syncing $pending action(s).'
-                : 'Live with Samba Health. Pull down to refresh.')
-            : (waiting
-                ? 'API unreachable. $pending action(s) kept on this device.'
-                : 'API unreachable. Showing the cached record.');
+            ? (waiting ? l10n.liveSyncing(pending) : l10n.liveRefresh)
+            : (waiting ? l10n.apiPending(pending) : l10n.apiCached);
 
     final tone = offline
         ? AppColors.clay
@@ -682,13 +678,25 @@ abstract final class RecordStyle {
         RecordKind.vaccine => AppColors.mintSoft,
       };
 
-  static String label(RecordKind kind) => switch (kind) {
-        RecordKind.visit => 'Visit',
-        RecordKind.prescription => 'Medication',
-        RecordKind.lab => 'Lab',
-        RecordKind.radiology => 'Radiology',
-        RecordKind.vaccine => 'Vaccine',
+  static String label(RecordKind kind, [BuildContext? context]) {
+    if (context != null) {
+      final l10n = context.l10n;
+      return switch (kind) {
+        RecordKind.visit => l10n.recordKindVisit,
+        RecordKind.prescription => l10n.recordKindMedication,
+        RecordKind.lab => l10n.recordKindLab,
+        RecordKind.radiology => l10n.recordKindRadiology,
+        RecordKind.vaccine => l10n.recordKindVaccine,
       };
+    }
+    return switch (kind) {
+      RecordKind.visit => 'Visit',
+      RecordKind.prescription => 'Medication',
+      RecordKind.lab => 'Lab',
+      RecordKind.radiology => 'Radiology',
+      RecordKind.vaccine => 'Vaccine',
+    };
+  }
 }
 
 class KindBadge extends StatelessWidget {
@@ -711,7 +719,7 @@ class KindBadge extends StatelessWidget {
           Icon(RecordStyle.icon(kind), size: 14, color: color),
           const SizedBox(width: 5),
           Text(
-            RecordStyle.label(kind),
+            RecordStyle.label(kind, context),
             style: GoogleFonts.manrope(
               fontSize: 12,
               fontWeight: FontWeight.w800,

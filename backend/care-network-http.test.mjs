@@ -196,6 +196,12 @@ test("a doctor's order names catalog exams and labs that do them come nearest fi
 });
 
 test("the patient books a collection slot for the order, once", async () => {
+  const directory = await call(
+    "GET",
+    `/v1/labs/directory?exams=nfs,glycemie&lat=${DOUALA.lat}&lng=${DOUALA.lng}`,
+    { token: tokens.patient },
+  );
+  const labs = directory.json.labs;
   const when = await firstOpenSlot("clin-bonanjo");
   const booked = await call("POST", "/v1/lab-bookings", {
     token: tokens.patient,
@@ -212,11 +218,24 @@ test("the patient books a collection slot for the order, once", async () => {
   });
   assert.equal(again.status, 409);
 
+  const referenceLab = labs.find((item) => item.id === "fac-akwa-lab");
+  assert.ok(referenceLab, "a listed reference lab is in the directory");
+  assert.equal(referenceLab.bookable, true, "reference labs can be booked");
+  assert.equal(referenceLab.totalPrice, 7500, "reference labs show their prices");
+  assert.ok(referenceLab.hoursLabel, "reference labs show their opening hours");
+
   const reference = await call("POST", "/v1/lab-bookings", {
     token: tokens.patient,
     body: { labId: "fac-akwa-lab", exams: ["nfs"], when },
   });
-  assert.equal(reference.status, 409, "reference labs are walk-in only");
+  assert.equal(reference.status, 201, JSON.stringify(reference.json));
+  assert.equal(reference.json.booking.status, "confirmed", "a reference booking is confirmed at once");
+  assert.equal(reference.json.booking.totalPrice, 5000);
+  const twice = await call("POST", "/v1/lab-bookings", {
+    token: tokens.patient,
+    body: { labId: "fac-akwa-lab", exams: ["nfs"], when },
+  });
+  assert.equal(twice.status, 409, "the same reference slot cannot be booked twice");
 
   const notOffered = await call("POST", "/v1/lab-bookings", {
     token: tokens.patient,
@@ -501,6 +520,43 @@ test("the patient accepts a doctor-proposed time and can cancel the visit", asyn
 
   const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
   assert.equal(wallet.json.appointment.id, "none", "a cancelled visit leaves the wallet");
+});
+
+test("a declined future request stays visible in the wallet and is not an upcoming reminder", async () => {
+  const when = doualaNaive(2, 10, 30);
+  const booked = await call("POST", "/v1/appointments", {
+    token: tokens.patient,
+    body: { clinicianId: "clin-nkomo", when, reason: "Declined visibility check" },
+  });
+  assert.equal(booked.status, 201, JSON.stringify(booked.json));
+  const appointmentId = booked.json.request.id;
+  const declined = await call("POST", `/v1/appointments/${appointmentId}/negotiate`, {
+    token: tokens.doctor,
+    body: { action: "decline", note: "Doctor is away" },
+  });
+  assert.equal(declined.status, 200, JSON.stringify(declined.json));
+  assert.equal(declined.json.appointment.status, "declined");
+
+  const wallet = await call("GET", "/v1/wallet", { token: tokens.patient });
+  assert.equal(wallet.status, 200);
+  assert.equal(wallet.json.appointment.id, appointmentId);
+  assert.equal(wallet.json.appointment.status, "declined");
+  assert.equal(wallet.json.appointment.declineReason, "Doctor is away");
+  assert.ok(
+    (wallet.json.appointments || []).some((item) => item.id === appointmentId),
+    "the declined request is included in the wallet appointments list",
+  );
+  assert.equal(
+    (wallet.json.reminders || []).some((item) => item.id === `rem-appt-${appointmentId}`),
+    false,
+    "a declined request is not shown as an upcoming visit reminder",
+  );
+
+  const summary = await call("GET", "/v1/wallet/summary", { token: tokens.patient });
+  assert.equal(summary.status, 200);
+  assert.equal(summary.json.appointment.id, appointmentId);
+  assert.equal(summary.json.appointment.status, "declined");
+  assert.equal(summary.json.appointment.declineReason, "Doctor is away");
 });
 
 test("the care team includes a doctor the patient only talks to in the Inbox", async () => {
@@ -849,6 +905,11 @@ test("a patient can withdraw a pending refill and gets an in-app notice", async 
   const notes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
   assert.equal(notes.status, 200);
   assert.ok(notes.json.notifications.some((item) => item.kind === "refill" && /Refill request sent/i.test(item.title)));
+  const refillThreads = await call("GET", "/v1/messages/threads", { token: tokens.patient });
+  const refillThread = refillThreads.json.threads.find((item) => item.clinicianId === "clin-admin");
+  assert.ok(refillThread, "a refill request opens a message to the prescriber");
+  const refillMessages = await call("GET", `/v1/messages/threads/${encodeURIComponent(refillThread.id)}`, { token: tokens.patient });
+  assert.ok(refillMessages.json.messages.some((item) => item.meta?.refillId === refillId));
 
   const queueBefore = await call("GET", "/v1/provider/refills", { token: tokens.pharmacy });
   assert.ok(queueBefore.json.refillRequests.some((item) => item.id === refillId));
@@ -859,6 +920,15 @@ test("a patient can withdraw a pending refill and gets an in-app notice", async 
 
   const queueAfter = await call("GET", "/v1/provider/refills", { token: tokens.pharmacy });
   assert.equal(queueAfter.json.refillRequests.some((item) => item.id === refillId), false);
+  const afterNotes = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  const staleNotice = afterNotes.json.notifications.find(
+    (item) => item.refillId === refillId && /You can withdraw it/i.test(item.body || ""),
+  );
+  assert.equal(staleNotice, undefined, "the old request notice is replaced after withdrawal");
+  const withdrawnNotice = afterNotes.json.notifications.find((item) => item.refillId === refillId);
+  assert.ok(withdrawnNotice);
+  assert.match(withdrawnNotice.title, /Refill request withdrawn/i);
+  assert.ok(withdrawnNotice.readAt, "the withdrawn notice is no longer unread");
 
   const again = await call("POST", `/v1/refills/${refillId}/cancel`, { token: tokens.patient });
   assert.equal(again.status, 409);

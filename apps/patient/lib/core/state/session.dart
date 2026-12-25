@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../data/api/care_network_api.dart';
 import '../platform/location.dart';
+import 'locale_controller.dart';
 import '../platform/push_service.dart';
 import '../../data/api/samba_api.dart';
 import '../../data/local/local_store.dart';
@@ -1484,6 +1485,12 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
   CompanionNotifier(this._ref) : super(const CompanionState());
 
   final Ref _ref;
+  static const _uuid = Uuid();
+
+  // Reuse the same idempotency key when the patient retries a failed question,
+  // so a booking the server already made is not created twice.
+  String _pendingPrompt = '';
+  String _pendingKey = '';
 
   /// Load the persisted conversation and the engine status for this patient.
   Future<void> open() async {
@@ -1541,6 +1548,9 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
   Future<void> ask(String prompt) async {
     final trimmed = prompt.trim();
     if (trimmed.isEmpty || state.busy) return;
+    final key = _pendingPrompt == trimmed && _pendingKey.isNotEmpty
+        ? _pendingKey
+        : _uuid.v4();
     final now = DateTime.now();
     state = state.copyWith(
       messages: [
@@ -1561,7 +1571,14 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
       final reply = await _ref
           .read(walletProvider.notifier)
           .apiForCompanion
-          .askCompanion(trimmed, lat: position?.lat, lng: position?.lng);
+          .askCompanion(
+            trimmed,
+            lat: position?.lat,
+            lng: position?.lng,
+            idempotencyKey: key,
+          );
+      _pendingPrompt = '';
+      _pendingKey = '';
       final at = DateTime.now();
       state = state.copyWith(
         messages: [
@@ -1590,6 +1607,8 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
       // Honest failure path: surface the real reason, never fake an answer.
       // Only a server with no AI provider is "unavailable"; a busy or slow
       // provider is a temporary error and keeps the assistant live.
+      _pendingPrompt = trimmed;
+      _pendingKey = key;
       final message = _friendlyError(error);
       state = state.copyWith(
         busy: false,
@@ -1603,6 +1622,8 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
 
   /// Clear the persisted conversation (the "new conversation" action).
   Future<void> reset() async {
+    _pendingPrompt = '';
+    _pendingKey = '';
     try {
       await _ref
           .read(walletProvider.notifier)
@@ -1633,11 +1654,29 @@ class CompanionNotifier extends StateNotifier<CompanionState> {
     await ask(prompt);
   }
 
+  String _languageCode() {
+    try {
+      return _ref.read(localeControllerProvider).languageCode;
+    } catch (_) {
+      return 'en';
+    }
+  }
+
   String _friendlyError(Object error) {
-    final text = error.toString().replaceFirst('Exception: ', '').trim();
-    return text.isEmpty
-        ? 'The assistant is temporarily unavailable. Please try again.'
-        : text;
+    final fr = _languageCode() == 'fr';
+    final raw = error.toString();
+    if (error is TimeoutException || raw.contains('TimeoutException')) {
+      return fr
+          ? 'L’assistant met trop de temps à répondre. Vérifiez vos rendez-vous et renouvellements avant de réessayer.'
+          : 'The assistant is taking too long to answer. Check your bookings and refills before trying again.';
+    }
+    final text = raw.replaceFirst('Exception: ', '').trim();
+    if (text.isEmpty) {
+      return fr
+          ? 'L’assistant est temporairement indisponible. Réessayez.'
+          : 'The assistant is temporarily unavailable. Please try again.';
+    }
+    return text;
   }
 }
 

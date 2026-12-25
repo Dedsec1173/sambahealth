@@ -2827,6 +2827,354 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'API set to {url}'**
   String connectApiSet(String url);
+
+  /// No description provided for @loginIdentifierLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Username or email'**
+  String get loginIdentifierLabel;
+
+  /// No description provided for @loginIdentifierHint.
+  ///
+  /// In en, this message translates to:
+  /// **'username, email, phone, or Samba ID'**
+  String get loginIdentifierHint;
+
+  /// No description provided for @loginSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with username or email. We send a 6-digit code to your emergency number, or you can use your PIN.'**
+  String get loginSubtitle;
+
+  /// No description provided for @loginErrorIdentifier.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your username, email, phone, or Samba ID.'**
+  String get loginErrorIdentifier;
+
+  /// No description provided for @loginErrorCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code.'**
+  String get loginErrorCode;
+
+  /// No description provided for @loginErrorPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your 6-digit PIN.'**
+  String get loginErrorPin;
+
+  /// No description provided for @loginErrorNewPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new 6-digit PIN.'**
+  String get loginErrorNewPin;
+
+  /// No description provided for @loginErrorPinMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'PIN codes do not match.'**
+  String get loginErrorPinMismatch;
+
+  /// No description provided for @loginErrorNewPinHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new 6-digit PIN. Codes expire in 10 minutes and allow 5 attempts.'**
+  String get loginErrorNewPinHint;
+
+  /// No description provided for @loginResetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset your PIN'**
+  String get loginResetTitle;
+
+  /// No description provided for @loginOtpTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter verification code'**
+  String get loginOtpTitle;
+
+  /// No description provided for @loginOtpSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the 6-digit code.'**
+  String get loginOtpSubtitle;
+
+  /// No description provided for @loginCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to {dest}. Codes expire in 10 minutes and allow 5 attempts.'**
+  String loginCodeSent(String dest);
+
+  /// No description provided for @loginCodeSentEmergency.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a 6-digit code to your emergency number ({dest}). Codes expire in 10 minutes and allow 5 attempts.'**
+  String loginCodeSentEmergency(String dest);
+
+  /// No description provided for @loginCodeSentDev.
+  ///
+  /// In en, this message translates to:
+  /// **'Code sent to {dest}. Dev code: {code}'**
+  String loginCodeSentDev(String dest, String code);
+
+  /// No description provided for @loginCodeSentEmergencyDev.
+  ///
+  /// In en, this message translates to:
+  /// **'Code sent to emergency number {dest}. Dev code: {code}'**
+  String loginCodeSentEmergencyDev(String dest, String code);
+
+  /// No description provided for @loginPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your PIN'**
+  String get loginPinTitle;
+
+  /// No description provided for @loginPinSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Use the 6-digit PIN for {identifier}.'**
+  String loginPinSubtitle(String identifier);
+
+  /// No description provided for @loginNewPinTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose a new PIN'**
+  String get loginNewPinTitle;
+
+  /// No description provided for @loginNewPinSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set a new 6-digit PIN after verifying your identity. This signs you in.'**
+  String get loginNewPinSubtitle;
+
+  /// No description provided for @loginSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send 6-digit code'**
+  String get loginSendCode;
+
+  /// No description provided for @loginSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get loginSending;
+
+  /// No description provided for @loginUsePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Use PIN instead'**
+  String get loginUsePin;
+
+  /// No description provided for @loginForgotPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Forgot password?'**
+  String get loginForgotPin;
+
+  /// No description provided for @loginSendCodeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in'**
+  String get loginSendCodeButton;
+
+  /// No description provided for @loginVerifyContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Verify and continue'**
+  String get loginVerifyContinue;
+
+  /// No description provided for @loginChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking…'**
+  String get loginChecking;
+
+  /// No description provided for @loginResend.
+  ///
+  /// In en, this message translates to:
+  /// **'Resend code'**
+  String get loginResend;
+
+  /// No description provided for @loginBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get loginBack;
+
+  /// No description provided for @loginPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit PIN'**
+  String get loginPinLabel;
+
+  /// No description provided for @loginSignInWithPin.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with PIN'**
+  String get loginSignInWithPin;
+
+  /// No description provided for @loginSigningIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in…'**
+  String get loginSigningIn;
+
+  /// No description provided for @loginSendVerificationCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send verification code'**
+  String get loginSendVerificationCode;
+
+  /// No description provided for @loginBackToCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to code sign-in'**
+  String get loginBackToCode;
+
+  /// No description provided for @loginNewPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'New 6-digit PIN'**
+  String get loginNewPinLabel;
+
+  /// No description provided for @loginConfirmNewPinLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm new PIN'**
+  String get loginConfirmNewPinLabel;
+
+  /// No description provided for @loginSaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Saving…'**
+  String get loginSaving;
+
+  /// No description provided for @loginSavePin.
+  ///
+  /// In en, this message translates to:
+  /// **'Save PIN and sign in'**
+  String get loginSavePin;
+
+  /// No description provided for @loginCreateWallet.
+  ///
+  /// In en, this message translates to:
+  /// **'Create a new wallet'**
+  String get loginCreateWallet;
+
+  /// No description provided for @noAppointmentScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'No appointment scheduled'**
+  String get noAppointmentScheduled;
+
+  /// No description provided for @appointmentDeclined.
+  ///
+  /// In en, this message translates to:
+  /// **'Declined'**
+  String get appointmentDeclined;
+
+  /// No description provided for @declineReasonLine.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason: {reason}'**
+  String declineReasonLine(String reason);
+
+  /// No description provided for @negotiatingAvailability.
+  ///
+  /// In en, this message translates to:
+  /// **'Negotiating availability'**
+  String get negotiatingAvailability;
+
+  /// No description provided for @preferredTimeAwaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred time awaiting agreement in Messages'**
+  String get preferredTimeAwaiting;
+
+  /// No description provided for @waitingForDoctor.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the doctor to validate this slot'**
+  String get waitingForDoctor;
+
+  /// No description provided for @continueInMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue in Messages'**
+  String get continueInMessages;
+
+  /// No description provided for @continueNegotiating.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue negotiating in Messages'**
+  String get continueNegotiating;
+
+  /// No description provided for @recordKindVisit.
+  ///
+  /// In en, this message translates to:
+  /// **'Visit'**
+  String get recordKindVisit;
+
+  /// No description provided for @recordKindMedication.
+  ///
+  /// In en, this message translates to:
+  /// **'Medication'**
+  String get recordKindMedication;
+
+  /// No description provided for @recordKindLab.
+  ///
+  /// In en, this message translates to:
+  /// **'Lab'**
+  String get recordKindLab;
+
+  /// No description provided for @recordKindRadiology.
+  ///
+  /// In en, this message translates to:
+  /// **'Radiology'**
+  String get recordKindRadiology;
+
+  /// No description provided for @recordKindVaccine.
+  ///
+  /// In en, this message translates to:
+  /// **'Vaccine'**
+  String get recordKindVaccine;
+
+  /// No description provided for @offlinePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline. {count} action(s) waiting to sync.'**
+  String offlinePending(int count);
+
+  /// No description provided for @offlineLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline. Records stay on this device.'**
+  String get offlineLocal;
+
+  /// No description provided for @liveSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Live with Samba Health. Syncing {count} action(s).'**
+  String liveSyncing(int count);
+
+  /// No description provided for @liveRefresh.
+  ///
+  /// In en, this message translates to:
+  /// **'Live with Samba Health. Pull down to refresh.'**
+  String get liveRefresh;
+
+  /// No description provided for @apiPending.
+  ///
+  /// In en, this message translates to:
+  /// **'API unreachable. {count} action(s) kept on this device.'**
+  String apiPending(int count);
+
+  /// No description provided for @apiCached.
+  ///
+  /// In en, this message translates to:
+  /// **'API unreachable. Showing the cached record.'**
+  String get apiCached;
 }
 
 class _AppLocalizationsDelegate

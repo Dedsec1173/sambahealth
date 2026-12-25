@@ -52,7 +52,14 @@ class _VerificationSheetState extends ConsumerState<VerificationSheet> {
   int _resendCooldown = 0;
   Timer? _cooldownTimer;
 
-  bool get _isEmail => widget.channel == 'email';
+  /// The destination that really received the code. The server may fall back
+  /// to another channel (for example email login delivered by SMS), so the
+  /// heading follows the challenge, while confirm still sends the requested
+  /// channel key used to store the code.
+  bool get _isEmail {
+    final actual = _challenge?.channel.trim() ?? '';
+    return (actual.isEmpty ? widget.channel : actual) == 'email';
+  }
 
   @override
   void initState() {

@@ -401,6 +401,11 @@
     "labPdfTooBig": "Joignez un PDF de moins de 3 Mo.",
     "confirmLabComplete": "Oui, terminer avec ce résultat",
     "labResultSaved": "Résultat enregistré pour {{test}}. Il est maintenant dans le portefeuille du patient.",
+    "labResultFlag": "Interprétation",
+    "labFlagNormal": "Normal",
+    "labFlagLow": "Bas",
+    "labFlagHigh": "Élevé",
+    "labResultRecordedBy": "Résultat saisi par {{name}}",
     "labStatus": {
       "pending": "En attente",
       "completed": "Terminé",

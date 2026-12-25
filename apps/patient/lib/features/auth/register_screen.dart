@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
+import '../../core/l10n/l10n_ext.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -182,8 +183,27 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       if (verification.required &&
           !verification.emailVerified &&
           !verification.phoneVerified) {
-        await showVerificationSheet(context, ref, channel: 'email');
+        final verified = await showVerificationSheet(
+          context,
+          ref,
+          channel: 'email',
+        );
         if (!mounted) return;
+        final after = ref.read(walletProvider).verification;
+        final stillUnverified = after.required &&
+            !after.emailVerified &&
+            !after.phoneVerified;
+        if (!verified || stillUnverified) {
+          // Never enter the wallet with an unverified account: PIN sign-in
+          // would be blocked later. Sign out and explain on the login screen.
+          ref.read(sessionProvider.notifier).signOut();
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.verifyRequiredNote)),
+          );
+          context.go('/login');
+          return;
+        }
       }
       context.go('/wallet');
     } catch (error) {

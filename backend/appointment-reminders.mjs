@@ -218,6 +218,7 @@ export function appointmentReminderTemplate({
   when,
   timeZone = DEFAULT_TIME_ZONE,
   stage = "",
+  confirmed = false,
   now = Date.now(),
 } = {}) {
   const lang = String(language || "en").toLowerCase().startsWith("fr") ? "fr" : "en";
@@ -251,7 +252,9 @@ export function appointmentReminderTemplate({
       sms: `Rappel Samba Health : ${doctor} à ${place} le ${label}.`,
       message:
         `Rappel${leadFr ? ` : votre visite est ${leadFr}` : ""}. Rendez-vous avec ${doctor} à ${place} le ${label}. ` +
-        "Touchez Confirmer pour confirmer votre présence, ou proposez un autre horaire.",
+        (confirmed
+          ? "Votre présence est confirmée."
+          : "Touchez Confirmer pour confirmer votre présence, ou proposez un autre horaire."),
     };
   }
   return {
@@ -261,7 +264,9 @@ export function appointmentReminderTemplate({
     sms: `Samba Health reminder: ${doctor} at ${place} on ${label}.`,
     message:
       `Reminder${leadEn ? `: your visit is ${leadEn}` : ""}. You are seeing ${doctor} at ${place} on ${label}. ` +
-      "Tap Confirm to confirm you will come, or propose another time.",
+      (confirmed
+        ? "Your attendance is confirmed."
+        : "Tap Confirm to confirm you will come, or propose another time."),
   };
 }
 

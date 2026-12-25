@@ -401,6 +401,11 @@
     "labPdfTooBig": "Attach a PDF under 3 MB.",
     "confirmLabComplete": "Yes, complete with this result",
     "labResultSaved": "Result saved for {{test}}. It is now in the patient wallet.",
+    "labResultFlag": "Result flag",
+    "labFlagNormal": "Normal",
+    "labFlagLow": "Low",
+    "labFlagHigh": "High",
+    "labResultRecordedBy": "Result recorded by {{name}}",
     "labStatus": {
       "pending": "Pending",
       "completed": "Completed",

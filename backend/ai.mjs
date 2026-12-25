@@ -152,8 +152,8 @@ export function loadAiConfig(env = process.env) {
     maxSteps: clampNumber(env.AI_MAX_STEPS, DEFAULT_MAX_STEPS, 1, 8),
     maxHistory: clampNumber(env.AI_MAX_HISTORY, 6, 0, 40),
     // Waits after an upstream "rate limited" answer before giving up.
-    rateLimitRetries: clampNumber(env.AI_RATE_LIMIT_RETRIES, 2, 0, 4),
-    rateLimitMaxWaitMs: clampNumber(env.AI_RATE_LIMIT_MAX_WAIT_MS, 20_000, 0, 60_000),
+    rateLimitRetries: clampNumber(env.AI_RATE_LIMIT_RETRIES, 3, 0, 4),
+    rateLimitMaxWaitMs: clampNumber(env.AI_RATE_LIMIT_MAX_WAIT_MS, 45_000, 0, 60_000),
     // Models to try, in order, when the main one is rate limited. Each model
     // has its own per-minute quota with most providers (comma separated).
     fallbackModels: String(env.AI_FALLBACK_MODELS || "")
@@ -610,7 +610,7 @@ const AGENT_TOOL_NAMES = new Set(AGENT_TOOLS.map((item) => item.function.name));
  * Run one tool call: record readers are pure, agent tools go to the server's
  * handlers. Never throws, so a bad call cannot break the loop.
  */
-const DROP_KEYS = new Set(["lat", "lng", "updatedAt", "createdAt", "history", "profile", "availabilityRank", "covers", "suggest"]);
+const DROP_KEYS = new Set(["lat", "lng", "updatedAt", "createdAt", "history", "profile", "availabilityRank", "covers"]);
 
 /**
  * Tool results go back to the model on every later step, so keep them small:
@@ -957,7 +957,7 @@ export async function requestCompletion({
     (base.tools ? estimateTokens(JSON.stringify(base.tools)) : 0) +
     (config.maxTokens || 0);
   const models = [...new Set([config.model, ...(config.fallbackModels || [])].filter(Boolean))];
-  const maxWaitMs = config.rateLimitMaxWaitMs ?? 20_000;
+  const maxWaitMs = config.rateLimitMaxWaitMs ?? 45_000;
   let lastError = null;
 
   for (let index = 0; index < models.length; index += 1) {
@@ -995,8 +995,12 @@ export async function requestCompletion({
           booking.entry.at = clock() - WINDOW_MS + (error.retryAfterMs ?? WINDOW_MS);
         }
         if (hasFallback) break;
-        const wait = error.retryAfterMs;
-        if (wait == null || attempt >= (config.rateLimitRetries ?? 2) || wait > maxWaitMs) throw error;
+        const retries = config.rateLimitRetries ?? 3;
+        if (attempt >= retries) throw error;
+        // Providers often rate-limit without a Retry-After header. Wait a
+        // short, growing pause instead of failing the patient's next question.
+        const wait = error.retryAfterMs ?? Math.min(maxWaitMs, 1_500 * (attempt + 1));
+        if (wait > maxWaitMs) throw error;
         await sleep(wait);
       }
     }
