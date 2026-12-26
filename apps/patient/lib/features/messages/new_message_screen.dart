@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -276,6 +278,7 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   MessageThread? _thread;
   List<ThreadMessage> _messages = const [];
   AppointmentSlot? _negotiation;
+  Timer? _poll;
   var _loading = true;
   var _busy = false;
   String? _error;
@@ -288,10 +291,17 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
   void initState() {
     super.initState();
     _load();
+    // A doctor can decline or propose a time while this screen is open. Poll
+    // quietly so the availability banner always matches the server.
+    _poll = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _refreshQuietly(),
+    );
   }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _body.dispose();
     _scroll.dispose();
     super.dispose();
@@ -324,6 +334,31 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
         _loading = false;
         _error = '$error'.replaceFirst('Exception: ', '');
       });
+    }
+  }
+
+  /// Reload the thread without a spinner or an error banner. Called by the
+  /// poll timer so a decision made by the doctor shows up without a refresh.
+  Future<void> _refreshQuietly() async {
+    if (_busy || _loading) return;
+    try {
+      final detail = await ref
+          .read(walletProvider.notifier)
+          .fetchMessageThread(widget.threadId);
+      if (!mounted) return;
+      final wasNegotiating = _negotiation?.isNegotiating ?? false;
+      final nowNegotiating = detail.negotiation?.isNegotiating ?? false;
+      setState(() {
+        _thread = detail.thread;
+        _messages = detail.messages;
+        _negotiation = detail.negotiation;
+      });
+      if (wasNegotiating != nowNegotiating) {
+        // Keep the Home and Visits cards in step with the chat banner.
+        await ref.read(walletProvider.notifier).refreshFromApi();
+      }
+    } catch (_) {
+      // Keep the current thread; the next poll tries again.
     }
   }
 

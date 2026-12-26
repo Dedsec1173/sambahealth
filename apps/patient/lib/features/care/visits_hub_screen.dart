@@ -73,7 +73,6 @@ class VisitsHubScreen extends ConsumerWidget {
       ..sort((a, b) => b.date.compareTo(a.date));
     final slot = wallet.appointment;
     final scheduled = appointmentIsUpcoming(slot);
-    final declined = !scheduled && appointmentIsDeclined(slot);
     final negotiating = scheduled && slot.isNegotiating;
     final pendingSend = scheduled && slot.status.toLowerCase() == 'pending';
 
@@ -108,44 +107,12 @@ class VisitsHubScreen extends ConsumerWidget {
                         ),
                       ),
                       const SizedBox(height: 10),
-                      if (!scheduled && !declined)
+                      if (!scheduled)
                         Text(
                           l10n.noVisitScheduled,
                           style: GoogleFonts.manrope(color: AppColors.muted),
                         )
                       else ...[
-                        if (declined) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.dangerSoft,
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(
-                                  Icons.event_busy_rounded,
-                                  size: 14,
-                                  color: AppColors.danger,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  l10n.appointmentDeclined,
-                                  style: GoogleFonts.manrope(
-                                    color: AppColors.danger,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 12.5,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                        ],
                         if (negotiating || pendingSend) ...[
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -202,17 +169,6 @@ class VisitsHubScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(slot.reason, style: GoogleFonts.manrope()),
-                        if (declined && slot.declineReason.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            l10n.declineReasonLine(slot.declineReason),
-                            style: GoogleFonts.manrope(
-                              color: AppColors.danger,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ],
                         if (negotiating) ...[
                           const SizedBox(height: 4),
                           Text(
@@ -236,7 +192,7 @@ class VisitsHubScreen extends ConsumerWidget {
                             onPressed: () => context.push('/wallet/book'),
                             icon: const Icon(Icons.event_available_rounded),
                             label: Text(
-                              scheduled || declined
+                              scheduled
                                   ? l10n.bookAnotherVisit
                                   : l10n.scheduleAVisit,
                             ),

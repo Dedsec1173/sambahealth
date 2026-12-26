@@ -736,6 +736,12 @@ export function createCareNetwork({
       if (!pdf.ok) return { ok: false, status: 400, error: pdf.error };
       if (!wallet?.patient) return { ok: false, status: 404, error: 'The patient wallet no longer exists.' };
       const { summary, values } = parsed.value;
+      const valueSummary = values
+        .map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ''}`)
+        .join(', ');
+      // The list subtitle must always show the result value, not only the
+      // lab's free-text note typed on top of it.
+      const recordSummary = valueSummary && summary ? `${valueSummary} — ${summary}` : valueSummary || summary;
       const details = {};
       const flagLabel = { normal: 'Normal', low: 'Low', high: 'High', abnormal: 'Abnormal' };
       for (const item of values) {
@@ -778,7 +784,7 @@ export function createCareNetwork({
         date: sampleDate,
         sampleAt: booking.sampleAt || booking.when || null,
         postedAt: nowIso,
-        summary: summary || values.map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ''}`).join(', '),
+        summary: recordSummary,
         hash: integrityHash({ summary, values, lab: booking.labId, booking: booking.id }),
         details,
         values,
@@ -1143,6 +1149,7 @@ export function createCareNetwork({
         ? `Votre demande pour ${request.medication} a été retirée.`
         : `Your request for ${request.medication} was withdrawn.`;
       item.status = 'cancelled';
+      item.createdAt = nowIso;
       item.readAt = item.readAt || nowIso;
     }
     if (!old.length) {
@@ -1297,6 +1304,7 @@ export function createCareNetwork({
         item.body = fr
           ? `Vous avez confirmé votre présence au rendez-vous avec ${appointment.clinician} le ${whenLabel}.`
           : `You confirmed you will come to your visit with ${appointment.clinician} on ${whenLabel}.`;
+        item.createdAt = appointment.patientConfirmedAt;
         item.readAt = item.readAt || appointment.patientConfirmedAt;
       }
       const message = postAvailabilityMessage({

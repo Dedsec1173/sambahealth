@@ -456,25 +456,6 @@ class _BookAppointmentScreenState extends ConsumerState<BookAppointmentScreen> {
                           prefixIcon: const Icon(Icons.notes_rounded),
                         ),
                       ),
-                      if (_selected != null) ...[
-                        const SizedBox(height: 12),
-                        Text(
-                          l10n.bookingWith(
-                            _selected!.displayName,
-                            l10n.facilityLabel(_selected!.facility).isNotEmpty
-                                ? l10n.facilityLabel(_selected!.facility)
-                                : (_selected!.city.isNotEmpty
-                                      ? _selected!.city
-                                      : l10n.specialtyLabel(
-                                          _selected!.specialty,
-                                        )),
-                          ),
-                          style: GoogleFonts.manrope(
-                            color: AppColors.forest,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
                       if (_error != null) ...[
                         const SizedBox(height: 14),
                         ErrorBanner(

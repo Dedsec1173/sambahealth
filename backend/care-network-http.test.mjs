@@ -366,6 +366,8 @@ test("the lab confirms, receives the sample and posts results to the wallet", as
   assert.equal(record.kind, "lab");
   assert.match(record.details.Haemoglobin, /10\.9 g\/dL/);
   assert.match(record.details.Haemoglobin, /\[Low\]/, "the abnormal flag is visible");
+  assert.match(record.summary, /Haemoglobin 10\.9/, "the list subtitle shows the result value");
+  assert.match(record.summary, /Mild anaemia/, "the written note is kept after the value");
   assert.match(record.details["Fasting glucose"], /\[Normal\]/, "the normal flag is visible");
   assert.equal(record.values.length, 2, "structured values are kept");
   assert.ok(record.sampleAt, "the result carries its sample date");
@@ -615,6 +617,9 @@ test("a declined future request stays visible in the wallet and is not an upcomi
   });
   assert.equal(booked.status, 201, JSON.stringify(booked.json));
   const appointmentId = booked.json.request.id;
+  const beforeDecline = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
+  const requestNote = beforeDecline.json.notifications.find((item) => item.appointmentId === appointmentId);
+  await new Promise((resolve) => setTimeout(resolve, 5));
   const declined = await call("POST", `/v1/appointments/${appointmentId}/negotiate`, {
     token: tokens.doctor,
     body: { action: "decline", note: "Doctor is away" },
@@ -648,6 +653,11 @@ test("a declined future request stays visible in the wallet and is not an upcomi
   assert.ok(declineNote, "a decline creates an appointment notification");
   assert.match(declineNote.title, /declined/i);
   assert.match(declineNote.body, /Doctor is away/);
+  assert.ok(requestNote, "the request created a notification first");
+  assert.ok(
+    Date.parse(declineNote.createdAt) > Date.parse(requestNote.createdAt),
+    "the updated notification carries the time of the decline, not the request",
+  );
 
   const newerWhen = doualaNaive(5, 10, 30);
   const bookedNewer = await call("POST", "/v1/appointments", {
@@ -957,10 +967,11 @@ test("declining a refill replaces the old \"request sent\" notification", async 
   assert.equal(refill.status, 201, JSON.stringify(refill.json));
   const refillId = refill.json.refillRequest.id;
   const before = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
-  assert.ok(
-    before.json.notifications.some((item) => item.refillId === refillId && /Refill request sent/i.test(item.title)),
-    "the pending notice exists before the decision",
+  const pendingNotice = before.json.notifications.find(
+    (item) => item.refillId === refillId && /Refill request sent/i.test(item.title),
   );
+  assert.ok(pendingNotice, "the pending notice exists before the decision");
+  await new Promise((resolve) => setTimeout(resolve, 5));
   const declined = await call("POST", `/v1/provider/refills/${refillId}/decline`, {
     token: tokens.pharmacy,
     body: { reason: "Out of stock" },
@@ -972,6 +983,10 @@ test("declining a refill replaces the old \"request sent\" notification", async 
   assert.match(notices[0].title, /refill request declined/i);
   assert.match(notices[0].body, /Out of stock/);
   assert.equal(notices[0].status, "declined");
+  assert.ok(
+    Date.parse(notices[0].createdAt) > Date.parse(pendingNotice.createdAt),
+    "the declined notice carries the time of the decision, not the request",
+  );
   assert.equal(/You can withdraw it/i.test(notices[0].body || ""), false);
 });
 

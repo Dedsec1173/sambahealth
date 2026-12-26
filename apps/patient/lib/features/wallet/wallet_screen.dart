@@ -848,8 +848,8 @@ class _AppointmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    // Home only shows a visit that is still ahead. A declined request stays in
-    // Visits with its reason; it must not be the big card when nothing is up.
+    // Home only shows a visit that is still ahead. A declined request is not
+    // an upcoming visit, so it must not be the big card when nothing is up.
     final upcoming = appointmentIsUpcoming(slot);
     final unscheduled = !upcoming;
     final negotiating = upcoming && slot.isNegotiating;

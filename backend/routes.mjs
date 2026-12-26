@@ -726,6 +726,7 @@ export function createRoutes(deps) {
           item.title = noticeTitle;
           item.body = noticeBody;
           item.status = request.status;
+          item.createdAt = nowIso;
           item.readAt = item.readAt || nowIso;
           settled += 1;
         }
@@ -815,6 +816,7 @@ export function createRoutes(deps) {
         item.title = title;
         item.body = body;
         if (status) item.status = status;
+        item.createdAt = nowIso;
         item.readAt = item.readAt || nowIso;
         if (status === "declined" || status === "proposed") item.readAt = null;
         item.staleAt = nowIso;
@@ -2370,12 +2372,14 @@ export function createRoutes(deps) {
           facility: order.facility || clinician.facility || "Clinic",
           actor,
           date: nowIso,
-          summary:
-            summary ||
-            values
+          summary: (() => {
+            const valueSummary = values
               .map((item) => `${item.name} ${item.value}${item.unit ? ` ${item.unit}` : ""}`)
-              .join(", ") ||
-            (pdf.file ? `PDF report attached (${pdf.file.name})` : ""),
+              .join(", ");
+            return valueSummary && summary
+              ? `${valueSummary} — ${summary}`
+              : valueSummary || summary || (pdf.file ? `PDF report attached (${pdf.file.name})` : "");
+          })(),
           hash: integrityHash({ summary, values, order: order.id }),
           details,
           values,
