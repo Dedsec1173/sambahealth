@@ -1,6 +1,7 @@
 'use strict';
 
 import { demoClinicalRecords } from './demo-records.mjs';
+import { repairLabResultSummaries } from './lab-catalog.mjs';
 import { sortLabOrders } from './lab-orders.mjs';
 
 /**
@@ -223,6 +224,11 @@ export function createPatientRecords({
 
   function walletPayload(wallet) {
     if (ensureWalletClinicalRecords(wallet)) {
+      persist();
+    }
+    // Results saved before the value-first subtitle fix keep the old note-only
+    // text until the record is read again. Repair it from the saved values.
+    if (repairLabResultSummaries(wallet)) {
       persist();
     }
     if (wallet.patient) {

@@ -574,6 +574,93 @@ export function normalizeLabResult(body) {
   return { ok: true, value: { summary, values } };
 }
 
+const LAB_DETAIL_META_KEYS = new Set(["report", "rapport", "status", "statut", "note"]);
+
+function stripLabDetailSuffixes(raw) {
+  return String(raw || "")
+    .replace(/\s*\[(?:normal|low|high|abnormal|bas|élevé|eleve|anormal)\]\s*$/i, "")
+    .replace(/\s*\(ref\.?\s*[^)]*\)\s*$/i, "")
+    .trim();
+}
+
+function labRecordValues(record) {
+  const saved = (Array.isArray(record?.values) ? record.values : [])
+    .map((item) => ({
+      name: String(item?.name || "").trim(),
+      value: String(item?.value || "").trim(),
+      unit: String(item?.unit || "").trim(),
+    }))
+    .filter((item) => item.value);
+  if (saved.length) return saved;
+  const details =
+    record?.details && typeof record.details === "object" ? record.details : {};
+  return Object.entries(details)
+    .filter(([name]) => !LAB_DETAIL_META_KEYS.has(String(name).trim().toLowerCase()))
+    .map(([name, raw]) => ({
+      name: String(name).trim(),
+      value: stripLabDetailSuffixes(raw),
+    }))
+    .filter((item) => item.value);
+}
+
+/** The measured value line, e.g. "Haemoglobin 10.9 g/dL, Fasting glucose 0.92 g/L". */
+export function labValueSummary(values) {
+  return (Array.isArray(values) ? values : [])
+    .map((item) => {
+      const value = `${String(item?.value || "").trim()}${
+        item?.unit ? ` ${String(item.unit).trim()}` : ""
+      }`.trim();
+      if (!value) return "";
+      return [String(item?.name || "").trim(), value].filter(Boolean).join(" ");
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+/**
+ * The list subtitle carries the measured value first, then the lab's note.
+ * A note that already states every value is kept as it is.
+ */
+export function composeLabResultSummary(values, summary, fallback = "") {
+  const entries = (Array.isArray(values) ? values : []).filter(
+    (item) => String(item?.value || "").trim(),
+  );
+  const valueSummary = labValueSummary(entries);
+  const note = String(summary || "").trim();
+  if (!valueSummary) return note || fallback;
+  if (!note) return valueSummary;
+  const showsValue = entries.every((item) => {
+    const target = String(item?.value || "").trim().toLowerCase();
+    if (!target) return true;
+    const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(
+      `(?<![\\p{L}\\p{N}.])${escaped}(?![\\p{L}\\p{N}.])`,
+      "u",
+    ).test(note.toLowerCase());
+  });
+  return showsValue ? note : `${valueSummary} — ${note}`;
+}
+
+/**
+ * Older lab records saved only the lab's note in `summary`. Rebuild those
+ * subtitles from the structured values (or details) already on the record.
+ */
+export function repairLabResultSummaries(wallet) {
+  if (!Array.isArray(wallet?.records)) return false;
+  let changed = false;
+  for (const record of wallet.records) {
+    if (!record || record.kind !== "lab") continue;
+    const values = labRecordValues(record);
+    if (!values.length) continue;
+    const next = composeLabResultSummary(values, record.summary, "");
+    if (next && next !== record.summary) {
+      record.summary = next;
+      changed = true;
+    }
+  }
+  return changed;
+}
+
 /** Max decoded size of a PDF report attached to a result. */
 export const LAB_REPORT_MAX_BYTES = 3 * 1024 * 1024;
 

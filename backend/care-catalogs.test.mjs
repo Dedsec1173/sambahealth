@@ -14,6 +14,7 @@ import {
   matchExams,
   normalizeLabProfile,
   normalizeLabResult,
+  repairLabResultSummaries,
   localizeHoursText,
   parseFacilityHours,
   referenceLabProfile,
@@ -128,6 +129,64 @@ test("results need a summary, values or a real PDF", () => {
   assert.equal(decoded.ok, true);
   assert.equal(decoded.file.mime, "application/pdf");
   assert.equal(decodeLabReport(undefined).ok, true, "the PDF is optional");
+});
+
+test("older lab records show the saved value before the lab's note", () => {
+  const wallet = {
+    records: [
+      {
+        id: "note-only",
+        kind: "lab",
+        summary: "QA r6 result",
+        values: [{ name: "Malaria RDT", value: "Negative" }],
+      },
+      {
+        id: "value-only",
+        kind: "lab",
+        summary: "Negative",
+        values: [{ name: "Malaria RDT", value: "Negative" }],
+      },
+      {
+        id: "already-fixed",
+        kind: "lab",
+        summary: "Haemoglobin 10.9 g/dL — Mild anaemia",
+        values: [{ name: "Haemoglobin", value: "10.9", unit: "g/dL" }],
+      },
+      {
+        id: "details-only",
+        kind: "lab",
+        summary: "QA r2 result",
+        details: {
+          "Malaria RDT": "Negative (ref Negative) [Normal]",
+          Report: "PDF attached (result.pdf)",
+        },
+      },
+      {
+        id: "short-value",
+        kind: "lab",
+        summary: "QA r7 result",
+        values: [{ name: "Glycémie", value: "7", unit: "mmol/L" }],
+      },
+      { id: "visit", kind: "visit", summary: "Follow-up" },
+    ],
+  };
+  assert.equal(repairLabResultSummaries(wallet), true);
+  const byId = Object.fromEntries(wallet.records.map((item) => [item.id, item]));
+  assert.equal(byId["note-only"].summary, "Malaria RDT Negative — QA r6 result");
+  assert.equal(byId["value-only"].summary, "Negative", "a value already shown is not repeated");
+  assert.equal(
+    byId["already-fixed"].summary,
+    "Haemoglobin 10.9 g/dL — Mild anaemia",
+    "a repaired subtitle stays unchanged",
+  );
+  assert.equal(byId["details-only"].summary, "Malaria RDT Negative — QA r2 result");
+  assert.equal(
+    byId["short-value"].summary,
+    "Glycémie 7 mmol/L — QA r7 result",
+    "a digit inside a code is not the result value",
+  );
+  assert.equal(byId.visit.summary, "Follow-up", "other record kinds are untouched");
+  assert.equal(repairLabResultSummaries(wallet), false, "a second pass changes nothing");
 });
 
 test("medicines are found by brand, generic or a typo; others get guidance", () => {
