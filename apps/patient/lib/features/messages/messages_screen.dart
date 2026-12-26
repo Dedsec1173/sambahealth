@@ -181,12 +181,29 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                                   item.unread ? FontWeight.w800 : FontWeight.w600,
                             ),
                           ),
-                          subtitle: Text(
-                            item.body,
-                            style: GoogleFonts.manrope(
-                              fontSize: 12.5,
-                              color: AppColors.muted,
-                            ),
+                          subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.body,
+                                style: GoogleFonts.manrope(
+                                  fontSize: 12.5,
+                                  color: AppColors.muted,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                DateFormat(
+                                  'd MMM yyyy, HH:mm',
+                                  Localizations.localeOf(context).toString(),
+                                ).format(doualaDisplay(item.createdAt)),
+                                style: GoogleFonts.manrope(
+                                  fontSize: 11.5,
+                                  color: AppColors.muted,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ),
                           trailing: item.unread
                               ? const Icon(

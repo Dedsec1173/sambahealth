@@ -8,6 +8,7 @@ import '../../core/theme/app_colors.dart';
 import '../../data/models/models.dart';
 import '../../core/widgets/motion.dart';
 import '../../core/widgets/widgets.dart';
+import 'companion_table.dart';
 
 class CompanionScreen extends ConsumerStatefulWidget {
   const CompanionScreen({super.key});
@@ -719,11 +720,36 @@ class _CompanionMarkdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final lines = text.replaceAll('\r\n', '\n').split('\n');
     final blocks = <Widget>[];
-    for (final raw in lines) {
-      final line = raw.trim();
+    for (var li = 0; li < lines.length; li++) {
+      final line = lines[li].trim();
       if (line.isEmpty) {
         if (blocks.isNotEmpty) blocks.add(const SizedBox(height: 6));
         continue;
+      }
+      final firstCells = companionTableCells(line);
+      if (firstCells != null) {
+        final nextLine = li + 1 < lines.length ? lines[li + 1].trim() : '';
+        final nextCells = companionTableCells(nextLine);
+        final hasSeparator =
+            nextCells != null && isCompanionTableSeparator(nextCells);
+        if (hasSeparator || (nextLine.isNotEmpty && nextCells != null)) {
+          final rows = <List<String>>[firstCells];
+          var row = li + 1;
+          if (hasSeparator) row += 1;
+          while (row < lines.length) {
+            final cells = companionTableCells(lines[row].trim());
+            if (cells == null ||
+                cells.isEmpty ||
+                isCompanionTableSeparator(cells)) {
+              break;
+            }
+            rows.add(cells);
+            row += 1;
+          }
+          blocks.add(_table(rows));
+          li = row - 1;
+          continue;
+        }
       }
       final heading = RegExp(r'^#{1,6}\s+').firstMatch(line);
       if (heading != null) {
@@ -794,6 +820,57 @@ class _CompanionMarkdown extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: blocks,
+    );
+  }
+
+  Widget _table(List<List<String>> rows) {
+    var columns = 1;
+    for (final row in rows) {
+      if (row.length > columns) columns = row.length;
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Table(
+          defaultColumnWidth: const IntrinsicColumnWidth(),
+          border: TableBorder.all(
+            color: color.withValues(alpha: 0.22),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          children: [
+            for (var r = 0; r < rows.length; r++)
+              TableRow(
+                decoration: r == 0
+                    ? BoxDecoration(color: color.withValues(alpha: 0.08))
+                    : null,
+                children: [
+                  for (var c = 0; c < columns; c++)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 6,
+                      ),
+                      child: Text.rich(
+                        TextSpan(
+                          children: _inline(
+                            c < rows[r].length ? rows[r][c] : '',
+                          ),
+                        ),
+                        style: GoogleFonts.manrope(
+                          color: color,
+                          height: 1.3,
+                          fontSize: 12.5,
+                          fontWeight:
+                              r == 0 ? FontWeight.w800 : FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+          ],
+        ),
+      ),
     );
   }
 

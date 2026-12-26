@@ -14,6 +14,7 @@ import {
   matchExams,
   normalizeLabProfile,
   normalizeLabResult,
+  localizeHoursText,
   parseFacilityHours,
   referenceLabProfile,
   resolveExamCodes,
@@ -255,6 +256,11 @@ test("reference lab opening days follow the facility's own hours line", () => {
   assert.deepEqual(open24.days, [0, 1, 2, 3, 4, 5, 6]);
   assert.ok(open24.close > open24.open);
   assert.deepEqual(parseFacilityHours("").days, [0, 1, 2, 3, 4, 5, 6]);
+
+  assert.equal(localizeHoursText("Daily 08:00-20:00", "fr"), "Tous les jours 08:00–20:00");
+  assert.equal(localizeHoursText("Mon-Sat 07:00-18:00", "fr"), "Lun–Sam 07:00–18:00");
+  assert.equal(localizeHoursText("Open 24 hours", "fr"), "Ouvert 24 h sur 24");
+  assert.equal(localizeHoursText("Daily 08:00-20:00", "en"), "Daily 08:00-20:00");
 
   const profile = referenceLabProfile({
     lat: 4.0521,

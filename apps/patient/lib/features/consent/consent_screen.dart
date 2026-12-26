@@ -453,6 +453,31 @@ class _LogTile extends StatelessWidget {
 }
 
 Future<void> _shareWithDoctor(BuildContext context, WidgetRef ref) async {
+  final fr = Localizations.localeOf(context).languageCode == 'fr';
+  final confirmed = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(
+        fr ? 'Partager avec un médecin ?' : 'Share with a doctor?',
+      ),
+      content: Text(
+        fr
+            ? 'Cette action crée un accès de 30 jours nommé « My doctor » et un code de partage. Continuez seulement si vous voulez donner cet accès maintenant.'
+            : 'This creates a 30-day access named "My doctor" and a share code. Continue only if you want to give this access now.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(fr ? 'Annuler' : 'Cancel'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(fr ? 'Partager' : 'Share'),
+        ),
+      ],
+    ),
+  );
+  if (confirmed != true || !context.mounted) return;
   final offline = ref.read(sessionProvider).offline;
   showDialog<void>(
     context: context,

@@ -242,16 +242,19 @@ test("the patient books a collection slot for the order, once", async () => {
   assert.equal(referenceLab.totalPrice, 7500, "reference labs show their prices");
   assert.ok(referenceLab.hoursLabel, "reference labs show their opening hours");
 
+  // Akwa Lab is closed on Sunday while Bonanjo is open; pick its own slot so
+  // the test does not break when the next day is a Sunday.
+  const referenceWhen = await firstOpenSlot("fac-akwa-lab");
   const reference = await call("POST", "/v1/lab-bookings", {
     token: tokens.patient,
-    body: { labId: "fac-akwa-lab", exams: ["nfs"], when },
+    body: { labId: "fac-akwa-lab", exams: ["nfs"], when: referenceWhen },
   });
   assert.equal(reference.status, 201, JSON.stringify(reference.json));
   assert.equal(reference.json.booking.status, "confirmed", "a reference booking is confirmed at once");
   assert.equal(reference.json.booking.totalPrice, 5000);
   const twice = await call("POST", "/v1/lab-bookings", {
     token: tokens.patient,
-    body: { labId: "fac-akwa-lab", exams: ["nfs"], when },
+    body: { labId: "fac-akwa-lab", exams: ["nfs"], when: referenceWhen },
   });
   assert.equal(twice.status, 409, "the same reference slot cannot be booked twice");
 
@@ -402,6 +405,15 @@ test("pharmacies near the patient show stock, and out of stock goes last", async
   assert.equal(deido.availability, "in_stock", "a brand name finds the generic in stock");
   assert.equal(deido.price, 1500);
   assert.equal(amlodipine.json.medication.inCatalog, true);
+
+  const french = await call(
+    "GET",
+    `/v1/pharmacies?medication=Amlor&lat=${DOUALA.lat}&lng=${DOUALA.lng}&lang=fr`,
+  );
+  assert.equal(french.status, 200);
+  const deidoFr = french.json.pharmacies.find((item) => item.id === "clin-deido");
+  assert.match(deidoFr.hoursLabel, /^(Tous les jours|Lun|Dim)/, "hours are shown in French");
+  assert.doesNotMatch(deidoFr.hoursLabel, /Daily|Mon-Sat/, "no English hours remain in French");
 
   const augmentin = await call(
     "GET",
@@ -1419,4 +1431,9 @@ test("marking notifications read clears one item or all, and never another patie
   const afterAll = await call("GET", "/v1/patient/notifications", { token: tokens.patient });
   assert.equal(afterAll.json.unread, 0);
   assert.ok(afterAll.json.notifications.every((item) => item.readAt));
+  assert.equal(
+    afterAll.json.notifications.length,
+    before.json.notifications.length,
+    "read notifications stay in the history list",
+  );
 });

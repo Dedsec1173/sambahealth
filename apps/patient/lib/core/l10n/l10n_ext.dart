@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:intl/intl.dart';
 
 import '../../l10n/app_localizations.dart';
 
@@ -175,6 +176,16 @@ extension SambaL10nHelpers on AppLocalizations {
     final exact = _resultWordsFr[text.toLowerCase()];
     if (exact != null) return exact;
     var out = text;
+    // A stored subtitle can carry the English exam name before the value,
+    // e.g. "Malaria test (thick smear or rapid test) Negative".
+    final exams = _examNamesFr.keys.toList()
+      ..sort((a, b) => b.length.compareTo(a.length));
+    for (final key in exams) {
+      out = out.replaceAllMapped(
+        RegExp(RegExp.escape(key), caseSensitive: false),
+        (match) => _examNamesFr[key]!,
+      );
+    }
     for (final key in const [
       'not detected',
       'non-reactive',
@@ -233,6 +244,16 @@ extension SambaL10nHelpers on AppLocalizations {
     return raw;
   }
 
+  /// Stored access-log lines carry UTC instants; show them on the Douala
+  /// clock (UTC+1) in the patient's language.
+  String _logWhen(String raw) {
+    final text = raw.trim();
+    final parsed = DateTime.tryParse(text);
+    if (parsed == null || !text.contains('T')) return raw;
+    final douala = parsed.toUtc().add(const Duration(hours: 1));
+    return DateFormat('d MMM yyyy, HH:mm', isFrench ? 'fr' : 'en').format(douala);
+  }
+
   /// Access-log lines written by the server in English.
   String logAction(String raw) {
     if (!isFrench) return raw;
@@ -280,17 +301,57 @@ extension SambaL10nHelpers on AppLocalizations {
         RegExp(r'^Opened availability chat with (.+)$'),
         (v) => 'Discussion de disponibilité ouverte avec $v',
       ),
-      (RegExp(r'^Proposed visit time (.+)$'), (v) => 'Horaire de visite proposé : $v'),
-      (RegExp(r'^Confirmed visit for (.+)$'), (v) => 'Visite confirmée pour $v'),
-      (RegExp(r'^Accepted visit time (.+)$'), (v) => 'Horaire de visite accepté : $v'),
+      (
+        RegExp(r'^Proposed visit time (.+)$'),
+        (v) => 'Horaire de visite proposé : ${_logWhen(v)}',
+      ),
+      (
+        RegExp(r'^Confirmed visit for (.+)$'),
+        (v) => 'Visite confirmée pour ${_logWhen(v)}',
+      ),
+      (
+        RegExp(r'^Accepted visit time (.+)$'),
+        (v) => 'Horaire de visite accepté : ${_logWhen(v)}',
+      ),
       (
         RegExp(r'^Declined visit request for (.+)$'),
-        (v) => 'Demande de visite refusée pour $v',
+        (v) => 'Demande de visite refusée pour ${_logWhen(v)}',
       ),
-      (RegExp(r'^Cancelled visit for (.+)$'), (v) => 'Visite annulée pour $v'),
+      (
+        RegExp(r'^Cancelled visit for (.+)$'),
+        (v) => 'Visite annulée pour ${_logWhen(v)}',
+      ),
+      (
+        RegExp(r'^Confirmed attendance for (.+)$'),
+        (v) => 'Présence confirmée pour ${_logWhen(v)}',
+      ),
+      (
+        RegExp(r'^Asked to move visit to (.+)$'),
+        (v) => 'Demande de report de visite au ${_logWhen(v)}',
+      ),
       (
         RegExp(r'^Requested refill for (.+)$'),
-        (v) => 'Renouvellement demandé pour $v',
+        (v) {
+          final at = v.lastIndexOf(' at ');
+          if (at > 0) {
+            return 'Renouvellement demandé pour ${v.substring(0, at)} chez ${v.substring(at + 4)}';
+          }
+          return 'Renouvellement demandé pour $v';
+        },
+      ),
+      (
+        RegExp(r'^Declined refill for (.+)$'),
+        (v) {
+          final split = v.indexOf(': ');
+          if (split > 0) {
+            return 'Renouvellement refusé pour ${v.substring(0, split)} : ${v.substring(split + 2)}';
+          }
+          return 'Renouvellement refusé pour $v';
+        },
+      ),
+      (
+        RegExp(r'^Fulfilled refill for (.+)$'),
+        (v) => 'Renouvellement délivré pour $v',
       ),
       (
         RegExp(r'^Withdrew refill request for (.+)$'),

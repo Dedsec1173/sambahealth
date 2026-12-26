@@ -236,6 +236,7 @@ class _PharmacyPickerScreenState extends ConsumerState<PharmacyPickerScreen> {
         medication: widget.medication,
         lat: where?.lat,
         lng: where?.lng,
+        lang: _fr ? 'fr' : 'en',
       );
       if (!mounted) return;
       setState(() {

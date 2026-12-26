@@ -107,10 +107,12 @@ extension CareNetworkApi on SambaApi {
     String medication = '',
     double? lat,
     double? lng,
+    String lang = 'en',
   }) async {
     final json = await getJson('/v1/pharmacies', {
       if (medication.trim().isNotEmpty) 'medication': medication.trim(),
       ..._origin(lat, lng),
+      'lang': lang,
     });
     return [
       for (final item in _list(json['pharmacies'])) PharmacyOption.fromJson(item),

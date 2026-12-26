@@ -1,10 +1,15 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 
 import 'package:samba_health/core/l10n/l10n_ext.dart';
 import 'package:samba_health/data/models/care_network.dart';
 
 void main() {
+  setUpAll(() async {
+    await initializeDateFormatting('fr');
+    await initializeDateFormatting('en');
+  });
   final fr = lookupAppLocalizations(const Locale('fr'));
   final en = lookupAppLocalizations(const Locale('en'));
 
@@ -19,11 +24,41 @@ void main() {
     );
     expect(
       fr.logAction('Proposed visit time 2026-12-31T10:00:00.000Z'),
-      'Horaire de visite proposé : 2026-12-31T10:00:00.000Z',
+      'Horaire de visite proposé : 31 déc. 2026, 11:00',
     );
     expect(
       fr.logAction('Opened availability chat with Dr. Sarah Essomba'),
       'Discussion de disponibilité ouverte avec Dr. Sarah Essomba',
+    );
+  });
+
+  test('visit log dates show on the Douala clock, not raw UTC', () {
+    expect(
+      fr.logAction('Declined visit request for 2026-12-30T10:00:00.000Z'),
+      'Demande de visite refusée pour 30 déc. 2026, 11:00',
+    );
+    expect(
+      fr.logAction('Cancelled visit for 2026-12-29T09:00:00.000Z'),
+      'Visite annulée pour 29 déc. 2026, 10:00',
+    );
+    expect(
+      fr.logAction('Confirmed visit for 2026-12-30T10:00:00.000Z'),
+      'Visite confirmée pour 30 déc. 2026, 11:00',
+    );
+  });
+
+  test('refill log lines are French and use chez for the pharmacy', () {
+    expect(
+      fr.logAction('Requested refill for Amlodipine 5 mg at Akwa Central Pharmacy'),
+      'Renouvellement demandé pour Amlodipine 5 mg chez Akwa Central Pharmacy',
+    );
+    expect(
+      fr.logAction('Declined refill for Amlodipine 5 mg: QA r5 decline'),
+      'Renouvellement refusé pour Amlodipine 5 mg : QA r5 decline',
+    );
+    expect(
+      fr.logAction('Fulfilled refill for Amlodipine 5 mg'),
+      'Renouvellement délivré pour Amlodipine 5 mg',
     );
   });
 
@@ -44,6 +79,10 @@ void main() {
     expect(fr.recordTitle('Fasting blood glucose'), 'Glycémie à jeun');
     expect(fr.resultText('Negative'), 'Négatif');
     expect(fr.resultText('Malaria rapid test negative'), 'Malaria rapid test négatif');
+    expect(
+      fr.resultText('Malaria test (thick smear or rapid test) Negative'),
+      'Paludisme (goutte épaisse ou TDR) Négatif',
+    );
   });
 
   test('a lab account specialty reads Laboratoire, not Laboratory', () {

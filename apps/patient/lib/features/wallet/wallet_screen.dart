@@ -27,6 +27,7 @@ class WalletScreen extends ConsumerWidget {
     final visit = records.where((item) => item.kind == RecordKind.visit).firstOrNull ??
         records.firstOrNull;
     final slot = wallet.appointment;
+    final nextLab = nextUpcomingLabBooking(wallet.labBookings);
     final firstName = patient.fullName.trim();
 
     return Scaffold(
@@ -114,6 +115,16 @@ class WalletScreen extends ConsumerWidget {
                     },
                   ),
                 ),
+                if (nextLab != null) ...[
+                  const SizedBox(height: 14),
+                  FadeSlideIn(
+                    order: 4,
+                    child: _LabVisitCard(
+                      booking: nextLab,
+                      onOpen: () => context.push('/labs'),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: 22),
                 FadeSlideIn(
                   order: 5,
@@ -1020,6 +1031,115 @@ class _AppointmentCard extends StatelessWidget {
                           : l10n.changeAppointment),
               ),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _labStatusLabel(String status, bool fr) {
+  switch (status) {
+    case 'confirmed':
+      return fr ? 'Confirmé par le laboratoire' : 'Confirmed by the lab';
+    case 'sample_received':
+      return fr ? 'Prélèvement reçu' : 'Sample received';
+    case 'requested':
+      return fr ? 'En attente de confirmation' : 'Awaiting confirmation';
+    default:
+      return status;
+  }
+}
+
+class _LabVisitCard extends StatelessWidget {
+  const _LabVisitCard({required this.booking, required this.onOpen});
+
+  final LabBooking booking;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final locale = Localizations.localeOf(context).toString();
+    final when = booking.when == null
+        ? ''
+        : DateFormat.yMMMEd(locale)
+            .add_Hm()
+            .format(doualaDisplay(booking.when!));
+    final exams = booking.exams
+        .map((exam) => exam.label(fr))
+        .where((label) => label.trim().isNotEmpty)
+        .join(', ');
+    return SambaCard(
+      onTap: onOpen,
+      accent: AppColors.clay,
+      padding: const EdgeInsets.fromLTRB(18, 14, 14, 14),
+      child: Row(
+        children: [
+          const IconTile(
+            icon: Icons.science_rounded,
+            tint: AppColors.claySoft,
+            color: AppColors.leaf,
+            size: 42,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  fr ? 'Prélèvement de laboratoire' : 'Lab sample visit',
+                  style: GoogleFonts.manrope(
+                    color: AppColors.muted,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12.5,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  booking.labName,
+                  style: GoogleFonts.manrope(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15.5,
+                  ),
+                ),
+                if (when.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      when,
+                      style: GoogleFonts.manrope(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                if (exams.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text(
+                      exams,
+                      style: GoogleFonts.manrope(
+                        color: AppColors.muted,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    _labStatusLabel(booking.status, fr),
+                    style: GoogleFonts.manrope(
+                      color: AppColors.forest,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 12.5,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(
+            Icons.arrow_forward_rounded,
+            color: AppColors.muted,
+            size: 18,
           ),
         ],
       ),

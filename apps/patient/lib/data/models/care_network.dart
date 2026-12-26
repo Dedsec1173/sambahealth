@@ -225,6 +225,20 @@ class LabBooking {
   }
 }
 
+/// The next active lab sample visit still ahead of [now], earliest first.
+LabBooking? nextUpcomingLabBooking(
+  Iterable<LabBooking> bookings, {
+  DateTime? now,
+}) {
+  final at = (now ?? DateTime.now()).toUtc();
+  final active = bookings.where((booking) {
+    final when = booking.when;
+    return when != null && booking.isActive && when.toUtc().isAfter(at);
+  }).toList()
+    ..sort((a, b) => a.when!.compareTo(b.when!));
+  return active.isEmpty ? null : active.first;
+}
+
 /// A test the doctor ordered, as the patient sees it.
 class PatientLabOrder {
   const PatientLabOrder({

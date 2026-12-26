@@ -401,6 +401,33 @@ export function hoursLabel(hours, language = "en") {
   return `${dayText} ${h.open}–${h.close}`;
 }
 
+/**
+ * Translate a free-text opening-hours line written in English (pharmacy
+ * profiles and reference facilities store text such as "Daily 08:00-20:00",
+ * "Mon-Sat 07:00-18:00" or "Open 24 hours"). Other text is returned unchanged.
+ */
+export function localizeHoursText(text, language = "en") {
+  const raw = cleanText(text, 120);
+  if (!raw || language !== "fr") return raw;
+  const normal = raw.replace(/[\u2013\u2014]/g, "-");
+  if (/open\s*24|24\s*h(?:ours)?|24\s*\/\s*7/i.test(normal)) return "Ouvert 24 h sur 24";
+  const dayFr = { sun: "Dim", mon: "Lun", tue: "Mar", wed: "Mer", thu: "Jeu", fri: "Ven", sat: "Sam" };
+  let out = normal.replace(/\b(?:daily|every\s*day)\b/gi, "Tous les jours");
+  out = out.replace(
+    /\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*\s*-\s*(sun|mon|tue|wed|thu|fri|sat)[a-z]*/gi,
+    (match, start, end) => {
+      const a = dayFr[String(start).toLowerCase()];
+      const b = dayFr[String(end).toLowerCase()];
+      return a && b ? `${a}–${b}` : match;
+    },
+  );
+  out = out.replace(/\b(sun|mon|tue|wed|thu|fri|sat)[a-z]*/gi, (match) => {
+    const id = match.slice(0, 3).toLowerCase();
+    return dayFr[id] || match;
+  });
+  return out.replace(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/g, "$1–$2");
+}
+
 // ---------------------------------------------------------------------------
 // Sample-collection slots (Douala wall clock)
 // ---------------------------------------------------------------------------

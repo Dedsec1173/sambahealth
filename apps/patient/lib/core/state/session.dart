@@ -478,6 +478,7 @@ class WalletSnapshot {
     this.careTeam = const [],
     this.refillRequests = const [],
     this.labOrders = const [],
+    this.labBookings = const [],
     this.verification = const VerificationStatus.unverified(),
   });
 
@@ -493,6 +494,7 @@ class WalletSnapshot {
   final List<ClinicianProfile> careTeam;
   final List<RefillRequest> refillRequests;
   final List<LabOrder> labOrders;
+  final List<LabBooking> labBookings;
   final VerificationStatus verification;
 
   WalletSnapshot copyWith({
@@ -509,6 +511,7 @@ class WalletSnapshot {
     List<ClinicianProfile>? careTeam,
     List<RefillRequest>? refillRequests,
     List<LabOrder>? labOrders,
+    List<LabBooking>? labBookings,
     VerificationStatus? verification,
   }) {
     return WalletSnapshot(
@@ -524,6 +527,7 @@ class WalletSnapshot {
       careTeam: careTeam ?? this.careTeam,
       refillRequests: refillRequests ?? this.refillRequests,
       labOrders: labOrders ?? this.labOrders,
+      labBookings: labBookings ?? this.labBookings,
       verification: verification ?? this.verification,
     );
   }
@@ -1408,6 +1412,12 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   Future<void> refreshFromApi() async {
     try {
       final payload = await _api.fetchWallet();
+      var bookings = state.labBookings;
+      try {
+        // Lab sample bookings live in their own endpoint; a failure here must
+        // not hide the wallet data that did load.
+        bookings = await _api.labBookings();
+      } catch (_) {}
       _commit(
         state.copyWith(
           patient: payload.patient,
@@ -1419,6 +1429,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           careTeam: payload.careTeam,
           refillRequests: payload.refillRequests,
           labOrders: payload.labOrders,
+          labBookings: bookings,
           verification: payload.verification,
           apiReachable: true,
         ),

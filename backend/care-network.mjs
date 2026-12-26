@@ -23,6 +23,7 @@ import {
   isLabSlot,
   labSlotsFor,
   labTransition,
+  localizeHoursText,
   matchExams,
   normalizeLabProfile,
   normalizeLabResult,
@@ -888,7 +889,7 @@ export function createCareNetwork({
     );
   }
 
-  function pharmacyDirectory() {
+  function pharmacyDirectory(language = 'en') {
     const accounts = pharmacyAccounts().map((clinician) => {
       const profile = clinician.pharmacyProfile;
       return {
@@ -900,7 +901,7 @@ export function createCareNetwork({
         address: profile.address || '',
         city: profile.city || clinician.city || '',
         phone: profile.phone || clinician.phone || '',
-        hoursLabel: profile.hours || '',
+        hoursLabel: localizeHoursText(profile.hours || '', language),
         onDuty: Boolean(profile.onDuty),
         delivery: Boolean(profile.delivery),
         stockUpdatedAt: profile.stockUpdatedAt || null,
@@ -919,7 +920,7 @@ export function createCareNetwork({
         address: item.address || '',
         city: item.city || '',
         phone: item.phone || '',
-        hoursLabel: item.hours || '',
+        hoursLabel: localizeHoursText(item.hours || '', language),
         onDuty: /24/.test(String(item.hours || '')),
         delivery: item.delivery === true,
         stockUpdatedAt: null,
@@ -932,10 +933,10 @@ export function createCareNetwork({
    * Pharmacies near the patient with the stock status of one medicine.
    * Nearest first; a pharmacy that reports it out of stock goes last.
    */
-  function searchPharmacies({ medication, lat, lng, city, limit = 15 } = {}) {
+  function searchPharmacies({ medication, lat, lng, city, language = 'en', limit = 15 } = {}) {
     const origin = resolveOrigin({ lat, lng, city });
     const name = String(medication || '').trim();
-    const list = pharmacyDirectory().map(({ profile, ...pharmacy }) => {
+    const list = pharmacyDirectory(language).map(({ profile, ...pharmacy }) => {
       const stock = name && profile ? stockFor(profile, name) : { status: 'unknown', price: null, matched: null };
       return { ...pharmacy, availability: stock.status, price: stock.price, matchedStockName: stock.matched };
     });
@@ -1724,7 +1725,7 @@ export function createCareNetwork({
         };
       },
       search_pharmacies: async ({ medication, city }) => {
-        const result = searchPharmacies({ medication, ...near, city: city || near.city, limit: 5 });
+        const result = searchPharmacies({ medication, ...near, city: city || near.city, language, limit: 5 });
         return {
           ok: true,
           origin: result.origin?.source || 'none',
@@ -2079,6 +2080,7 @@ export function createCareNetwork({
           lat: url.searchParams.get('lat'),
           lng: url.searchParams.get('lng'),
           city: url.searchParams.get('city') || wallet?.patient?.city,
+          language: url.searchParams.get('lang') === 'fr' || languageOf(wallet) === 'fr' ? 'fr' : 'en',
           limit: url.searchParams.get('limit'),
         }),
       );
