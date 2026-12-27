@@ -218,19 +218,21 @@ class RecordDetailScreen extends ConsumerWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 10),
-              FadeSlideIn(
-                order: 6,
-                child: OutlinedButton.icon(
-                  onPressed: () => shareRecordPdf(event, fr: fr),
-                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
-                  label: Text(
-                    fr
-                        ? 'Télécharger le reçu PDF'
-                        : 'Download PDF receipt',
+              if (kPdfSupported) ...[
+                const SizedBox(height: 10),
+                FadeSlideIn(
+                  order: 6,
+                  child: OutlinedButton.icon(
+                    onPressed: () => shareRecordPdf(event, fr: fr),
+                    icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
+                    label: Text(
+                      fr
+                          ? 'Télécharger le reçu PDF'
+                          : 'Download PDF receipt',
+                    ),
                   ),
                 ),
-              ),
+              ],
             ],
           ),
         ),

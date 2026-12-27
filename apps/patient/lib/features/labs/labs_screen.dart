@@ -895,16 +895,18 @@ class LabBookingCard extends StatelessWidget {
               ],
             ),
           ],
-          const SizedBox(height: 6),
-          OutlinedButton.icon(
-            onPressed: () => shareLabBookingPdf(
-              booking,
-              whenFormatted: when,
-              fr: fr,
+          if (kPdfSupported) ...[
+            const SizedBox(height: 6),
+            OutlinedButton.icon(
+              onPressed: () => shareLabBookingPdf(
+                booking,
+                whenFormatted: when,
+                fr: fr,
+              ),
+              icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+              label: Text(fr ? 'Reçu PDF' : 'PDF receipt'),
             ),
-            icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
-            label: Text(fr ? 'Reçu PDF' : 'PDF receipt'),
-          ),
+          ],
         ],
       ),
     );
