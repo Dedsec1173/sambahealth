@@ -18,6 +18,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <BrandLockup inverted subtitle={role} />
         <div className="topbarMeta">
           <LanguageSwitcher inverted />
+          {profile?.photoUrl ? (
+            <img className="topbarAvatar" src={profile.photoUrl} alt="" />
+          ) : (
+            <span className="topbarAvatarPlaceholder">👤</span>
+          )}
           <span className="topbarName">{profile?.fullName || user?.name}</span>
           <span className="topbarPlace">{profile?.specialty || user?.facility}</span>
         </div>
@@ -25,6 +30,11 @@ export function Shell({ children }: { children: ReactNode }) {
       <aside className="sidebar">
         <BrandLockup inverted subtitle={t("app.providers")} />
         <div className="userCard">
+          {profile?.photoUrl ? (
+            <img className="userCardAvatar" src={profile.photoUrl} alt="" />
+          ) : (
+            <span className="userCardAvatarPlaceholder">👤</span>
+          )}
           <div className="userRole">{role}</div>
           <div>{profile?.fullName || user?.name}</div>
           <div className="brandSub brandSubOnForest">
