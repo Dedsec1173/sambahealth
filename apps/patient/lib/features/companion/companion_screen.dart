@@ -147,18 +147,21 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     final state = ref.watch(companionProvider);
     final messages = state.messages;
 
+    final hasMessages = messages.isNotEmpty;
     return Scaffold(
       body: SambaBackground(
         child: SafeArea(
           child: Column(
             children: [
-              _header(state),
-              const SizedBox(height: 12),
-              if (state.nudges.isNotEmpty) ...[
-                _nudges(state.nudges),
-                const SizedBox(height: 10),
+              _header(state, compact: hasMessages),
+              if (!hasMessages) ...[
+                const SizedBox(height: 12),
+                if (state.nudges.isNotEmpty) ...[
+                  _nudges(state.nudges),
+                  const SizedBox(height: 10),
+                ],
+                _promptChips(),
               ],
-              _promptChips(),
               Expanded(
                 child: ListView.builder(
                   controller: _scroll,
@@ -183,7 +186,7 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     );
   }
 
-  Widget _header(CompanionState state) {
+  Widget _header(CompanionState state, {bool compact = false}) {
     final (label, color, live) = switch (state.engine) {
       CompanionEngine.live => (
           _fr ? 'IA · en ligne' : 'AI · live',
@@ -201,6 +204,33 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
           false,
         ),
     };
+    if (compact) {
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 0),
+        child: Row(
+          children: [
+            const SambaMark(size: 32),
+            const SizedBox(width: 10),
+            Text(
+              _fr ? 'Assistant IA' : 'AI companion',
+              style: GoogleFonts.fraunces(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: AppColors.ink,
+              ),
+            ),
+            const SizedBox(width: 8),
+            LiveDot(live: live, color: color),
+            const Spacer(),
+            IconButton(
+              tooltip: _fr ? 'Nouvelle conversation' : 'New conversation',
+              onPressed: _confirmReset,
+              icon: const Icon(Icons.restart_alt_rounded, size: 20),
+            ),
+          ],
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 10, 12, 0),
       child: FadeSlideIn(
