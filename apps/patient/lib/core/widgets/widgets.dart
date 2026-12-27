@@ -696,7 +696,7 @@ class IconTile extends StatelessWidget {
           color: tint,
           borderRadius: BorderRadius.circular(size * 0.34),
         ),
-        child: Icon(icon, color: color, size: size * 0.46, semanticLabel: semanticLabel),
+        child: Icon(icon, color: color, size: size * 0.52, semanticLabel: semanticLabel),
       ),
     );
   }

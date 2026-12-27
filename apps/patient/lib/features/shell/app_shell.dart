@@ -63,67 +63,67 @@ class AppShell extends StatelessWidget {
                   },
                   destinations: [
                     NavigationDestination(
-                      icon: Icon(
+                      icon: const Icon(
                         Icons.home_outlined,
-                        color: AppColors.ink.withValues(alpha: 0.72),
-                        size: 24,
+                        color: AppColors.muted,
+                        size: 26,
                       ),
                       selectedIcon: const Icon(
                         Icons.home_rounded,
-                        color: AppColors.forestDeep,
-                        size: 24,
+                        color: AppColors.forest,
+                        size: 26,
                       ),
                       label: l10n.navHome,
                     ),
                     NavigationDestination(
-                      icon: Icon(
+                      icon: const Icon(
                         Icons.calendar_month_outlined,
-                        color: AppColors.ink.withValues(alpha: 0.72),
-                        size: 24,
+                        color: AppColors.muted,
+                        size: 26,
                       ),
                       selectedIcon: const Icon(
                         Icons.calendar_month_rounded,
-                        color: AppColors.forestDeep,
-                        size: 24,
+                        color: AppColors.forest,
+                        size: 26,
                       ),
                       label: l10n.navVisits,
                     ),
                     NavigationDestination(
-                      icon: Icon(
-                        Icons.forum_outlined,
-                        color: AppColors.ink.withValues(alpha: 0.72),
-                        size: 24,
+                      icon: const Icon(
+                        Icons.chat_bubble_outline_rounded,
+                        color: AppColors.muted,
+                        size: 26,
                       ),
                       selectedIcon: const Icon(
-                        Icons.forum_rounded,
-                        color: AppColors.forestDeep,
-                        size: 24,
+                        Icons.chat_bubble_rounded,
+                        color: AppColors.forest,
+                        size: 26,
                       ),
                       label: l10n.navInbox,
                     ),
                     NavigationDestination(
-                      icon: Icon(
-                        Icons.medication_outlined,
-                        color: AppColors.ink.withValues(alpha: 0.72),
-                        size: 24,
+                      icon: const Icon(
+                        Icons.local_pharmacy_outlined,
+                        color: AppColors.muted,
+                        size: 26,
                       ),
                       selectedIcon: const Icon(
-                        Icons.medication_rounded,
-                        color: AppColors.forestDeep,
-                        size: 24,
+                        Icons.local_pharmacy_rounded,
+                        color: AppColors.forest,
+                        size: 26,
                       ),
                       label: l10n.navMeds,
                     ),
                     NavigationDestination(
-                      icon: Icon(
-                        Icons.person_outline_rounded,
-                        color: AppColors.ink.withValues(alpha: 0.72),
-                        size: 24,
+                      icon: const Icon(
+                        Icons.menu_rounded,
+                        color: AppColors.muted,
+                        size: 26,
                       ),
                       selectedIcon: const Icon(
-                        Icons.person_rounded,
-                        color: AppColors.forestDeep,
-                        size: 24,
+                        Icons.menu_rounded,
+                        color: AppColors.forest,
+                        size: 26,
                       ),
                       label: l10n.navMenu,
                     ),
