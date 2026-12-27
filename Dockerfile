@@ -5,12 +5,16 @@ FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
-ARG FLUTTER_BUILD_STAMP=2026-12-27g
-RUN echo "build=$FLUTTER_BUILD_STAMP" && flutter config --no-analytics \
+# Print source fingerprint so build logs prove whether source changed.
+RUN echo "SOURCE HASH: $(find lib -type f -name '*.dart' | sort | xargs cat | md5sum)" \
+  && echo "BUILD_VERSION: $(cat .build-version)" \
+  && echo "BUILD_TIME: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+  && flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
+  && echo "{\"builtAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"version\":\"$(cat .build-version)\"}" > build/web/build-info.json \
   && test -f build/web/main.dart.js \
   && test -f build/web/flutter_bootstrap.js \
   && test -f build/web/sw.js \

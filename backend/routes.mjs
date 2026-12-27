@@ -289,7 +289,18 @@ export function createRoutes(deps) {
         providerRoot: PROVIDER_WEB_ROOT,
         providerBundle: existsSync(join(PROVIDER_WEB_ROOT, "index.html")),
         providerBuildStamp,
+        flutterBuildInfo: (() => { try { return JSON.parse(readFileSync(join(WEB_ROOT, "build-info.json"), "utf8")); } catch { return null; } })(),
       });
+      return true;
+    }
+
+    if (method === "GET" && path === "/build-info.json") {
+      try {
+        const info = readFileSync(join(WEB_ROOT, "build-info.json"), "utf8");
+        send(res, 200, JSON.parse(info));
+      } catch {
+        send(res, 404, { error: "No build info available." });
+      }
       return true;
     }
 
