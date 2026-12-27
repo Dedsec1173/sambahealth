@@ -178,25 +178,56 @@ export function ProfilePage() {
 
       <section className="card">
         <form className="linkForm" onSubmit={onSubmit}>
-          <label className="span2">
-            Profile picture
-            <input
-              className="field"
-              type="file"
-              accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => void onPickPhoto(e.target.files?.[0] || null)}
-            />
-          </label>
-          <button
-            className="btn btnGhost"
-            type="button"
-            onClick={() => {
-              setPhotoBase64(null);
-              setClearPhoto(true);
-            }}
-          >
-            Remove photo
-          </button>
+          <div className="span2" style={{ display: "flex", alignItems: "center", gap: 18, marginBottom: 12 }}>
+            {preview ? (
+              <img
+                src={preview}
+                alt=""
+                style={{ width: 72, height: 72, borderRadius: 18, objectFit: "cover", border: "2px solid rgba(21,101,192,0.15)" }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 18,
+                  background: "linear-gradient(135deg, #1565c0, #42a5f5)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#fff",
+                  fontSize: 22,
+                  fontWeight: 800,
+                }}
+              >
+                {initials}
+              </div>
+            )}
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <label style={{ fontWeight: 700, fontSize: 13, color: "#6b7c8f", margin: 0 }}>
+                Profile picture
+                <input
+                  className="field"
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => void onPickPhoto(e.target.files?.[0] || null)}
+                />
+              </label>
+              {preview ? (
+                <button
+                  className="btn btnGhost btnSmall"
+                  type="button"
+                  style={{ padding: "6px 14px", minHeight: 34 }}
+                  onClick={() => {
+                    setPhotoBase64(null);
+                    setClearPhoto(true);
+                  }}
+                >
+                  Remove photo
+                </button>
+              ) : null}
+            </div>
+          </div>
           <label>
             Full name
             <input

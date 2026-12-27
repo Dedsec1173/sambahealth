@@ -166,9 +166,6 @@ export function FinanceTab() {
           <button className="btn btnPrimary" type="button" onClick={() => setShowForm(!showForm)}>
             {showForm ? t("common.cancel") : t("finance.addEntry")}
           </button>
-          <button className="btn btnSecondary btnSmall" type="button" onClick={load}>
-            {t("doctor.refresh")}
-          </button>
         </div>
       </div>
 

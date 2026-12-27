@@ -215,54 +215,48 @@ export function RegisterPage() {
               </p>
             ) : null}
           </div>
-          <p className="muted">
-            Fill Identity, Credentials, Contact and Security. Scroll up if the
-            button says fields are missing.
-          </p>
-
-          <div className="formSection" id="identity">
-            <h3>Identity</h3>
-            <div className="fieldGrid">
-              {isDoctor ? (
-              <label>
-                Title
-                <select
-                  className="field"
-                  name="title"
-                  value={form.title}
-                  onChange={(e) => setField("title", e.target.value)}
-                >
-                  <option>Dr.</option>
-                  <option>Prof.</option>
-                  <option>Mr.</option>
-                  <option>Mrs.</option>
-                  <option>Ms.</option>
-                </select>
-              </label>
-              ) : null}
-              <label>
-                Full name
-                <input
-                  className="field"
-                  name="fullName"
-                  required
-                  value={form.fullName}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    setForm((current) => ({
-                      ...current,
-                      fullName: value,
-                      username:
-                        current.username &&
-                        current.username !== suggestUsername(current.fullName)
-                          ? current.username
-                          : suggestUsername(value),
-                    }));
-                  }}
-                  placeholder="Samuel Nkomo"
-                />
-              </label>
-            </div>
+          <div className="fieldGrid">
+            {isDoctor ? (
+            <label>
+              Title
+              <select
+                className="field"
+                name="title"
+                value={form.title}
+                onChange={(e) => setField("title", e.target.value)}
+              >
+                <option>Dr.</option>
+                <option>Prof.</option>
+                <option>Mr.</option>
+                <option>Mrs.</option>
+                <option>Ms.</option>
+              </select>
+            </label>
+            ) : null}
+            <label>
+              Full name
+              <input
+                className="field"
+                name="fullName"
+                required
+                value={form.fullName}
+                onChange={(e) => {
+                  const value = e.target.value;
+                  setForm((current) => ({
+                    ...current,
+                    fullName: value,
+                    username:
+                      current.username &&
+                      current.username !== suggestUsername(current.fullName)
+                        ? current.username
+                        : suggestUsername(value),
+                  }));
+                }}
+                placeholder="Samuel Nkomo"
+              />
+            </label>
+          </div>
+          <div className="fieldGrid">
             <label>
               Username
               <input
@@ -274,134 +268,73 @@ export function RegisterPage() {
                 onChange={(e) => setField("username", e.target.value.toLowerCase())}
                 placeholder="nkomo.samuel"
               />
-              <span className="fieldHint">
-                Letters, numbers, dots or underscores. No spaces or @.
-              </span>
+            </label>
+            <label>
+              Phone
+              <input
+                className="field"
+                name="phone"
+                required
+                inputMode="tel"
+                value={form.phone}
+                onChange={(e) => setField("phone", e.target.value)}
+                placeholder="677000100"
+              />
             </label>
           </div>
-
-          <div className="formSection" id="credentials">
-            <h3>Credentials</h3>
-            <div className="fieldGrid">
-              {isDoctor ? (
-              <label>
-                Specialty
-                <select
-                  className="field"
-                  name="specialty"
-                  value={form.specialty}
-                  onChange={(e) => setField("specialty", e.target.value)}
-                >
-                  {specialties.map((item) => (
-                    <option key={item}>{item}</option>
-                  ))}
-                </select>
-              </label>
-              ) : null}
-              <label>
-                {isDoctor ? "License number" : "Registration number"}
-                <input
-                  className="field"
-                  name="licenseNumber"
-                  required
-                  value={form.licenseNumber}
-                  onChange={(e) => setField("licenseNumber", e.target.value)}
-                  placeholder={isDoctor ? "CM-MED-004821" : "CM-LAB-000123"}
-                />
-              </label>
-            </div>
-            <div className="fieldGrid">
-              <label>
-                Facility
-                <input
-                  className="field"
-                  name="facility"
-                  required
-                  value={form.facility}
-                  onChange={(e) => setField("facility", e.target.value)}
-                  placeholder="Deido Health Centre"
-                />
-              </label>
-              <label>
-                City
-                <input
-                  className="field"
-                  name="city"
-                  required
-                  value={form.city}
-                  onChange={(e) => setField("city", e.target.value)}
-                />
-              </label>
-            </div>
-            <div className="fieldGrid">
-              <label>
-                Years of experience
-                <input
-                  className="field"
-                  name="yearsExperience"
-                  type="number"
-                  min={0}
-                  max={60}
-                  value={form.yearsExperience}
-                  onChange={(e) => setField("yearsExperience", e.target.value)}
-                />
-              </label>
-              <label>
-                Languages
-                <input
-                  className="field"
-                  name="languages"
-                  value={form.languages}
-                  onChange={(e) => setField("languages", e.target.value)}
-                  placeholder="French, English"
-                />
-              </label>
-            </div>
-          </div>
-
-          <div className="formSection" id="contact">
-            <h3>Contact</h3>
-            <div className="fieldGrid">
-              <label>
-                Phone
-                <input
-                  className="field"
-                  name="phone"
-                  required
-                  inputMode="tel"
-                  value={form.phone}
-                  onChange={(e) => setField("phone", e.target.value)}
-                  placeholder="677000100"
-                />
-                <span className="fieldHint">Cameroon mobile, for example 677000100</span>
-              </label>
-              <label>
-                Email
-                <input
-                  className="field"
-                  name="email"
-                  type="email"
-                  value={form.email}
-                  onChange={(e) => setField("email", e.target.value)}
-                  placeholder={isDoctor ? "doctor@clinic.cm" : "facility@example.com"}
-                />
-              </label>
-            </div>
+          <div className="fieldGrid">
+            {isDoctor ? (
             <label>
-              Short bio
-              <textarea
+              Specialty
+              <select
                 className="field"
-                name="bio"
-                rows={3}
-                value={form.bio}
-                onChange={(e) => setField("bio", e.target.value)}
-                placeholder="Focus areas, ward, or clinic hours"
+                name="specialty"
+                value={form.specialty}
+                onChange={(e) => setField("specialty", e.target.value)}
+              >
+                {specialties.map((item) => (
+                  <option key={item}>{item}</option>
+                ))}
+              </select>
+            </label>
+            ) : null}
+            <label>
+              {isDoctor ? "License number" : "Registration number"}
+              <input
+                className="field"
+                name="licenseNumber"
+                required
+                value={form.licenseNumber}
+                onChange={(e) => setField("licenseNumber", e.target.value)}
+                placeholder={isDoctor ? "CM-MED-004821" : "CM-LAB-000123"}
+              />
+            </label>
+          </div>
+          <div className="fieldGrid">
+            <label>
+              Facility
+              <input
+                className="field"
+                name="facility"
+                required
+                value={form.facility}
+                onChange={(e) => setField("facility", e.target.value)}
+                placeholder="Deido Health Centre"
+              />
+            </label>
+            <label>
+              City
+              <input
+                className="field"
+                name="city"
+                required
+                value={form.city}
+                onChange={(e) => setField("city", e.target.value)}
               />
             </label>
           </div>
 
           <div className="formSection" id="security">
-            <h3>Security</h3>
             <div className="fieldGrid">
               <label>
                 6-digit PIN

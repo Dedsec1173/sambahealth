@@ -27,6 +27,7 @@ export function PharmacyProfileEditor() {
   const [rows, setRows] = useState<StockRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [locating, setLocating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
@@ -51,17 +52,47 @@ export function PharmacyProfileEditor() {
     void load();
   }, [load]);
 
+  const fr = t("labWs.useMyLocation").includes("position");
+
   function fillMyLocation() {
     if (!navigator.geolocation) {
       setError(t("labWs.noGeolocation"));
       return;
     }
+    setLocating(true);
+    setError(null);
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setLat(position.coords.latitude.toFixed(5));
-        setLng(position.coords.longitude.toFixed(5));
+      async (position) => {
+        const la = position.coords.latitude.toFixed(5);
+        const lo = position.coords.longitude.toFixed(5);
+        setLat(la);
+        setLng(lo);
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?lat=${la}&lon=${lo}&format=json&accept-language=${fr ? "fr" : "en"}`,
+            { headers: { "User-Agent": "SambaHealth/1.0" } },
+          );
+          if (res.ok) {
+            const data = await res.json();
+            const addr = data.address || {};
+            const road = addr.road || addr.pedestrian || addr.neighbourhood || "";
+            const number = addr.house_number || "";
+            const city = addr.city || addr.town || addr.village || addr.county || "";
+            const fullAddress = [number, road].filter(Boolean).join(" ");
+            if (profile) {
+              setProfile((c) => c ? { ...c, address: fullAddress || c.address, city: city || c.city } : c);
+            }
+            setMessage(fr ? "Position et adresse mises à jour." : "Location and address updated.");
+          }
+        } catch {
+          // Reverse geocode failed — coordinates are still set
+        }
+        setLocating(false);
       },
-      () => setError(t("labWs.noGeolocation")),
+      () => {
+        setError(t("labWs.noGeolocation"));
+        setLocating(false);
+      },
       { enableHighAccuracy: true, timeout: 10_000 },
     );
   }
@@ -142,8 +173,8 @@ export function PharmacyProfileEditor() {
             <input className="field" inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} />
           </label>
           <div className="span2 scheduleActions">
-            <button className="btn btnGhost btnSmall" type="button" onClick={fillMyLocation}>
-              {t("labWs.useMyLocation")}
+            <button className="btnLocation" type="button" onClick={fillMyLocation} disabled={locating}>
+              {locating ? "⏳" : "📍"} {locating ? (fr ? "Localisation…" : "Locating…") : t("labWs.useMyLocation")}
             </button>
           </div>
           <label className="span2">

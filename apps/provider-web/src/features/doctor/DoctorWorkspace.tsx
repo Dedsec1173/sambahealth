@@ -173,28 +173,18 @@ export function DoctorWorkspace() {
       </div>
 
       <div className="workspaceToolbar">
-        <div className="tabBar" role="tablist" aria-label={t("doctor.workspaceTitle")}>
+        <select
+          className="tabSelect"
+          value={tab}
+          onChange={(e) => setTab(e.target.value as DoctorTabId)}
+          aria-label={t("doctor.workspaceTitle")}
+        >
           {TABS.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              id={`doc-tab-${item.id}`}
-              aria-selected={tab === item.id}
-              aria-controls={`doc-panel-${item.id}`}
-              className={`tabButton${tab === item.id ? " isActive" : ""}`}
-              onClick={() => setTab(item.id)}
-            >
-              <svg className="tabIcon" viewBox="0 0 24 24" aria-hidden="true">
-                <path fill="currentColor" d={item.icon} />
-              </svg>
+            <option key={item.id} value={item.id}>
               {t(item.labelKey)}
-            </button>
+            </option>
           ))}
-        </div>
-        <button className="btn btnSecondary btnSmall" type="button" onClick={refreshAll}>
-          {t("doctor.refresh")}
-        </button>
+        </select>
       </div>
 
       {chart.selectedLink ? (
