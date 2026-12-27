@@ -178,38 +178,19 @@ export function ProfilePage() {
 
       <section className="card">
         <form className="linkForm" onSubmit={onSubmit}>
-          <div className="span2" style={{ display: "flex", alignItems: "center", gap: 18, marginBottom: 12 }}>
+          <div className="span2 profilePhotoSection">
             {preview ? (
-              <img
-                src={preview}
-                alt=""
-                style={{ width: 72, height: 72, borderRadius: 18, objectFit: "cover", border: "2px solid rgba(21,101,192,0.15)" }}
-              />
+              <img className="profilePhotoPreview" src={preview} alt="" />
             ) : (
-              <div
-                style={{
-                  width: 72,
-                  height: 72,
-                  borderRadius: 18,
-                  background: "linear-gradient(135deg, #1565c0, #42a5f5)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  color: "#fff",
-                  fontSize: 22,
-                  fontWeight: 800,
-                }}
-              >
-                {initials}
-              </div>
+              <div className="profilePhotoInitials">{initials}</div>
             )}
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              <label style={{ fontWeight: 700, fontSize: 13, color: "#6b7c8f", margin: 0 }}>
-                Profile picture
+            <div className="profilePhotoActions">
+              <label className="btn btnPrimary btnSmall profilePhotoBtn">
+                Changer la photo
                 <input
-                  className="field"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
+                  hidden
                   onChange={(e) => void onPickPhoto(e.target.files?.[0] || null)}
                 />
               </label>
@@ -217,13 +198,12 @@ export function ProfilePage() {
                 <button
                   className="btn btnGhost btnSmall"
                   type="button"
-                  style={{ padding: "6px 14px", minHeight: 34 }}
                   onClick={() => {
                     setPhotoBase64(null);
                     setClearPhoto(true);
                   }}
                 >
-                  Remove photo
+                  Supprimer la photo
                 </button>
               ) : null}
             </div>

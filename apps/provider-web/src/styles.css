@@ -635,38 +635,45 @@ textarea.field {
   box-shadow: 0 0 0 4px rgba(21, 101, 192, 0.12);
 }
 
-input[type="file"].field {
-  position: relative;
-  padding: 0;
-  border: 2px dashed rgba(21, 101, 192, 0.3);
-  background: #f8fbff;
-  cursor: pointer;
-  min-height: 52px;
+.profilePhotoSection {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 24px 0;
+}
+
+.profilePhotoPreview {
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  object-fit: cover;
+  border: 3px solid rgba(21, 101, 192, 0.15);
+  box-shadow: 0 4px 16px rgba(21, 101, 192, 0.1);
+}
+
+.profilePhotoInitials {
+  width: 96px;
+  height: 96px;
+  border-radius: 22px;
+  background: linear-gradient(135deg, #1565c0, #42a5f5);
   display: flex;
   align-items: center;
-}
-
-input[type="file"].field::file-selector-button {
-  padding: 10px 18px;
-  margin-right: 14px;
-  border: none;
-  border-radius: 10px;
-  background: var(--forest);
+  justify-content: center;
   color: #fff;
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: 28px;
+  font-weight: 800;
+  box-shadow: 0 4px 16px rgba(21, 101, 192, 0.15);
+}
+
+.profilePhotoActions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.profilePhotoBtn {
   cursor: pointer;
-  transition: background 160ms ease;
-}
-
-input[type="file"].field::file-selector-button:hover {
-  background: var(--forest-deep);
-}
-
-input[type="file"].field:hover {
-  border-color: var(--forest);
-  background: #eef5ff;
 }
 
 .btnLocation {
