@@ -816,7 +816,6 @@ class SambaQuote extends StatelessWidget {
               child: Text(
                 context.l10n.brandQuote,
                 style: GoogleFonts.fraunces(
-                  fontStyle: FontStyle.italic,
                   fontSize: 14.5,
                   color: light
                       ? Colors.white.withValues(alpha: 0.75)
