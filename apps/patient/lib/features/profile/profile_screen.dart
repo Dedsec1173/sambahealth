@@ -10,6 +10,7 @@ import 'package:intl/intl.dart';
 
 import '../../core/config.dart';
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/biometric_service.dart';
 import '../../core/platform/web_notifications.dart';
 import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
@@ -64,6 +65,68 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   String? _hint;
   String? _notifMessage;
   var _notifEnabled = false;
+  var _biometricAvailable = false;
+  var _biometricEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadBiometricState();
+  }
+
+  Future<void> _loadBiometricState() async {
+    final bio = BiometricService.instance;
+    final available = await bio.isAvailable;
+    final enabled = await bio.isEnabled;
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = available;
+      _biometricEnabled = enabled;
+    });
+  }
+
+  Future<void> _toggleBiometric(bool value) async {
+    final bio = BiometricService.instance;
+    if (value) {
+      final fr = Localizations.localeOf(context).languageCode == 'fr';
+      final pinController = TextEditingController();
+      final session = ref.read(sessionProvider);
+      final pin = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(fr ? 'Entrez votre PIN' : 'Enter your PIN'),
+          content: TextField(
+            controller: pinController,
+            obscureText: true,
+            keyboardType: TextInputType.number,
+            maxLength: 6,
+            decoration: InputDecoration(
+              labelText: 'PIN',
+              counterText: '',
+              prefixIcon: const Icon(Icons.lock_rounded),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(fr ? 'Annuler' : 'Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, pinController.text.trim()),
+              child: Text(fr ? 'Confirmer' : 'Confirm'),
+            ),
+          ],
+        ),
+      );
+      pinController.dispose();
+      if (pin == null || pin.length != 6 || !mounted) return;
+      await bio.enable(identifier: session.phone, pin: pin);
+    } else {
+      await bio.disable();
+    }
+    if (!mounted) return;
+    setState(() => _biometricEnabled = value);
+  }
 
   Future<void> _enableNotifications() async {
     final fr = Localizations.localeOf(context).languageCode == 'fr';
@@ -732,6 +795,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           ),
                         ),
                       ),
+                      if (_biometricAvailable) ...[
+                        const Divider(height: 1, color: AppColors.line),
+                        _InfoTile(
+                          icon: Icons.fingerprint_rounded,
+                          tint: AppColors.mintSoft,
+                          color: AppColors.forest,
+                          title: locale.languageCode == 'fr'
+                              ? 'Connexion biométrique'
+                              : 'Biometric login',
+                          subtitle: locale.languageCode == 'fr'
+                              ? 'Empreinte digitale ou Face ID pour se connecter.'
+                              : 'Fingerprint or Face ID to sign in.',
+                          trailing: Switch.adaptive(
+                            value: _biometricEnabled,
+                            onChanged: _toggleBiometric,
+                            activeColor: AppColors.forest,
+                          ),
+                        ),
+                      ],
                       const Divider(height: 1, color: AppColors.line),
                       _InfoTile(
                         icon: Icons.security_rounded,

@@ -24,6 +24,8 @@
 	<string>????</string>
 	<key>CFBundleVersion</key>
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Samba Health uses Face ID to let you sign in quickly without entering your PIN. / Samba Health utilise Face ID pour vous connecter rapidement sans saisir votre PIN.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Samba Health uses your location only while you search, to list the laboratories and pharmacies nearest to you. / Samba Health utilise votre position uniquement pendant une recherche, pour afficher les laboratoires et pharmacies les plus proches.</string>
 	<key>UIBackgroundModes</key>

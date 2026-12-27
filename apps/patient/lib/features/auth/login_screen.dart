@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/biometric_service.dart';
 import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
@@ -31,10 +32,62 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   var _step = _LoginStep.identify;
   var _resetMode = false;
   var _needsVerification = false;
+  var _biometricAvailable = false;
+  var _biometricEnabled = false;
+  var _biometricTriggered = false;
   String? _error;
   String? _hint;
   String? _resetTicket;
   OtpChallenge? _challenge;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkBiometric();
+  }
+
+  Future<void> _checkBiometric() async {
+    final bio = BiometricService.instance;
+    final available = await bio.isAvailable;
+    final enabled = await bio.isEnabled;
+    if (!mounted) return;
+    setState(() {
+      _biometricAvailable = available;
+      _biometricEnabled = enabled;
+    });
+    if (enabled && !_biometricTriggered) {
+      _biometricTriggered = true;
+      _signInWithBiometric();
+    }
+  }
+
+  Future<void> _signInWithBiometric() async {
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final credentials = await BiometricService.instance.authenticate(
+      reason: fr
+          ? 'Authentifiez-vous pour accéder à Samba Health'
+          : 'Authenticate to access Samba Health',
+    );
+    if (credentials == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider.notifier).signIn(
+            identifier: credentials.identifier,
+            pin: credentials.pin,
+          );
+      if (!mounted) return;
+      context.go('/wallet');
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _error = '$error'.replaceFirst('Exception: ', '');
+        _busy = false;
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -169,6 +222,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           .read(sessionProvider.notifier)
           .signIn(identifier: identifier, pin: pin);
       if (!mounted) return;
+      await _offerBiometricEnrollment(identifier, pin);
+      if (!mounted) return;
       context.go('/wallet');
     } catch (error) {
       if (!mounted) return;
@@ -214,6 +269,37 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _error = '$error'.replaceFirst('Exception: ', '');
         _busy = false;
       });
+    }
+  }
+
+  Future<void> _offerBiometricEnrollment(String identifier, String pin) async {
+    if (_biometricEnabled || !_biometricAvailable) return;
+    final bio = BiometricService.instance;
+    final available = await bio.isAvailable;
+    if (!available || !mounted) return;
+    final fr = Localizations.localeOf(context).languageCode == 'fr';
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(fr ? 'Activer la biométrie ?' : 'Enable biometrics?'),
+        content: Text(fr
+            ? 'Utilisez votre empreinte ou Face ID pour vous connecter rapidement la prochaine fois.'
+            : 'Use your fingerprint or Face ID to log in quickly next time.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(fr ? 'Plus tard' : 'Later'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(ctx, true),
+            icon: const Icon(Icons.fingerprint_rounded, size: 20),
+            label: Text(fr ? 'Activer' : 'Enable'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      await bio.enable(identifier: identifier, pin: pin);
     }
   }
 
@@ -621,6 +707,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                 ),
                         ),
                         if (_step == _LoginStep.identify) ...[
+                          if (_biometricAvailable && _biometricEnabled) ...[
+                            const SizedBox(height: 12),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : _signInWithBiometric,
+                              icon: const Icon(Icons.fingerprint_rounded, size: 22),
+                              label: Text(
+                                Localizations.localeOf(context).languageCode == 'fr'
+                                    ? 'Connexion biométrique'
+                                    : 'Biometric login',
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           Center(
                             child: TextButton(
