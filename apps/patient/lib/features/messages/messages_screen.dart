@@ -339,6 +339,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           order: i,
           child: _ThreadTile(
             thread: _threads[i],
+            apiBaseUrl: ref.read(walletProvider).apiBaseUrl,
             onOpen: () async {
               await context.push('/messages/${_threads[i].id}');
               _load();
@@ -525,10 +526,28 @@ class _NotificationTile extends StatelessWidget {
 }
 
 class _ThreadTile extends StatelessWidget {
-  const _ThreadTile({required this.thread, required this.onOpen});
+  const _ThreadTile({required this.thread, required this.onOpen, this.apiBaseUrl = ''});
 
   final MessageThread thread;
   final VoidCallback onOpen;
+  final String apiBaseUrl;
+
+  Widget _buildAvatar() {
+    final photoUrl = thread.clinicianPhotoUrl;
+    if (photoUrl.isEmpty) {
+      return const CircleAvatar(
+        radius: 23,
+        backgroundColor: AppColors.infoSoft,
+        child: Icon(Icons.person_rounded, color: AppColors.forest, size: 24),
+      );
+    }
+    final fullUrl = photoUrl.startsWith('http') ? photoUrl : '$apiBaseUrl$photoUrl';
+    return CircleAvatar(
+      radius: 23,
+      backgroundColor: AppColors.infoSoft,
+      backgroundImage: NetworkImage(fullUrl),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -547,12 +566,7 @@ class _ThreadTile extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          const IconTile(
-            icon: Icons.medical_services_rounded,
-            tint: AppColors.mintSoft,
-            color: AppColors.forest,
-            size: 46,
-          ),
+          _buildAvatar(),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

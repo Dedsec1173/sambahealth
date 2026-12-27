@@ -394,44 +394,40 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
   }
 
   Widget _promptChips() {
-    return SizedBox(
-      height: 40,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 20),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
         children: [
           for (final prompt in _prompts(_fr))
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Pressable(
-                onTap: () => _send(prompt.label),
-                semanticLabel: prompt.label,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 9,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.cream,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.line),
-                    boxShadow: AppColors.softShadow,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(prompt.icon, size: 16, color: AppColors.forest),
-                      const SizedBox(width: 7),
-                      Text(
-                        prompt.label,
-                        style: GoogleFonts.manrope(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: AppColors.ink,
-                        ),
+            Pressable(
+              onTap: () => _send(prompt.label),
+              semanticLabel: prompt.label,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 7,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.cream,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: AppColors.line),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(prompt.icon, size: 14, color: AppColors.forest),
+                    const SizedBox(width: 5),
+                    Text(
+                      prompt.label,
+                      style: GoogleFonts.manrope(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                        color: AppColors.ink,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
             ),

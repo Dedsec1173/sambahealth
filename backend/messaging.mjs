@@ -171,8 +171,10 @@ export function createMessaging({
       patientName: wallet?.patient?.fullName || `Patient ${patientPhone}`,
       patientSambaId: wallet?.patient?.sambaId || '',
       clinicianName: clinicianDisplayName(clinician),
+      clinicianPhotoUrl: clinician.photoUrl || '',
       clinicianSpecialty: clinician.specialty || '',
       clinicianFacility: clinician.facility || '',
+      patientPhotoUrl: wallet?.patient?.photoUrl || '',
       lastMessage: last
         ? {
             id: last.id,

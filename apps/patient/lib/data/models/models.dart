@@ -662,6 +662,8 @@ class MessageThread {
     required this.clinicianSpecialty,
     required this.clinicianFacility,
     required this.unreadCount,
+    this.clinicianPhotoUrl = '',
+    this.patientPhotoUrl = '',
     this.lastMessage,
     this.updatedAt,
   });
@@ -671,6 +673,8 @@ class MessageThread {
   final String patientPhone;
   final String patientName;
   final String clinicianName;
+  final String clinicianPhotoUrl;
+  final String patientPhotoUrl;
   final String clinicianSpecialty;
   final String clinicianFacility;
   final int unreadCount;

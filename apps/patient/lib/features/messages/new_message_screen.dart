@@ -657,6 +657,24 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     return mine ? AppColors.forest : AppColors.line;
   }
 
+  Widget _buildClinicianAvatar() {
+    final photoUrl = _thread?.clinicianPhotoUrl ?? '';
+    if (photoUrl.isEmpty) {
+      return CircleAvatar(
+        radius: 20,
+        backgroundColor: AppColors.infoSoft,
+        child: const Icon(Icons.person_rounded, color: AppColors.forest, size: 22),
+      );
+    }
+    final baseUrl = ref.read(walletProvider).apiBaseUrl;
+    final fullUrl = photoUrl.startsWith('http') ? photoUrl : '$baseUrl$photoUrl';
+    return CircleAvatar(
+      radius: 20,
+      backgroundColor: AppColors.infoSoft,
+      backgroundImage: NetworkImage(fullUrl),
+    );
+  }
+
   String _surveyTitle(ThreadMessage message) {
     if (_fr) {
       final fr = message.meta['formTitleFr'] as String?;
@@ -702,6 +720,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                       ),
                     ),
                     const SizedBox(width: 12),
+                    _buildClinicianAvatar(),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,

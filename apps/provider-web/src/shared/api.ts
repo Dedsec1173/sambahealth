@@ -544,7 +544,9 @@ export type MessageThread = {
   patientPhone: string;
   patientName: string;
   patientSambaId?: string;
+  patientPhotoUrl?: string;
   clinicianName: string;
+  clinicianPhotoUrl?: string;
   clinicianSpecialty: string;
   clinicianFacility: string;
   unreadCount: number;

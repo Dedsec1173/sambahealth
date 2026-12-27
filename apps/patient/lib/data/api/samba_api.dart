@@ -1124,6 +1124,8 @@ MessageThread messageThreadFromJson(Map<String, dynamic> json) {
     patientPhone: json['patientPhone'] as String? ?? '',
     patientName: json['patientName'] as String? ?? '',
     clinicianName: json['clinicianName'] as String? ?? '',
+    clinicianPhotoUrl: json['clinicianPhotoUrl'] as String? ?? '',
+    patientPhotoUrl: json['patientPhotoUrl'] as String? ?? '',
     clinicianSpecialty: json['clinicianSpecialty'] as String? ?? '',
     clinicianFacility: json['clinicianFacility'] as String? ?? '',
     unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,

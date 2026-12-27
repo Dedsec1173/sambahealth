@@ -5,7 +5,7 @@ FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
-ARG FLUTTER_BUILD_STAMP=2026-12-27c-font-fix
+ARG FLUTTER_BUILD_STAMP=2026-12-27d-photos-declutter
 RUN echo "build=$FLUTTER_BUILD_STAMP" && flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \

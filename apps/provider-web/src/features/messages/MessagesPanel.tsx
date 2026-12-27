@@ -266,6 +266,11 @@ export function MessagesPanel({
               onClick={() => void openThread(thread.id)}
             >
               <div className="threadTop">
+                {thread.patientPhotoUrl ? (
+                  <img className="threadAvatar" src={thread.patientPhotoUrl} alt="" />
+                ) : (
+                  <span className="threadAvatarPlaceholder">👤</span>
+                )}
                 <strong>{thread.patientName}</strong>
                 {thread.unreadCount > 0 ? (
                   <span className="unreadPill">{thread.unreadCount}</span>
