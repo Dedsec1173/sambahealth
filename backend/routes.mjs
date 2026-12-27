@@ -1447,6 +1447,72 @@ export function createRoutes(deps) {
       return true;
     }
 
+    if (method === "POST" && path === "/v1/messages/share-consent") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      const body = await readBody(req);
+      const clinicianId = String(body.clinicianId || "").trim();
+      if (!clinicianId) {
+        send(res, 400, { error: "clinicianId is required." });
+        return true;
+      }
+      const clinician = findClinicianById(clinicianId);
+      if (!clinician || clinician.closedAt) {
+        send(res, 404, { error: "Clinician not found." });
+        return true;
+      }
+      const patientPhone = wallet.auth?.phone;
+      const now = new Date();
+      const days = 7;
+      const role = clinician.role
+        ? clinician.role.charAt(0).toUpperCase() + clinician.role.slice(1)
+        : "Doctor";
+      const scope = "records,vitals,medications,labs";
+      let grant = (wallet.consents || []).find(
+        (item) =>
+          item.status === "active" &&
+          item.clinicianId === clinicianId &&
+          new Date(item.expiresAt).getTime() > Date.now(),
+      );
+      if (!grant) {
+        const token = clinician.fullName.replaceAll(" ", "").toUpperCase();
+        const prefix = (token.slice(0, 4) || "CARE").replace(/[^A-Z0-9]/g, "X");
+        const suffix = randomUUID().replace(/-/g, "").slice(0, 4).toUpperCase();
+        grant = {
+          id: randomUUID(),
+          providerName: clinician.fullName,
+          clinicianId,
+          role,
+          status: "active",
+          scope,
+          grantedAt: now.toISOString(),
+          expiresAt: new Date(now.getTime() + days * 86400000).toISOString(),
+          shareCode: `SH-${prefix}-${suffix}`,
+        };
+        if (!Array.isArray(wallet.consents)) wallet.consents = [];
+        wallet.consents.unshift(grant);
+        indexConsent(wallet, grant);
+        addLog(wallet, grant.providerName, `Consent granted (${days} days)`);
+      }
+      ensureMessages();
+      const threadId = threadIdFor(patientPhone, clinicianId);
+      const message = {
+        id: randomUUID(),
+        threadId,
+        clinicianId,
+        patientPhone,
+        sender: "patient",
+        body: `🔑 ${grant.shareCode}`,
+        meta: { type: "consent-share", shareCode: grant.shareCode, consentId: grant.id },
+        createdAt: now.toISOString(),
+        readAt: null,
+      };
+      store.messages.push(message);
+      persistCritical();
+      send(res, 201, { message, grant });
+      return true;
+    }
+
     if (method === "GET" && path === "/v1/surveys/templates") {
       const patient = walletByToken(bearerToken(req));
       const clinician = clinicianByToken(bearerToken(req));

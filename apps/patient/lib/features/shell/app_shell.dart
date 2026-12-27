@@ -66,10 +66,12 @@ class AppShell extends StatelessWidget {
                       icon: Icon(
                         Icons.home_outlined,
                         color: AppColors.ink.withValues(alpha: 0.72),
+                        size: 24,
                       ),
                       selectedIcon: const Icon(
                         Icons.home_rounded,
                         color: AppColors.forestDeep,
+                        size: 24,
                       ),
                       label: l10n.navHome,
                     ),
@@ -77,21 +79,25 @@ class AppShell extends StatelessWidget {
                       icon: Icon(
                         Icons.calendar_month_outlined,
                         color: AppColors.ink.withValues(alpha: 0.72),
+                        size: 24,
                       ),
                       selectedIcon: const Icon(
                         Icons.calendar_month_rounded,
                         color: AppColors.forestDeep,
+                        size: 24,
                       ),
                       label: l10n.navVisits,
                     ),
                     NavigationDestination(
                       icon: Icon(
-                        Icons.chat_bubble_outline_rounded,
+                        Icons.forum_outlined,
                         color: AppColors.ink.withValues(alpha: 0.72),
+                        size: 24,
                       ),
                       selectedIcon: const Icon(
-                        Icons.chat_bubble_rounded,
+                        Icons.forum_rounded,
                         color: AppColors.forestDeep,
+                        size: 24,
                       ),
                       label: l10n.navInbox,
                     ),
@@ -99,21 +105,25 @@ class AppShell extends StatelessWidget {
                       icon: Icon(
                         Icons.medication_outlined,
                         color: AppColors.ink.withValues(alpha: 0.72),
+                        size: 24,
                       ),
                       selectedIcon: const Icon(
                         Icons.medication_rounded,
                         color: AppColors.forestDeep,
+                        size: 24,
                       ),
                       label: l10n.navMeds,
                     ),
                     NavigationDestination(
                       icon: Icon(
-                        Icons.grid_view_rounded,
+                        Icons.person_outline_rounded,
                         color: AppColors.ink.withValues(alpha: 0.72),
+                        size: 24,
                       ),
                       selectedIcon: const Icon(
-                        Icons.grid_view_rounded,
+                        Icons.person_rounded,
                         color: AppColors.forestDeep,
+                        size: 24,
                       ),
                       label: l10n.navMenu,
                     ),

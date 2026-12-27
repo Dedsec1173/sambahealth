@@ -120,23 +120,73 @@ class PatternPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(radius),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: AppColors.heroGradient,
-          boxShadow: AppColors.forestShadow,
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Opacity(
-                opacity: 0.45,
-                child: Image.asset(AppImages.pattern, fit: BoxFit.cover),
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.forest.withValues(alpha: 0.3),
+            blurRadius: 32,
+            offset: const Offset(0, 12),
+          ),
+          BoxShadow(
+            color: AppColors.forestDeep.withValues(alpha: 0.15),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            gradient: AppColors.heroGradient,
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: Opacity(
+                  opacity: 0.35,
+                  child: Image.asset(AppImages.pattern, fit: BoxFit.cover),
+                ),
               ),
-            ),
-            Padding(padding: padding, child: child),
-          ],
+              Positioned(
+                top: -40,
+                right: -30,
+                child: Container(
+                  width: 140,
+                  height: 140,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0.08),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                bottom: -20,
+                left: -20,
+                child: Container(
+                  width: 100,
+                  height: 100,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        Colors.white.withValues(alpha: 0.06),
+                        Colors.white.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Padding(padding: padding, child: child),
+            ],
+          ),
         ),
       ),
     );
@@ -739,25 +789,43 @@ class SambaQuote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(
-          Icons.health_and_safety_rounded,
-          size: 14,
-          color: light ? AppColors.gold : AppColors.clay,
-        ),
-        const SizedBox(width: 7),
-        Flexible(
-          child: Text(
-            context.l10n.brandQuote,
-            style: GoogleFonts.fraunces(
-              fontStyle: FontStyle.italic,
-              fontSize: 15,
-              color: light ? AppColors.mint : AppColors.forest,
-              height: 1.3,
-            ),
+        Container(
+          width: 36,
+          height: 2,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(2),
+            color: light
+                ? Colors.white.withValues(alpha: 0.2)
+                : AppColors.line,
           ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.health_and_safety_rounded,
+              size: 14,
+              color: light ? AppColors.gold : AppColors.clay,
+            ),
+            const SizedBox(width: 7),
+            Flexible(
+              child: Text(
+                context.l10n.brandQuote,
+                style: GoogleFonts.fraunces(
+                  fontStyle: FontStyle.italic,
+                  fontSize: 14.5,
+                  color: light
+                      ? Colors.white.withValues(alpha: 0.75)
+                      : AppColors.forest,
+                  height: 1.3,
+                ),
+              ),
+            ),
+          ],
         ),
       ],
     );

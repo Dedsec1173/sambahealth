@@ -1329,6 +1329,12 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     );
   }
 
+  Future<Map<String, dynamic>> shareConsentInThread({
+    required String clinicianId,
+  }) {
+    return _api.shareConsentInThread(clinicianId: clinicianId);
+  }
+
   Future<ThreadMessage> submitSurvey({
     required String surveyMessageId,
     required Map<String, dynamic> answers,

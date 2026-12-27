@@ -805,6 +805,14 @@ class SambaApi {
     return threadMessageFromJson(json['message'] as Map<String, dynamic>);
   }
 
+  Future<Map<String, dynamic>> shareConsentInThread({
+    required String clinicianId,
+  }) async {
+    return _post('/v1/messages/share-consent', {
+      'clinicianId': clinicianId,
+    });
+  }
+
   Future<ThreadMessage> submitSurvey({
     required String surveyMessageId,
     required Map<String, dynamic> answers,

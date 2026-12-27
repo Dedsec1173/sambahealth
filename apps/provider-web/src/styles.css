@@ -1637,6 +1637,31 @@ label {
   font-weight: 700;
 }
 
+.bubble.consent {
+  background: #e8f5e9;
+  color: var(--ink);
+}
+
+.bubble.consent.mine {
+  background: #e8f5e9;
+  color: var(--ink);
+}
+
+.consentShareCard {
+  background: linear-gradient(135deg, #e8f5e9, #f1f8e9);
+  border: 1px solid var(--forest);
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.consentCode {
+  font-size: 1.3em;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: var(--forest);
+  margin: 6px 0 2px !important;
+}
+
 .composer {
   display: flex;
   align-items: flex-end;

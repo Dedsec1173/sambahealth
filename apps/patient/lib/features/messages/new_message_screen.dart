@@ -491,6 +491,60 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     }
   }
 
+  Future<void> _shareConsent() async {
+    if (_thread == null || _busy) return;
+    final fr = _fr;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(fr ? 'Partager votre code d\'accès' : 'Share your access code'),
+        content: Text(
+          fr
+              ? 'Cela permettra à ${_thread!.clinicianName} d\'accéder à votre dossier médical pendant 7 jours.'
+              : 'This will let ${_thread!.clinicianName} access your medical records for 7 days.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(fr ? 'Annuler' : 'Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(fr ? 'Partager' : 'Share'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(walletProvider.notifier).shareConsentInThread(
+            clinicianId: _thread!.clinicianId,
+          );
+      await _load();
+      if (!mounted) return;
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            fr
+                ? 'Code d\'accès partagé avec ${_thread!.clinicianName}'
+                : 'Access code shared with ${_thread!.clinicianName}',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = '$error'.replaceFirst('Exception: ', '');
+      });
+    }
+  }
+
   /// Answer an appointment reminder: confirm attendance, or propose another
   /// time (the visit goes back to negotiation with the doctor).
   Future<void> _answerReminder(ThreadMessage message, String action) async {
@@ -588,6 +642,7 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     }
     if (message.isAvailability) return AppColors.mintSoft;
     if (message.isReminder) return AppColors.goldSoft;
+    if (message.meta['type'] == 'consent-share') return AppColors.mintSoft;
     return mine ? AppColors.forest : Colors.white;
   }
 
@@ -595,7 +650,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
     if (message.isSurvey ||
         message.isSurveyResponse ||
         message.isAvailability ||
-        message.isReminder) {
+        message.isReminder ||
+        message.meta['type'] == 'consent-share') {
       return AppColors.forest.withValues(alpha: 0.25);
     }
     return mine ? AppColors.forest : AppColors.line;
@@ -759,7 +815,8 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                               message.isAvailability ||
                               message.isReminder ||
                               message.isSurvey ||
-                              message.isSurveyResponse;
+                              message.isSurveyResponse ||
+                              message.meta['type'] == 'consent-share';
                           final inkOnSpecialOrTheirs = !mine || special;
                           return Align(
                             alignment: mine
@@ -891,6 +948,44 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                                         ),
                                       ),
                                     ],
+                                  ] else if (message.meta['type'] == 'consent-share') ...[
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.vpn_key_rounded, size: 14, color: AppColors.forest),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          _fr ? 'CODE D\'ACCÈS PARTAGÉ' : 'ACCESS CODE SHARED',
+                                          style: GoogleFonts.manrope(
+                                            color: AppColors.forest,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      message.meta['shareCode'] as String? ?? message.body,
+                                      style: GoogleFonts.manrope(
+                                        color: AppColors.forest,
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 18,
+                                        letterSpacing: 1,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      _fr
+                                          ? 'Votre médecin peut utiliser ce code pour se connecter à votre dossier.'
+                                          : 'Your doctor can use this code to connect to your records.',
+                                      style: GoogleFonts.manrope(
+                                        color: AppColors.muted,
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 12,
+                                        height: 1.3,
+                                      ),
+                                    ),
                                   ] else
                                     Text(
                                       message.body,
@@ -1010,6 +1105,15 @@ class _MessageThreadScreenState extends ConsumerState<MessageThreadScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                 child: Row(
                   children: [
+                    IconButton(
+                      onPressed: _busy ? null : _shareConsent,
+                      icon: const Icon(Icons.vpn_key_rounded, size: 22),
+                      tooltip: _fr ? 'Partager code d\'accès' : 'Share access code',
+                      style: IconButton.styleFrom(
+                        foregroundColor: AppColors.forest,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
                     Expanded(
                       child: TextField(
                         controller: _body,

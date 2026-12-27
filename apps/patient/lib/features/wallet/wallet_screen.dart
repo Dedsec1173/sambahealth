@@ -52,6 +52,7 @@ class WalletScreen extends ConsumerWidget {
                     apiBaseUrl: wallet.apiBaseUrl,
                     onToggle: () =>
                         ref.read(sessionProvider.notifier).toggleOffline(),
+                    onNotifications: () => context.go('/messages'),
                   ),
                 ),
                 const SizedBox(height: 14),
@@ -411,6 +412,8 @@ class _Header extends StatelessWidget {
     required this.onToggle,
     this.photoUrl = '',
     this.apiBaseUrl = '',
+    this.unreadNotifications = 0,
+    this.onNotifications,
   });
 
   final String firstName;
@@ -420,19 +423,22 @@ class _Header extends StatelessWidget {
   final VoidCallback onToggle;
   final String photoUrl;
   final String apiBaseUrl;
+  final int unreadNotifications;
+  final VoidCallback? onNotifications;
 
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     return PatternPanel(
-      padding: const EdgeInsets.fromLTRB(18, 18, 14, 20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 16, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               PatientAvatar(
-                size: 56,
+                size: 60,
                 photoUrl: photoUrl,
                 apiBaseUrl: apiBaseUrl,
               ),
@@ -445,12 +451,13 @@ class _Header extends StatelessWidget {
                       l10n.helloNamed(firstName),
                       style: GoogleFonts.fraunces(
                         color: Colors.white,
-                        fontSize: 25,
+                        fontSize: 26,
                         fontWeight: FontWeight.w600,
                         letterSpacing: -0.4,
+                        height: 1.15,
                       ),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 4),
                     Text(
                       DateFormat(
                         'EEEE d MMMM yyyy',
@@ -462,7 +469,7 @@ class _Header extends StatelessWidget {
                         fontSize: 13,
                       ),
                     ),
-                    const SizedBox(height: 4),
+                    const SizedBox(height: 6),
                     Row(
                       children: [
                         LiveDot(live: !offline && live),
@@ -484,22 +491,67 @@ class _Header extends StatelessWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: offline ? l10n.goOnline : l10n.goOffline,
-                onPressed: onToggle,
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: 0.15),
-                  minimumSize: const Size(44, 44),
-                ),
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  child: Icon(
-                    offline ? Icons.wifi_off_rounded : Icons.wifi_rounded,
-                    key: ValueKey(offline),
-                    color: Colors.white,
-                    size: 21,
+              Column(
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      IconButton(
+                        tooltip: l10n.navInbox,
+                        onPressed: onNotifications,
+                        style: IconButton.styleFrom(
+                          backgroundColor: Colors.white.withValues(alpha: 0.15),
+                          minimumSize: const Size(42, 42),
+                        ),
+                        icon: const Icon(
+                          Icons.notifications_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                      if (unreadNotifications > 0)
+                        Positioned(
+                          right: 4,
+                          top: 2,
+                          child: Container(
+                            padding: const EdgeInsets.all(4),
+                            decoration: const BoxDecoration(
+                              color: AppColors.danger,
+                              shape: BoxShape.circle,
+                            ),
+                            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                            child: Text(
+                              unreadNotifications > 9 ? '9+' : '$unreadNotifications',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.manrope(
+                                color: Colors.white,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
+                  const SizedBox(height: 4),
+                  IconButton(
+                    tooltip: offline ? l10n.goOnline : l10n.goOffline,
+                    onPressed: onToggle,
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white.withValues(alpha: 0.15),
+                      minimumSize: const Size(42, 42),
+                    ),
+                    icon: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 240),
+                      child: Icon(
+                        offline ? Icons.wifi_off_rounded : Icons.wifi_rounded,
+                        key: ValueKey(offline),
+                        color: Colors.white,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

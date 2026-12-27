@@ -40,7 +40,8 @@ abstract final class AppColors {
   static const LinearGradient heroGradient = LinearGradient(
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
-    colors: [forestLight, forest, forestDeep],
+    colors: [Color(0xFF42A5F5), Color(0xFF1565C0), Color(0xFF0A3D7A)],
+    stops: [0.0, 0.5, 1.0],
   );
 
   static const LinearGradient canvasGradient = LinearGradient(

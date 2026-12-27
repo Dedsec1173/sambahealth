@@ -520,6 +520,9 @@ export type ThreadMessage = {
     note?: string | null;
     submittedAt?: string | null;
     surveyMessageId?: string;
+    type?: string;
+    shareCode?: string;
+    consentId?: string;
   } | null;
 };
 

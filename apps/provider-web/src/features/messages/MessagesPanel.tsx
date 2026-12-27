@@ -196,6 +196,24 @@ export function MessagesPanel({
     }
   }
 
+  async function onLinkConsent(shareCode: string) {
+    if (!selected || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.linkPatient({
+        patientPhone: selected.patientPhone,
+        shareCode,
+        relationship: "attending",
+      });
+      await openThread(selected.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("doctor.apiError"));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function onNegotiate(action: "propose" | "confirm" | "decline") {
     if (!negotiation) return;
     const reason = declineReason.trim();
@@ -410,6 +428,9 @@ export function MessagesPanel({
                   const availability = message.kind === "availability";
                   const survey = message.kind === "survey";
                   const surveyResponse = message.kind === "survey_response";
+                  const consentCode = (message.meta?.type === "consent-share" && message.meta?.shareCode)
+                    ? String(message.meta.shareCode)
+                    : (message.body.match(/\bSH-[A-Z0-9]{3,6}-[A-Z0-9]{3,6}\b/) || [])[0] || "";
                   const title =
                     fr && message.meta?.formTitleFr
                       ? message.meta.formTitleFr
@@ -417,7 +438,7 @@ export function MessagesPanel({
                   return (
                     <div
                       key={message.id}
-                      className={`bubble${mine ? " mine" : ""}${availability ? " availability" : ""}${survey || surveyResponse ? " survey" : ""}`}
+                      className={`bubble${mine ? " mine" : ""}${availability ? " availability" : ""}${survey || surveyResponse ? " survey" : ""}${consentCode ? " consent" : ""}`}
                     >
                       {availability ? (
                         <small className="availTag">{t("messages.availability")}</small>
@@ -458,6 +479,26 @@ export function MessagesPanel({
                             <p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
                           )}
                         </>
+                      ) : consentCode ? (
+                        <div className="consentShareCard">
+                          <small className="availTag">🔑 {fr ? "CODE DE CONSENTEMENT" : "CONSENT CODE"}</small>
+                          <p className="consentCode">{consentCode}</p>
+                          <p className="muted" style={{ fontSize: "0.85em", margin: "4px 0 8px" }}>
+                            {fr
+                              ? "Le patient partage son code d'accès. Cliquez pour vous connecter."
+                              : "The patient is sharing their access code. Click to connect."}
+                          </p>
+                          {!mine ? (
+                            <button
+                              className="btn btnPrimary btnSmall"
+                              type="button"
+                              disabled={busy}
+                              onClick={() => onLinkConsent(consentCode)}
+                            >
+                              {fr ? "🔗 Connecter" : "🔗 Connect"}
+                            </button>
+                          ) : null}
+                        </div>
                       ) : (
                         <p style={{ whiteSpace: "pre-wrap" }}>{message.body}</p>
                       )}
