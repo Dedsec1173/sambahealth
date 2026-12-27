@@ -23,6 +23,13 @@ String _kindLabel(RecordKind kind, bool fr) => switch (kind) {
       RecordKind.vaccine => fr ? 'Vaccin' : 'Vaccine',
     };
 
+PdfColor _flagBgColor(String flag) => switch (flag.toLowerCase()) {
+      'high' || 'abnormal' => PdfColor.fromHex('#FFEBEE'),
+      'low' => PdfColor.fromHex('#FFF3E0'),
+      'normal' => PdfColor.fromHex('#E0F2F1'),
+      _ => _cream,
+    };
+
 PdfColor _flagColor(String flag) => switch (flag.toLowerCase()) {
       'high' || 'abnormal' => _danger,
       'low' => PdfColor.fromHex('#E65100'),
@@ -78,7 +85,16 @@ Future<void> shareRecordPdf(HealthEvent event, {required bool fr}) async {
             ),
             child: pw.Row(
               children: [
-                pw.Icon(pw.IconData(0xe8e8), size: 14, color: _muted),
+                pw.Container(
+                  width: 14,
+                  height: 14,
+                  decoration: pw.BoxDecoration(
+                    shape: pw.BoxShape.circle,
+                    color: _muted,
+                  ),
+                  alignment: pw.Alignment.center,
+                  child: pw.Text('#', style: pw.TextStyle(fontSize: 8, color: PdfColors.white, fontWeight: pw.FontWeight.bold)),
+                ),
                 pw.SizedBox(width: 8),
                 pw.Expanded(
                   child: pw.Text(
@@ -308,7 +324,7 @@ pw.Widget _buildResultsTable(
                 child: pw.Container(
                   padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                   decoration: pw.BoxDecoration(
-                    color: _flagColor(flag).shade(0.9),
+                    color: _flagBgColor(flag),
                     borderRadius: pw.BorderRadius.circular(3),
                   ),
                   child: pw.Text(
