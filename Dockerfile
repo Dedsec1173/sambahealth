@@ -11,6 +11,9 @@ RUN echo "SOURCE HASH: $(find lib -type f -name '*.dart' | sort | xargs cat | md
   && echo "BUILD_TIME: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   && flutter config --no-analytics \
   && flutter pub get \
+  && echo "=== FLUTTER ANALYZE ===" \
+  && flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tail -60 || true \
+  && echo "=== FLUTTER BUILD WEB ===" \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
