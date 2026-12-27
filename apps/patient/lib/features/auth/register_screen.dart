@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -26,7 +27,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _username = TextEditingController();
   final _email = TextEditingController();
   final _phone = TextEditingController();
-  final _city = TextEditingController(text: 'Douala');
+  final _city = TextEditingController();
   final _allergies = TextEditingController();
   final _conditions = TextEditingController();
   final _emergencyName = TextEditingController();
@@ -38,9 +39,26 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   String _sex = 'unspecified';
   var _accepted = false;
   var _busy = false;
+  var _locating = false;
   String? _error;
 
   bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
+
+  Future<void> _detectCity() async {
+    setState(() => _locating = true);
+    try {
+      final pos = await LocationService.currentWithAddress(
+        prompt: true,
+        lang: _fr ? 'fr' : 'en',
+      );
+      if (!mounted) return;
+      if (pos != null && pos.city != null && pos.city!.isNotEmpty) {
+        _city.text = pos.city!;
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -472,6 +490,16 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                         decoration: InputDecoration(
                           labelText: fr ? 'Ville' : 'City',
                           prefixIcon: const Icon(Icons.location_city_rounded),
+                          suffixIcon: _locating
+                              ? const Padding(
+                                  padding: EdgeInsets.all(12),
+                                  child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                                )
+                              : IconButton(
+                                  tooltip: fr ? 'Utiliser ma position' : 'Use my location',
+                                  onPressed: _busy ? null : _detectCity,
+                                  icon: const Icon(Icons.my_location_rounded, color: AppColors.forest),
+                                ),
                         ),
                       ),
                       const SizedBox(height: 26),

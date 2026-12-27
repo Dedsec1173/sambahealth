@@ -1352,8 +1352,10 @@ class WalletController extends StateNotifier<WalletSnapshot> {
   Future<List<CareFacility>> searchFacilities({
     String query = '',
     String kind = '',
+    double? lat,
+    double? lng,
   }) {
-    return _api.listFacilities(query: query, kind: kind);
+    return _api.listFacilities(query: query, kind: kind, lat: lat, lng: lng);
   }
 
   Future<RefillRequest> requestRefill({

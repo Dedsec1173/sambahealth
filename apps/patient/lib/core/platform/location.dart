@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:geolocator/geolocator.dart';
+import 'package:http/http.dart' as http;
 
 /// A rough position used to sort labs and pharmacies by distance.
 class RoughPosition {
-  const RoughPosition(this.lat, this.lng);
+  const RoughPosition(this.lat, this.lng, {this.city, this.address});
 
   final double lat;
   final double lng;
+  final String? city;
+  final String? address;
 }
 
 /// Location for "nearest first" lists. Best effort: any failure returns null
@@ -65,6 +70,54 @@ class LocationService {
       lastProblem = 'timeout';
       return _last;
     }
+  }
+
+  /// Reverse-geocode coordinates into a city name and readable address
+  /// using the free Nominatim API. Returns null on any failure.
+  static Future<RoughPosition?> withAddress({
+    required double lat,
+    required double lng,
+    String lang = 'en',
+  }) async {
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/reverse'
+        '?lat=$lat&lon=$lng&format=json&accept-language=$lang',
+      );
+      final resp = await http
+          .get(uri, headers: {'User-Agent': 'SambaHealth/1.0'})
+          .timeout(const Duration(seconds: 8));
+      if (resp.statusCode != 200) return null;
+      final json = jsonDecode(resp.body) as Map<String, dynamic>;
+      final addr = json['address'] as Map<String, dynamic>?;
+      if (addr == null) return null;
+
+      final city = (addr['city'] ?? addr['town'] ?? addr['village'] ?? addr['municipality'] ?? '') as String;
+      final parts = <String>[
+        if (addr['road'] != null) addr['road'] as String,
+        if (addr['suburb'] != null) addr['suburb'] as String,
+        if (city.isNotEmpty) city,
+      ];
+      final address = parts.join(', ');
+      return RoughPosition(lat, lng, city: city, address: address);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Get current position with reverse geocoding in one call.
+  static Future<RoughPosition?> currentWithAddress({
+    bool prompt = true,
+    String lang = 'en',
+  }) async {
+    final pos = await current(prompt: prompt);
+    if (pos == null) return null;
+    final enriched = await withAddress(lat: pos.lat, lng: pos.lng, lang: lang);
+    if (enriched != null) {
+      _last = enriched;
+      return enriched;
+    }
+    return pos;
   }
 }
 

@@ -638,10 +638,14 @@ class SambaApi {
   Future<List<CareFacility>> listFacilities({
     String query = '',
     String kind = '',
+    double? lat,
+    double? lng,
   }) async {
     final params = <String, String>{
       if (query.trim().isNotEmpty) 'q': query.trim(),
       if (kind.trim().isNotEmpty) 'kind': kind.trim(),
+      if (lat != null) 'lat': lat.toStringAsFixed(6),
+      if (lng != null) 'lng': lng.toStringAsFixed(6),
     };
     final uri = Uri.parse(
       '$baseUrl/v1/care/facilities',
@@ -1113,6 +1117,7 @@ CareFacility careFacilityFromJson(Map<String, dynamic> json) {
     hours: json['hours'] as String? ?? '',
     waitMinutes: (json['waitMinutes'] as num?)?.toInt() ?? 0,
     acceptsWalkIn: json['acceptsWalkIn'] as bool? ?? false,
+    distanceKm: (json['distanceKm'] as num?)?.toDouble(),
   );
 }
 

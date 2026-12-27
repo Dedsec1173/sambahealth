@@ -592,6 +592,7 @@ class CareFacility {
     required this.hours,
     required this.waitMinutes,
     required this.acceptsWalkIn,
+    this.distanceKm,
   });
 
   final String id;
@@ -604,6 +605,7 @@ class CareFacility {
   final String hours;
   final int waitMinutes;
   final bool acceptsWalkIn;
+  final double? distanceKm;
 }
 
 class ThreadMessage {

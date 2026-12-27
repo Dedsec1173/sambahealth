@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/location.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -28,8 +29,20 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
   @override
   void initState() {
     super.initState();
+    _acquireLocationThenLoad();
+  }
+
+  Future<void> _acquireLocationThenLoad() async {
+    final pos = await LocationService.current(prompt: true);
+    if (pos != null && mounted) {
+      _lat = pos.lat;
+      _lng = pos.lng;
+    }
     _load();
   }
+
+  double? _lat;
+  double? _lng;
 
   @override
   void dispose() {
@@ -47,6 +60,8 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
       final facilities = await ref.read(walletProvider.notifier).searchFacilities(
             query: query,
             kind: _kind,
+            lat: _lat,
+            lng: _lng,
           );
       final doctors = await ref.read(walletProvider.notifier).searchDoctors(
             query: query,
@@ -174,7 +189,12 @@ class _FindCareScreenState extends ConsumerState<FindCareScreen> {
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '${l10n.specialtyLabel(_facilities[i].specialty)} · ${_facilities[i].city}',
+                              [
+                                l10n.specialtyLabel(_facilities[i].specialty),
+                                _facilities[i].city,
+                                if (_facilities[i].distanceKm != null)
+                                  '${_facilities[i].distanceKm!.toStringAsFixed(1)} km',
+                              ].join(' · '),
                               style: GoogleFonts.manrope(color: AppColors.muted),
                             ),
                             const SizedBox(height: 4),

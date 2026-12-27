@@ -93,7 +93,7 @@ export function securityHeaders({ production = false, html = false } = {}) {
       // Map cards load OpenStreetMap tiles directly; no other external image is allowed.
       "img-src 'self' data: blob: https://tile.openstreetmap.org",
       "font-src 'self' data:",
-      "connect-src 'self' https://tile.openstreetmap.org",
+      "connect-src 'self' https://tile.openstreetmap.org https://nominatim.openstreetmap.org",
       "worker-src 'self' blob:",
       "media-src 'self' blob:",
       "object-src 'none'",

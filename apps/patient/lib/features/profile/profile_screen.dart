@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import '../../core/config.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/biometric_service.dart';
+import '../../core/platform/location.dart';
 import '../../core/platform/web_notifications.dart';
 import '../../core/state/locale_controller.dart';
 import '../../core/state/session.dart';
@@ -67,6 +68,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   var _notifEnabled = false;
   var _biometricAvailable = false;
   var _biometricEnabled = false;
+  var _locating = false;
 
   @override
   void initState() {
@@ -83,6 +85,27 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       _biometricAvailable = available;
       _biometricEnabled = enabled;
     });
+  }
+
+  bool get _fr => Localizations.localeOf(context).languageCode == 'fr';
+
+  Future<void> _detectCity() async {
+    setState(() => _locating = true);
+    try {
+      final pos = await LocationService.currentWithAddress(
+        prompt: true,
+        lang: _fr ? 'fr' : 'en',
+      );
+      if (!mounted) return;
+      if (pos != null && pos.city != null && pos.city!.isNotEmpty) {
+        _city.text = pos.city!;
+        setState(() => _hint = pos.address);
+      } else if (LocationService.lastProblem.isNotEmpty) {
+        setState(() => _error = locationProblemText(LocationService.lastProblem, _fr));
+      }
+    } finally {
+      if (mounted) setState(() => _locating = false);
+    }
   }
 
   Future<void> _toggleBiometric(bool value) async {
@@ -511,6 +534,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 prefixIcon: const Icon(
                                   Icons.location_city_rounded,
                                 ),
+                                suffixIcon: _locating
+                                    ? const Padding(
+                                        padding: EdgeInsets.all(12),
+                                        child: SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(strokeWidth: 2),
+                                        ),
+                                      )
+                                    : IconButton(
+                                        tooltip: _fr ? 'Utiliser ma position' : 'Use my location',
+                                        onPressed: _busy ? null : _detectCity,
+                                        icon: const Icon(Icons.my_location_rounded, color: AppColors.forest),
+                                      ),
                               ),
                             ),
                             const SizedBox(height: 12),

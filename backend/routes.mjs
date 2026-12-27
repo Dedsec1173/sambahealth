@@ -7,6 +7,7 @@
  * before sending the 404 fallback.
  */
 import { normalizeCompanionActions } from "./companion.mjs";
+import { resolveOrigin, sortByDistance } from "./geo.mjs";
 import { sharedSignupThrottle } from "./shared-signup-throttle.mjs";
 import { decodeLabReport, matchExams, normalizeLabResult } from "./lab-catalog.mjs";
 import { parseLocalWhen } from "./care-network.mjs";
@@ -557,7 +558,9 @@ export function createRoutes(deps) {
     if (method === "GET" && path === "/v1/care/facilities") {
       const q = String(url.searchParams.get("q") || "").trim().toLowerCase();
       const kind = String(url.searchParams.get("kind") || "").trim().toLowerCase();
-      const items = careFacilities.filter((item) => {
+      const lat = url.searchParams.get("lat");
+      const lng = url.searchParams.get("lng");
+      let items = careFacilities.filter((item) => {
         if (kind && item.kind !== kind) return false;
         if (!q) return true;
         const haystack = [item.name, item.specialty, item.city, item.address, item.kind]
@@ -565,6 +568,8 @@ export function createRoutes(deps) {
           .toLowerCase();
         return haystack.includes(q);
       });
+      const origin = resolveOrigin({ lat, lng });
+      if (origin) items = sortByDistance(items, origin);
       send(res, 200, { facilities: items });
       return true;
     }
