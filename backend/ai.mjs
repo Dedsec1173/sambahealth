@@ -1078,7 +1078,7 @@ async function requestOnce({ url, body, config, fetchImpl, signal, stream, onDel
       } catch {
         detail = "";
       }
-      const limited = response.status === 429;
+      const limited = response.status === 429 || response.status === 503;
       // The patient sees this message, so it never carries the provider's raw
       // error; the detail goes to the server log instead.
       process.stderr.write(
