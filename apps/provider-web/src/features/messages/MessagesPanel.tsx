@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import {
   api,
@@ -55,6 +55,7 @@ export function MessagesPanel({
   // Report D11: the form used to send on the first click; this preview is the
   // one-step review before anything reaches the patient.
   const [reviewingSurvey, setReviewingSurvey] = useState(false);
+  const [surveyOpen, setSurveyOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const [proposeWhen, setProposeWhen] = useState("");
   const [confirmPropose, setConfirmPropose] = useState(false);
@@ -467,24 +468,15 @@ export function MessagesPanel({
               )}
             </div>
 
-            <div className="surveyComposer">
-              <div className="surveyComposerHead">
-                <strong>{t("messages.sendSurvey")}</strong>
-                <p className="muted">{t("messages.sendSurveyHint")}</p>
-              </div>
+            <div className="composerWrapper">
               {reviewingSurvey && selectedTemplate ? (
-                <div className="surveyReview">
+                <div className="surveyDropdown">
                   <strong>{t("messages.surveyReviewTitle")}</strong>
                   <p className="muted">{t("messages.surveyReviewHint")}</p>
                   <p className="surveyTitle">
                     {fr && selectedTemplate.titleFr
                       ? selectedTemplate.titleFr
                       : selectedTemplate.title}
-                  </p>
-                  <p className="muted surveyDesc">
-                    {fr && selectedTemplate.descriptionFr
-                      ? selectedTemplate.descriptionFr
-                      : selectedTemplate.description}
                   </p>
                   <ul className="surveyAnswers">
                     {selectedTemplate.questions.map((question) => (
@@ -500,7 +492,7 @@ export function MessagesPanel({
                   ) : null}
                   <div className="surveyReviewActions">
                     <button
-                      className="btn btnSecondary"
+                      className="btn btnGhost btnSmall"
                       type="button"
                       disabled={busy}
                       onClick={() => setReviewingSurvey(false)}
@@ -508,7 +500,7 @@ export function MessagesPanel({
                       {t("common.cancel")}
                     </button>
                     <button
-                      className="btn btnPrimary"
+                      className="btn btnPrimary btnSmall"
                       type="button"
                       disabled={busy}
                       onClick={() => void onSendSurvey()}
@@ -517,62 +509,65 @@ export function MessagesPanel({
                     </button>
                   </div>
                 </div>
-              ) : (
-                <>
-              <label className="fieldLabel">
-                {t("messages.surveyForm")}
-                <select
-                  className="field"
-                  value={selectedFormId}
-                  onChange={(e) => setSelectedFormId(e.target.value)}
-                >
-                  {templates.map((template) => (
-                    <option key={template.id} value={template.id}>
-                      {fr && template.titleFr ? template.titleFr : template.title}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {selectedTemplate ? (
-                <p className="muted surveyDesc">
-                  {fr && selectedTemplate.descriptionFr
-                    ? selectedTemplate.descriptionFr
-                    : selectedTemplate.description}
-                </p>
+              ) : surveyOpen ? (
+                <div className="surveyDropdown">
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <strong>{t("messages.sendSurvey")}</strong>
+                    <button className="btn btnGhost btnSmall" type="button" onClick={() => setSurveyOpen(false)}>✕</button>
+                  </div>
+                  <label className="fieldLabel">
+                    {t("messages.surveyForm")}
+                    <select
+                      className="field"
+                      value={selectedFormId}
+                      onChange={(e) => setSelectedFormId(e.target.value)}
+                    >
+                      {templates.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {fr && template.titleFr ? template.titleFr : template.title}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="fieldLabel">
+                    {t("messages.surveyNote")}
+                    <input
+                      className="field"
+                      value={surveyNote}
+                      onChange={(e) => setSurveyNote(e.target.value)}
+                      placeholder={t("messages.surveyNotePlaceholder")}
+                    />
+                  </label>
+                  <button
+                    className="btn btnPrimary btnSmall"
+                    type="button"
+                    disabled={busy || !selectedFormId}
+                    onClick={() => setReviewingSurvey(true)}
+                  >
+                    {t("messages.sendSurveyAction")}
+                  </button>
+                </div>
               ) : null}
-              <label className="fieldLabel">
-                {t("messages.surveyNote")}
-                <input
-                  className="field"
-                  value={surveyNote}
-                  onChange={(e) => setSurveyNote(e.target.value)}
-                  placeholder={t("messages.surveyNotePlaceholder")}
-                />
-              </label>
-              <button
-                className="btn btnSecondary"
-                type="button"
-                disabled={busy || !selectedFormId}
-                onClick={() => setReviewingSurvey(true)}
-              >
-                {t("messages.sendSurveyAction")}
-              </button>
-                </>
-              )}
-            </div>
 
-            <form className="composer" onSubmit={onSend}>
-              <textarea
-                className="field"
-                rows={3}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                placeholder={t("messages.composerPlaceholder")}
-              />
-              <button className="btn btnPrimary" type="submit" disabled={busy}>
-                {busy ? t("messages.sending") : t("messages.send")}
-              </button>
-            </form>
+              <form className="composer" onSubmit={onSend}>
+                <button
+                  className="composerPlusBtn"
+                  type="button"
+                  title={t("messages.sendSurvey")}
+                  onClick={(e: MouseEvent) => { e.preventDefault(); setSurveyOpen((v) => !v); }}
+                >+</button>
+                <textarea
+                  className="field"
+                  rows={2}
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  placeholder={t("messages.composerPlaceholder")}
+                />
+                <button className="btn btnPrimary" type="submit" disabled={busy}>
+                  {busy ? t("messages.sending") : t("messages.send")}
+                </button>
+              </form>
+            </div>
           </>
         )}
       </section>

@@ -1529,19 +1529,33 @@ label {
   opacity: 0.85;
 }
 
-.surveyComposer {
+.composerWrapper {
+  position: relative;
+  margin-top: 14px;
+}
+
+.surveyDropdown {
   display: grid;
   gap: 10px;
-  margin-top: 14px;
   padding: 14px;
   border-radius: 16px;
   background: #f1f8e9;
   border: 1px solid rgba(46, 125, 50, 0.16);
+  margin-bottom: 10px;
+  animation: slideUp 180ms ease;
 }
 
-.surveyComposerHead {
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.surveyDropdown .fieldLabel {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted, #6b7c8f);
 }
 
 .surveyReview {
@@ -1560,12 +1574,27 @@ label {
   margin-top: 4px;
 }
 
-.surveyComposer .fieldLabel {
-  display: grid;
-  gap: 6px;
-  font-size: 13px;
+.composerPlusBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid rgba(21, 101, 192, 0.25);
+  background: #fff;
+  color: var(--forest);
+  font-size: 22px;
   font-weight: 700;
-  color: var(--muted, #6b7c8f);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 160ms ease;
+  flex-shrink: 0;
+}
+
+.composerPlusBtn:hover {
+  background: var(--forest);
+  color: #fff;
+  border-color: var(--forest);
 }
 
 .surveyDesc {
@@ -1609,9 +1638,14 @@ label {
 }
 
 .composer {
-  display: grid;
+  display: flex;
+  align-items: flex-end;
   gap: 10px;
-  margin-top: 14px;
+}
+
+.composer .field {
+  flex: 1;
+  min-width: 0;
 }
 
 @media (max-width: 900px) {
