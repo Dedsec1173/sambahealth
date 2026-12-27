@@ -5,7 +5,7 @@ FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
-ARG FLUTTER_BUILD_STAMP=2026-12-27d-photos-declutter
+ARG FLUTTER_BUILD_STAMP=2026-12-27e
 RUN echo "build=$FLUTTER_BUILD_STAMP" && flutter config --no-analytics \
   && flutter pub get \
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
@@ -39,7 +39,7 @@ COPY apps/provider-web ./
 # Bump when the hosted /provider bundle must rebuild (inbox blank, SPA crashes).
 # 2026-10-21: force Railway rebuild — production still served index-CGaWdOVG.js
 # with unbound useTranslation that blanked /provider/messages.
-ARG PROVIDER_BUILD_STAMP=2026-10-21-messages-live
+ARG PROVIDER_BUILD_STAMP=2026-12-27-photos-consent
 ENV VITE_BASE=/provider/
 ENV VITE_PROVIDER_BUILD_STAMP=$PROVIDER_BUILD_STAMP
 RUN npm run build \
