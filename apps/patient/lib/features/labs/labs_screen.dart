@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import '../../core/platform/maps.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/location.dart';
+import '../../core/platform/pdf_receipt.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/map_view.dart';
@@ -894,6 +895,16 @@ class LabBookingCard extends StatelessWidget {
               ],
             ),
           ],
+          const SizedBox(height: 6),
+          OutlinedButton.icon(
+            onPressed: () => shareLabBookingPdf(
+              booking,
+              whenFormatted: when,
+              fr: fr,
+            ),
+            icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
+            label: Text(fr ? 'Reçu PDF' : 'PDF receipt'),
+          ),
         ],
       ),
     );

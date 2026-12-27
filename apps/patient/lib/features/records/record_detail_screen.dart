@@ -5,6 +5,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/pdf_receipt.dart';
 import '../../core/state/session.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/widgets/motion.dart';
@@ -214,6 +215,19 @@ class RecordDetailScreen extends ConsumerWidget {
                     Localizations.localeOf(context).languageCode == 'fr'
                         ? 'Demander à l\'assistant de m\'expliquer'
                         : 'Ask the companion to explain',
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              FadeSlideIn(
+                order: 6,
+                child: OutlinedButton.icon(
+                  onPressed: () => shareRecordPdf(event, fr: fr),
+                  icon: const Icon(Icons.picture_as_pdf_rounded, size: 20),
+                  label: Text(
+                    fr
+                        ? 'Télécharger le reçu PDF'
+                        : 'Download PDF receipt',
                   ),
                 ),
               ),
