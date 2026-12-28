@@ -3778,6 +3778,9 @@ export function createRoutes(deps) {
         wallet.patient.emergencyContactPhone,
       ).trim();
       const language = normalizeLanguage(pickText(body.language, wallet.patient.language || "en"));
+      const rawUsername = body.username != null
+        ? normalizeUsername(body.username)
+        : (wallet.patient.username || "");
       const allowedBlood = new Set(["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-", "Unknown"]);
       if (fullName.length < 3) {
         send(res, 400, { error: "Enter your full name." });
@@ -3786,6 +3789,17 @@ export function createRoutes(deps) {
       if (city.length < 2) {
         send(res, 400, { error: "Enter your city." });
         return true;
+      }
+      if (rawUsername && rawUsername !== (wallet.patient.username || "")) {
+        if (!/^[a-z0-9._-]{3,32}$/.test(rawUsername)) {
+          send(res, 400, { error: "Username must be 3–32 letters, numbers, dots or dashes." });
+          return true;
+        }
+        const taken = walletByUsername(rawUsername);
+        if (taken && taken !== wallet) {
+          send(res, 409, { error: "That username is already taken." });
+          return true;
+        }
       }
       if (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate)) {
         send(res, 400, { error: "Enter a valid date of birth." });
@@ -3812,6 +3826,7 @@ export function createRoutes(deps) {
       const patient = normalizePatientRecord({
         ...wallet.patient,
         fullName,
+        username: rawUsername,
         city,
         birthDate,
         bloodType,
@@ -3829,6 +3844,7 @@ export function createRoutes(deps) {
       syncCertificationValue(patient, "bloodType", bloodType);
       wallet.patient = patient;
       addLog(wallet, fullName, "Patient profile updated");
+      reindexUsernames();
       persist();
       send(res, 200, { patient: wallet.patient, ...walletPayload(wallet) });
       return true;

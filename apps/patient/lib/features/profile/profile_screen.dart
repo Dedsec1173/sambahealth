@@ -49,6 +49,7 @@ class ProfileScreen extends ConsumerStatefulWidget {
 
 class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   final _name = TextEditingController();
+  final _username = TextEditingController();
   final _city = TextEditingController();
   final _allergies = TextEditingController();
   final _conditions = TextEditingController();
@@ -180,6 +181,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void dispose() {
     _name.dispose();
+    _username.dispose();
     _city.dispose();
     _allergies.dispose();
     _conditions.dispose();
@@ -191,6 +193,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   void _seedFromPatient() {
     final patient = ref.read(patientProvider);
     _name.text = patient.fullName;
+    _username.text = patient.username;
     _city.text = patient.city;
     _allergies.text = patient.allergies.join(', ');
     _conditions.text = patient.conditions.join(', ');
@@ -270,6 +273,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   Future<void> _save() async {
     final name = _name.text.trim();
+    final uname = _username.text.trim();
     final city = _city.text.trim();
     final birth = _birthDate;
     if (name.length < 3) {
@@ -304,6 +308,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             emergencyContactPhone: _emergencyPhone.text.trim(),
             photoBase64: _photoBase64,
             clearPhoto: _clearPhoto,
+            username: uname.isNotEmpty ? uname : null,
           );
       if (!mounted) return;
       final queued = !ref.read(walletProvider).apiReachable;
@@ -459,6 +464,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               decoration: InputDecoration(
                                 labelText: l10n.profileFullName,
                                 prefixIcon: const Icon(Icons.person_rounded),
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _username,
+                              decoration: InputDecoration(
+                                labelText: l10n.profileUsername,
+                                prefixIcon: const Icon(Icons.alternate_email_rounded),
+                                hintText: _fr ? '3–32 caractères, lettres et chiffres' : '3–32 chars, letters & numbers',
                               ),
                             ),
                             const SizedBox(height: 12),

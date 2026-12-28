@@ -353,6 +353,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
     required String emergencyContactPhone,
     String? photoBase64,
     bool clearPhoto = false,
+    String? username,
   }) async {
     final patient = await _wallet.updateProfileOnApi(
       fullName: fullName,
@@ -366,6 +367,7 @@ class SessionNotifier extends StateNotifier<SessionState> {
       emergencyContactPhone: emergencyContactPhone,
       photoBase64: photoBase64,
       clearPhoto: clearPhoto,
+      username: username,
     );
     state = state.copyWith(fullName: patient.fullName);
     await _persist();
@@ -743,6 +745,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     required String emergencyContactPhone,
     String? photoBase64,
     bool clearPhoto = false,
+    String? username,
   }) async {
     if (!state.apiReachable) {
       final local = _localProfile(
@@ -775,6 +778,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
           if (photoBase64 != null && photoBase64.isNotEmpty)
             'photoBase64': photoBase64,
           if (clearPhoto) 'clearPhoto': true,
+          if (username != null) 'username': username,
         },
       );
       return local;
@@ -792,6 +796,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
       photoBase64: photoBase64,
       clearPhoto: clearPhoto,
       idempotencyKey: _uuid.v4(),
+      username: username,
     );
     _commit(
       state.copyWith(
@@ -1148,6 +1153,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
             photoBase64: item.payload['photoBase64'] as String?,
             clearPhoto: item.payload['clearPhoto'] == true,
             idempotencyKey: item.idempotencyKey,
+            username: item.payload['username'] as String?,
           );
         } else if (item.kind == 'message') {
           await _api.sendMessage(

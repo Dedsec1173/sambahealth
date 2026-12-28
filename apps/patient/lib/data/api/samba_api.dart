@@ -699,6 +699,7 @@ class SambaApi {
     String? photoBase64,
     bool clearPhoto = false,
     String? idempotencyKey,
+    String? username,
   }) async {
     final json = await _put('/v1/patient/profile', {
       'fullName': fullName,
@@ -712,6 +713,7 @@ class SambaApi {
       'emergencyContactPhone': emergencyContactPhone,
       'photoBase64': ?photoBase64,
       if (clearPhoto) 'clearPhoto': true,
+      if (username != null) 'username': username,
     }, idempotencyKey: idempotencyKey);
     return WalletPayload.fromJson(json);
   }
