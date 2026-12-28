@@ -83,7 +83,8 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         parentNavigatorKey: _rootKey,
         path: '/companion',
-        builder: (context, state) => const CompanionScreen(),
+        builder: (context, state) =>
+            CompanionScreen(initialPrompt: state.extra as String?),
       ),
       GoRoute(
         parentNavigatorKey: _rootKey,

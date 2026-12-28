@@ -11,7 +11,9 @@ import '../../core/widgets/widgets.dart';
 import 'companion_table.dart';
 
 class CompanionScreen extends ConsumerStatefulWidget {
-  const CompanionScreen({super.key});
+  const CompanionScreen({super.key, this.initialPrompt});
+
+  final String? initialPrompt;
 
   @override
   ConsumerState<CompanionScreen> createState() => _CompanionScreenState();
@@ -71,12 +73,20 @@ class _CompanionScreenState extends ConsumerState<CompanionScreen> {
     ),
   ];
 
+  bool _initialPromptSent = false;
+
   @override
   void initState() {
     super.initState();
-    // Load the persisted conversation + the honest engine status.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(companionProvider.notifier).open();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await ref.read(companionProvider.notifier).open();
+      if (!mounted) return;
+      final prompt = widget.initialPrompt;
+      if (prompt != null && prompt.isNotEmpty && !_initialPromptSent) {
+        _initialPromptSent = true;
+        _send(prompt);
+      }
     });
   }
 

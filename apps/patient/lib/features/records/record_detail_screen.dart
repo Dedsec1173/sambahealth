@@ -209,10 +209,13 @@ class RecordDetailScreen extends ConsumerWidget {
               FadeSlideIn(
                 order: 5,
                 child: FilledButton.icon(
-                  onPressed: () => context.go('/companion'),
+                  onPressed: () {
+                    final prompt = _buildExplainPrompt(event, fr);
+                    context.go('/companion', extra: prompt);
+                  },
                   icon: const Icon(Icons.auto_awesome_rounded, size: 20),
                   label: Text(
-                    Localizations.localeOf(context).languageCode == 'fr'
+                    fr
                         ? 'Demander à l\'assistant de m\'expliquer'
                         : 'Ask the companion to explain',
                   ),
@@ -239,6 +242,40 @@ class RecordDetailScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _buildExplainPrompt(HealthEvent event, bool fr) {
+  final kindLabel = switch (event.kind) {
+    RecordKind.visit => fr ? 'consultation' : 'visit',
+    RecordKind.prescription => fr ? 'ordonnance' : 'prescription',
+    RecordKind.lab => fr ? 'résultat de laboratoire' : 'lab result',
+    RecordKind.radiology => fr ? 'examen d\'imagerie' : 'radiology exam',
+    RecordKind.vaccine => fr ? 'vaccin' : 'vaccine',
+  };
+
+  final buf = StringBuffer();
+  if (fr) {
+    buf.writeln('Explique-moi cette $kindLabel en détail :');
+  } else {
+    buf.writeln('Explain this $kindLabel to me in detail:');
+  }
+  buf.writeln('${fr ? "Titre" : "Title"}: ${event.title}');
+  if (event.actor.isNotEmpty) {
+    buf.writeln('${fr ? "Praticien" : "Clinician"}: ${event.actor}');
+  }
+  if (event.facility.isNotEmpty) {
+    buf.writeln('${fr ? "Établissement" : "Facility"}: ${event.facility}');
+  }
+  if (event.summary.isNotEmpty) {
+    buf.writeln('${fr ? "Résumé" : "Summary"}: ${event.summary}');
+  }
+  if (event.details.isNotEmpty) {
+    buf.writeln(fr ? 'Résultats :' : 'Results:');
+    for (final entry in event.details.entries) {
+      buf.writeln('- ${entry.key}: ${entry.value}');
+    }
+  }
+  return buf.toString().trimRight();
 }
 
 /// One line of a record. A lab value such as "10.9 g/dL (ref 13–17) [low]"
