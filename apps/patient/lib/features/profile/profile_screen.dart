@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,7 +7,6 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/config.dart';
 import '../../core/l10n/l10n_ext.dart';
 import '../../core/platform/biometric_service.dart';
 import '../../core/platform/location.dart';
@@ -347,7 +345,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       'd MMMM yyyy',
       locale.languageCode,
     ).format(patient.birthDate);
-    final platformLabel = kIsWeb ? l10n.platformWeb : l10n.platformMobile;
     final previewUrl = _photoBase64 ?? (_clearPhoto ? '' : patient.photoUrl);
 
     return Scaffold(
@@ -797,14 +794,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: Column(
                     children: [
                       _InfoTile(
-                        icon: Icons.devices_rounded,
-                        tint: AppColors.mintSoft,
-                        color: AppColors.forest,
-                        title: l10n.client,
-                        subtitle: l10n.clientSubtitle(platformLabel),
-                      ),
-                      const Divider(height: 1, color: AppColors.line),
-                      _InfoTile(
                         icon: Icons.translate_rounded,
                         tint: AppColors.mintSoft,
                         color: AppColors.forest,
@@ -891,66 +880,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           color: AppColors.muted,
                         ),
                       ),
-                      const Divider(height: 1, color: AppColors.line),
-                      _InfoTile(
-                        icon: wallet.apiReachable
-                            ? Icons.cloud_done_rounded
-                            : Icons.cloud_off_rounded,
-                        tint: wallet.apiReachable
-                            ? AppColors.mintSoft
-                            : AppColors.claySoft,
-                        color: wallet.apiReachable
-                            ? AppColors.forest
-                            : AppColors.clay,
-                        title: wallet.apiReachable
-                            ? l10n.apiConnected
-                            : l10n.apiUnreachable,
-                        subtitle: wallet.apiBaseUrl,
-                        trailing: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              tooltip: l10n.retryConnection,
-                              onPressed: () =>
-                                  ref.read(walletProvider.notifier).probeApi(),
-                              icon: const Icon(Icons.refresh_rounded, size: 18),
-                            ),
-                            IconButton(
-                              tooltip: l10n.editApiUrl,
-                              onPressed: () =>
-                                  _editApiUrl(context, ref, wallet.apiBaseUrl),
-                              icon: const Icon(Icons.edit_rounded, size: 18),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const SizedBox(height: 14),
-              FadeSlideIn(
-                order: 3,
-                child: SambaCard(
-                  child: Row(
-                    children: [
-                      const IconTile(
-                        icon: Icons.info_rounded,
-                        tint: AppColors.mintSoft,
-                        color: AppColors.forest,
-                        size: 40,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(
-                          l10n.buildInfo,
-                          style: GoogleFonts.manrope(
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.ink,
-                            fontSize: 13.5,
-                          ),
-                        ),
-                      ),
                     ],
                   ),
                 ),
@@ -999,112 +928,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     );
   }
 
-  Future<void> _editApiUrl(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) async {
-    final controller = TextEditingController(text: current);
-    final saved = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.cream,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (context) {
-        final l10n = context.l10n;
-        return Padding(
-          padding: EdgeInsets.fromLTRB(
-            22,
-            18,
-            22,
-            22 + MediaQuery.viewInsetsOf(context).bottom,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.connectTitle,
-                style: GoogleFonts.fraunces(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.ink,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                l10n.connectBody,
-                style: GoogleFonts.manrope(
-                  color: AppColors.muted,
-                  height: 1.45,
-                ),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: controller,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(
-                  labelText: l10n.connectApiBase,
-                  hintText: kProductionApiUrl,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        final base = Uri.base;
-                        final host =
-                            base.hasPort && base.port != 80 && base.port != 443
-                            ? '${base.scheme}://${base.host}:${base.port}'
-                            : '${base.scheme}://${base.host}';
-                        Navigator.pop(context, host);
-                      },
-                      child: Text(l10n.connectUseSite),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: FilledButton(
-                      onPressed: () => Navigator.pop(
-                        context,
-                        kProductionApiUrl,
-                      ),
-                      child: Text(l10n.connectProduction),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, controller.text.trim()),
-                child: Text(l10n.connectSaveSync),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-    controller.dispose();
-    if (saved == null || saved.isEmpty || !context.mounted) return;
-    final uri = Uri.tryParse(saved);
-    if (uri != null && uri.scheme == 'http' && uri.host != 'localhost' && uri.host != '10.0.2.2') {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.connectHttpsOnly)),
-      );
-      return;
-    }
-    await ref.read(walletProvider.notifier).setApiBaseUrl(saved);
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(
-      SnackBar(content: Text(context.l10n.connectApiSet(saved))),
-    );
-  }
 }
 
 /// Phone/email verification card with live state from the wallet payload.
