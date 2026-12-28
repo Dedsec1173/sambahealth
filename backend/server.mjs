@@ -206,7 +206,7 @@ const SEED_DEMO = String(process.env.SEED_DEMO || "false").toLowerCase() === "tr
 const DEMO_CLINICIANS = String(process.env.DEMO_CLINICIANS ?? "false").toLowerCase() === "true";
 const PIN_PEPPER = process.env.PIN_PEPPER || DEFAULT_PIN_PEPPER;
 const OTP_TTL_MS = Number(process.env.OTP_TTL_MS || 10 * 60 * 1000);
-const AVATAR_MAX_BYTES = 900 * 1024;
+const AVATAR_MAX_BYTES = 5 * 1024 * 1024;
 // Phase 2 / P0-09: avatars go to S3-compatible storage when configured; the
 // local media directory remains the zero-config development fallback.
 const S3_MEDIA = createS3Client({ config: loadS3Config() });

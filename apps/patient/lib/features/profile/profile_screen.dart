@@ -239,14 +239,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     if (file == null) return;
     var bytes = await file.readAsBytes();
     bytes = await compressImageBytes(bytes, maxDim: 900, quality: 80);
-    if (bytes.length > 900 * 1024) {
+    if (bytes.length > 5 * 1024 * 1024) {
       setState(() => _error = _fr
-          ? 'Photo trop volumineuse (max 900 Ko). Essayez une photo plus petite.'
-          : 'Photo too large (max 900 KB). Try a smaller photo.');
+          ? 'Photo trop volumineuse (max 5 Mo). Essayez une photo plus petite.'
+          : 'Photo too large (max 5 MB). Try a smaller photo.');
       return;
     }
-    final isCompressed = !file.name.toLowerCase().endsWith('.png');
-    final mime = isCompressed ? 'image/jpeg' : (file.mimeType ?? 'image/jpeg');
+    final mime = file.mimeType ?? 'image/jpeg';
     setState(() {
       _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
       _clearPhoto = false;

@@ -14,21 +14,33 @@ Future<Uint8List> compressImageBytes(Uint8List bytes,
       final img = web.HTMLImageElement();
       final loaded = Completer<void>();
 
-      img.onload = ((web.Event e) {
-        if (!loaded.isCompleted) loaded.complete();
-      }).toJS;
-      img.onerror = ((web.Event e) {
-        if (!loaded.isCompleted) {
-          loaded.completeError('Failed to load image');
-        }
-      }).toJS;
+      img.addEventListener(
+        'load',
+        ((web.Event e) {
+          if (!loaded.isCompleted) loaded.complete();
+        }).toJS,
+      );
+      img.addEventListener(
+        'error',
+        ((web.Event e) {
+          if (!loaded.isCompleted) {
+            loaded.completeError('load failed');
+          }
+        }).toJS,
+      );
 
       img.src = url;
-      await loaded.future;
+
+      await loaded.future.timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => throw TimeoutException('image load timeout'),
+      );
 
       var w = img.naturalWidth;
       var h = img.naturalHeight;
-      if (w <= maxDim && h <= maxDim && bytes.length <= 900 * 1024) {
+      if (w == 0 || h == 0) return bytes;
+
+      if (w <= maxDim && h <= maxDim && bytes.length <= 5 * 1024 * 1024) {
         return bytes;
       }
 
@@ -44,9 +56,10 @@ Future<Uint8List> compressImageBytes(Uint8List bytes,
         }
       }
 
-      final canvas = web.document.createElement('canvas') as web.HTMLCanvasElement
-        ..width = w
-        ..height = h;
+      final canvas =
+          web.document.createElement('canvas') as web.HTMLCanvasElement
+            ..width = w
+            ..height = h;
       final ctx = canvas.getContext('2d')! as web.CanvasRenderingContext2D;
       ctx.drawImage(img, 0, 0, w, h);
 
