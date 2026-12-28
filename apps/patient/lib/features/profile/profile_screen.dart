@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/l10n/l10n_ext.dart';
+import '../../core/platform/image_compress.dart';
 import '../../core/platform/biometric_service.dart';
 import '../../core/platform/location.dart';
 import '../../core/platform/web_notifications.dart';
@@ -236,14 +237,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       imageQuality: 82,
     );
     if (file == null) return;
-    final bytes = await file.readAsBytes();
+    var bytes = await file.readAsBytes();
+    bytes = await compressImageBytes(bytes, maxDim: 900, quality: 80);
     if (bytes.length > 900 * 1024) {
-      setState(() => _error = context.l10n.profilePhotoTooLarge);
+      setState(() => _error = _fr
+          ? 'Photo trop volumineuse (max 900 Ko). Essayez une photo plus petite.'
+          : 'Photo too large (max 900 KB). Try a smaller photo.');
       return;
     }
-    final mime =
-        file.mimeType ??
-        (file.name.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg');
+    final isCompressed = !file.name.toLowerCase().endsWith('.png');
+    final mime = isCompressed ? 'image/jpeg' : (file.mimeType ?? 'image/jpeg');
     setState(() {
       _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
       _clearPhoto = false;
