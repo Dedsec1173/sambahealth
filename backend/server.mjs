@@ -620,6 +620,7 @@ const {
   ALLOWED_ORIGINS,
   ensureMediaErasures,
   retryMediaErasures,
+  storeSync,
 });
 const {
   appendCompanionTurn,
@@ -1273,6 +1274,9 @@ function clinicianPublic(clinician) {
     licenseNumber: clinician.licenseNumber || "",
     facility: clinician.facility || "",
     city: clinician.city || "",
+    address: clinician.address || "",
+    latitude: clinician.latitude ?? null,
+    longitude: clinician.longitude ?? null,
     phone: clinician.phone || "",
     email: clinician.email || "",
     yearsExperience: Number(clinician.yearsExperience || 0),

@@ -21,6 +21,9 @@ export function ProfilePage() {
     specialty: profile?.specialty || "",
     facility: profile?.facility || user?.facility || "",
     city: profile?.city || "",
+    address: profile?.address || "",
+    latitude: String(profile?.latitude ?? ""),
+    longitude: String(profile?.longitude ?? ""),
     phone: profile?.phone || "",
     email: profile?.email || "",
     licenseNumber: profile?.licenseNumber || "",
@@ -28,6 +31,7 @@ export function ProfilePage() {
     languages: (profile?.languages || []).join(", "),
     bio: profile?.bio || "",
   });
+  const [locBusy, setLocBusy] = useState(false);
   const [photoBase64, setPhotoBase64] = useState<string | null>(null);
   const [clearPhoto, setClearPhoto] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -58,8 +62,8 @@ export function ProfilePage() {
 
   async function onPickPhoto(file: File | null) {
     if (!file) return;
-    if (file.size > 900 * 1024) {
-      setError("Choose a photo under 900 KB.");
+    if (file.size > 5 * 1024 * 1024) {
+      setError("Choose a photo under 5 MB.");
       return;
     }
     try {
@@ -123,6 +127,57 @@ export function ProfilePage() {
     }
   }
 
+  async function onUpdateLocation() {
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by your browser.");
+      return;
+    }
+    setLocBusy(true);
+    setError(null);
+    try {
+      const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+        navigator.geolocation.getCurrentPosition(resolve, reject, {
+          enableHighAccuracy: true,
+          timeout: 15000,
+        }),
+      );
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+      let address = "";
+      let city = form.city;
+      try {
+        const resp = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=fr`,
+          { headers: { "User-Agent": "SambaHealth/1.0" } },
+        );
+        if (resp.ok) {
+          const data = await resp.json();
+          address = data.display_name || "";
+          city =
+            data.address?.city ||
+            data.address?.town ||
+            data.address?.village ||
+            data.address?.municipality ||
+            city;
+        }
+      } catch {
+        // reverse geocoding failed — keep coordinates only
+      }
+      setForm((c) => ({
+        ...c,
+        latitude: String(lat),
+        longitude: String(lng),
+        address: address || c.address,
+        city: city || c.city,
+      }));
+      setHint("Location updated — save to apply.");
+    } catch (err) {
+      setError(err instanceof GeolocationPositionError ? err.message : "Could not get your location.");
+    } finally {
+      setLocBusy(false);
+    }
+  }
+
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
@@ -131,6 +186,8 @@ export function ProfilePage() {
     const message = await updateProfile({
       ...form,
       yearsExperience: Number(form.yearsExperience || 0),
+      latitude: form.latitude ? Number(form.latitude) : null,
+      longitude: form.longitude ? Number(form.longitude) : null,
       languages: form.languages
         .split(/[,;\n]/)
         .map((item) => item.trim())
@@ -261,6 +318,46 @@ export function ProfilePage() {
               required
             />
           </label>
+          <label className="span2">
+            Address
+            <input
+              className="field"
+              value={form.address}
+              onChange={(e) => setForm((c) => ({ ...c, address: e.target.value }))}
+              placeholder="Full address"
+            />
+          </label>
+          <label>
+            Latitude
+            <input
+              className="field"
+              value={form.latitude}
+              onChange={(e) => setForm((c) => ({ ...c, latitude: e.target.value }))}
+              placeholder="e.g. 5.9631"
+              readOnly
+            />
+          </label>
+          <label>
+            Longitude
+            <input
+              className="field"
+              value={form.longitude}
+              onChange={(e) => setForm((c) => ({ ...c, longitude: e.target.value }))}
+              placeholder="e.g. 10.1591"
+              readOnly
+            />
+          </label>
+          <div className="span2">
+            <button
+              className="btn btnPrimary btnSmall"
+              type="button"
+              onClick={() => void onUpdateLocation()}
+              disabled={locBusy}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+            >
+              📍 {locBusy ? "Locating…" : "Update my location"}
+            </button>
+          </div>
           <label>
             Phone
             <input

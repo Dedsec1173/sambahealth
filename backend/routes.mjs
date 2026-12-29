@@ -3292,6 +3292,9 @@ export function createRoutes(deps) {
             ? clinician.languages
             : [];
       const bio = pickText(body.bio, clinician.bio || "").trim();
+      const address = pickText(body.address, clinician.address || "").trim();
+      const latitude = body.latitude != null ? Number(body.latitude) : (clinician.latitude ?? null);
+      const longitude = body.longitude != null ? Number(body.longitude) : (clinician.longitude ?? null);
       if (fullName.length < 3) {
         send(res, 400, { error: "Enter your full name." });
         return true;
@@ -3330,6 +3333,9 @@ export function createRoutes(deps) {
       clinician.yearsExperience = Number.isFinite(yearsExperience) ? yearsExperience : 0;
       clinician.languages = languages;
       clinician.bio = bio;
+      clinician.address = address;
+      clinician.latitude = Number.isFinite(latitude) ? latitude : null;
+      clinician.longitude = Number.isFinite(longitude) ? longitude : null;
       clinician.photoUrl = photoUrl;
       persist();
       send(res, 200, { profile: clinicianPublic(clinician) });

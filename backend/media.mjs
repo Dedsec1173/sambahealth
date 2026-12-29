@@ -5,7 +5,8 @@ import { extname, join, normalize } from 'node:path';
 
 /**
  * Avatar upload, media erasure and the /media route (P1-14).
- * S3 is optional; the local media directory remains the zero-config fallback.
+ * Storage priority: MongoDB > S3 > local filesystem.
+ * MongoDB storage survives Render redeploys; local files do not.
  */
 export function createMedia({
   persist,
@@ -19,7 +20,12 @@ export function createMedia({
   ALLOWED_ORIGINS,
   ensureMediaErasures,
   retryMediaErasures,
+  storeSync,
 }) {
+  function avatarCollection() {
+    return storeSync?.collectionFor?.('avatars') ?? null;
+  }
+
   async function saveAvatarFile(kind, id, dataUrl) {
     const raw = String(dataUrl || '').trim();
     const match = raw.match(/^data:(image\/(png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/i);
@@ -37,7 +43,7 @@ export function createMedia({
       return { ok: false, error: 'That photo file looks empty.' };
     }
     if (buffer.length > AVATAR_MAX_BYTES) {
-      return { ok: false, error: 'Choose a photo under 900 KB.' };
+      return { ok: false, error: 'Choose a photo under 5 MB.' };
     }
     const safeKind =
       String(kind || 'user')
@@ -49,12 +55,34 @@ export function createMedia({
         .slice(0, 64) || 'user';
     const filename = `${safeId}.${subtype === 'jpeg' ? 'jpg' : subtype}`;
     const key = `avatars/${safeKind}/${filename}`;
+    const contentType = `image/${subtype}`;
+
+    // Priority 1: MongoDB (persists across Render redeploys)
+    const col = avatarCollection();
+    if (col) {
+      try {
+        await col.updateOne(
+          { _id: key },
+          { $set: { _id: key, data: buffer.toString('base64'), contentType, updatedAt: new Date() } },
+          { upsert: true },
+        );
+        return {
+          ok: true,
+          key,
+          photoUrl: `/media/${key}?v=${Date.now()}`,
+        };
+      } catch (error) {
+        process.stderr.write(`[media] MongoDB avatar save failed: ${error?.message || error}\n`);
+      }
+    }
+
+    // Priority 2: S3
     if (S3_MEDIA.configured) {
       try {
         const uploaded = await S3_MEDIA.putObject({
           key,
           body: buffer,
-          contentType: `image/${subtype}`,
+          contentType,
         });
         if (!uploaded.ok) return { ok: false, error: 'Photo storage is unavailable. Try again.' };
         return {
@@ -66,6 +94,8 @@ export function createMedia({
         return { ok: false, error: 'Photo storage is unavailable. Try again.' };
       }
     }
+
+    // Priority 3: local filesystem (dev fallback)
     const dir = join(MEDIA_ROOT, 'avatars', safeKind);
     mkdirSync(dir, { recursive: true });
     const abs = join(dir, filename);
@@ -94,15 +124,20 @@ export function createMedia({
     }
   }
 
-  /**
-   * Remove the patient's avatar before the wallet row disappears (L-26).
-   * Best effort: a provider error is reported, not raised, so account deletion
-   * still completes. The local file is removed even when S3 is configured so a
-   * storage migration cannot leave a copy behind.
-   */
   async function eraseMediaKey(key) {
     if (!key) return { key: '', erased: false, error: '' };
     const errors = [];
+
+    // Remove from MongoDB
+    const col = avatarCollection();
+    if (col) {
+      try {
+        await col.deleteOne({ _id: key });
+      } catch (error) {
+        errors.push(error?.message || 'MongoDB avatar delete failed.');
+      }
+    }
+
     if (S3_MEDIA.configured) {
       try {
         const result = await S3_MEDIA.deleteObject(key);
@@ -146,6 +181,30 @@ export function createMedia({
   async function serveMedia(req, res, urlPath) {
     const relative = decodeURIComponent(String(urlPath || '').replace(/^\/media\/?/, ''));
     if (!relative || relative.includes('\0') || relative.includes('..')) return false;
+
+    // Priority 1: MongoDB
+    const col = avatarCollection();
+    if (col && relative.startsWith('avatars/')) {
+      try {
+        const doc = await col.findOne({ _id: relative });
+        if (doc?.data) {
+          const body = Buffer.from(doc.data, 'base64');
+          res.writeHead(200, {
+            'Content-Type': doc.contentType || 'image/jpeg',
+            'Content-Length': body.length,
+            'Cache-Control': 'private, max-age=86400',
+            ...securityHeaders({ production: PRODUCTION }),
+            ...corsHeaders(req, ALLOWED_ORIGINS),
+          });
+          res.end(body);
+          return true;
+        }
+      } catch (error) {
+        process.stderr.write(`[media] MongoDB avatar read failed: ${error?.message || error}\n`);
+      }
+    }
+
+    // Priority 2: local filesystem
     const abs = normalize(join(MEDIA_ROOT, relative));
     const root = normalize(MEDIA_ROOT);
     if (abs === root || abs.startsWith(root + '/') || abs.startsWith(root + '\\')) {
@@ -163,6 +222,8 @@ export function createMedia({
         return true;
       }
     }
+
+    // Priority 3: S3
     if (S3_MEDIA.configured) {
       try {
         const object = await S3_MEDIA.getObject(relative);

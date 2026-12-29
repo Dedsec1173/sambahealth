@@ -1401,6 +1401,11 @@ function createMongoBackend({ uri, dbName, debounceMs, maxFlushIntervalMs, log }
       return Boolean(inFlight && inFlight.has(String(id)));
     },
 
+    collectionFor(name) {
+      if (!connected || !db) return null;
+      return db.collection(name);
+    },
+
     describe() {
       return {
         mode: "mongo",
