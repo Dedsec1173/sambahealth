@@ -242,8 +242,9 @@ async function sendViaAfricastalking({ toE164: to, message }) {
     message,
   });
   if (AT_SENDER_ID) params.set("from", AT_SENDER_ID);
+  const host = AT_USERNAME === "sandbox" ? "api.sandbox.africastalking.com" : "api.africastalking.com";
   const result = await postJson(
-    "https://api.africastalking.com/version1/messaging",
+    `https://${host}/version1/messaging`,
     {
       apiKey: AT_API_KEY,
       "Content-Type": "application/x-www-form-urlencoded",

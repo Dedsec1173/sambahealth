@@ -179,6 +179,7 @@ export function createAuthentication({
         ...(result.smsError
           ? { smsIssue: smsIssueCode(result.smsError), smsProvider: result.smsProvider }
           : {}),
+        ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
       };
     }
     return {
@@ -198,6 +199,7 @@ export function createAuthentication({
             fallbackFrom: 'phone',
           }
         : {}),
+      ...(AUTH_OTP_ECHO ? { devOtp: code } : {}),
     };
   }
 
