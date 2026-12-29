@@ -436,7 +436,7 @@ const demoPatient = {
   fullName: "Amina Fouda",
   username: "amina",
   phone: "+237 6 77 12 44 08",
-  email: "amina@samba.health",
+  email: "crugerstark@gmail.com",
   birthDate: "1992-03-18",
   city: "Douala",
   bloodType: "O+",
