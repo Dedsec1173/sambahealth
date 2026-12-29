@@ -1,12 +1,14 @@
 # Samba Health on Railway: API + patient web + provider portal
 # Build Flutter web + Vite provider, then serve both from the Node API.
 
-FROM ghcr.io/cirruslabs/flutter:3.44.0 AS web
+FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
-# Print source fingerprint so build logs prove whether source changed.
-RUN echo "SOURCE HASH: $(find lib -type f -name '*.dart' | sort | xargs cat | md5sum)" \
+# pdf/printing are mobile-only (conditional imports); remove them so
+# flutter pub get can resolve cleanly on this SDK version.
+RUN sed -i '/^  pdf:/d; /^  printing:/d' pubspec.yaml \
+  && echo "SOURCE HASH: $(find lib -type f -name '*.dart' | sort | xargs cat | md5sum)" \
   && echo "BUILD_VERSION: $(cat .build-version)" \
   && echo "BUILD_TIME: $(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   && flutter config --no-analytics \
