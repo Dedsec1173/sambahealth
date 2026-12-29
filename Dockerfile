@@ -1,7 +1,7 @@
 # Samba Health on Railway: API + patient web + provider portal
 # Build Flutter web + Vite provider, then serve both from the Node API.
 
-FROM ghcr.io/cirruslabs/flutter:3.35.5 AS web
+FROM ghcr.io/cirruslabs/flutter:3.44.0 AS web
 WORKDIR /src
 COPY apps/patient ./apps/patient
 WORKDIR /src/apps/patient
