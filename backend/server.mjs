@@ -1900,6 +1900,7 @@ const routeRequest = createRoutes({
   normalizeTimeOff,
   normalizeUsername,
   normalizeWindow,
+  notifyProviderStatus,
   observability,
   openSlotsFor,
   OTP_TTL_MS,

@@ -160,6 +160,7 @@ export function createRoutes(deps) {
     normalizeTimeOff,
     normalizeUsername,
     normalizeWindow,
+    notifyProviderStatus,
     observability,
     openSlotsFor,
     OTP_TTL_MS,
@@ -291,6 +292,7 @@ export function createRoutes(deps) {
         providerBundle: existsSync(join(PROVIDER_WEB_ROOT, "index.html")),
         providerBuildStamp,
         flutterBuildInfo: (() => { try { return JSON.parse(readFileSync(join(WEB_ROOT, "build-info.json"), "utf8")); } catch { return null; } })(),
+        notify: typeof notifyProviderStatus === "function" ? notifyProviderStatus() : "unavailable",
       });
       return true;
     }
