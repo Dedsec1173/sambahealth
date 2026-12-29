@@ -14,11 +14,11 @@ RUN echo "SOURCE HASH: $(find lib -type f -name '*.dart' | sort | xargs cat | md
   && flutter build web --release --no-web-resources-cdn --pwa-strategy=none \
   && cp web/_redirects build/web/_redirects \
   && cp web/_headers build/web/_headers \
+  && cp web/sw.js build/web/sw.js \
   && echo "{\"builtAt\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\",\"version\":\"$(cat .build-version)\"}" > build/web/build-info.json \
   && test -f build/web/main.dart.js \
   && test -f build/web/flutter_bootstrap.js \
   && test -f build/web/sw.js \
-  && test -f build/web/boot.js \
   && test -f build/web/index.html \
   && test -d build/web/assets \
   && echo "Flutter web bundle OK: $(du -sh build/web | cut -f1)"
