@@ -3829,10 +3829,12 @@ export function createRoutes(deps) {
         photoUrl = "";
         photoKey = "";
       }
+      const email = pickText(body.email, wallet.patient.email || "").trim();
       const patient = normalizePatientRecord({
         ...wallet.patient,
         fullName,
         username: rawUsername,
+        email,
         city,
         birthDate,
         bloodType,
