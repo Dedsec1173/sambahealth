@@ -287,9 +287,9 @@ class _HeartbeatHeart extends StatelessWidget {
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                     colors: [
-                      Color(0xFFFFFFFF),
-                      Color(0xFFE3F2FD),
-                      Color(0xFF81D4FA),
+                      Color(0xFFFF5252),
+                      Color(0xFFE53935),
+                      Color(0xFFB71C1C),
                     ],
                   ).createShader(bounds);
                 },
