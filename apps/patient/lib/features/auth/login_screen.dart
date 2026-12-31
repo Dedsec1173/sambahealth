@@ -136,19 +136,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         _step = _LoginStep.otp;
         _code.clear();
         _busy = false;
-        _hint = challenge.devOtp.isNotEmpty
-            ? (challenge.via == 'emergency'
-                ? l10n.loginCodeSentEmergencyDev(
-                    challenge.maskedDest,
-                    challenge.devOtp,
-                  )
-                : l10n.loginCodeSentDev(
-                    challenge.maskedDest,
-                    challenge.devOtp,
-                  ))
-            : (challenge.via == 'emergency'
+        _hint = challenge.via == 'emergency'
                 ? l10n.loginCodeSentEmergency(challenge.maskedDest)
-                : l10n.loginCodeSent(challenge.maskedDest));
+                : l10n.loginCodeSent(challenge.maskedDest);
       });
     } catch (error) {
       if (!mounted) return;

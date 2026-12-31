@@ -103,7 +103,6 @@ class _VerificationSheetState extends ConsumerState<VerificationSheet> {
       setState(() {
         _challenge = challenge;
         _sending = false;
-        _hint = context.l10n.verifyCodeSentTo(challenge.maskedDest);
       });
       _startCooldown();
     } catch (error) {
@@ -181,16 +180,6 @@ class _VerificationSheetState extends ConsumerState<VerificationSheet> {
               counterText: '',
             ),
           ),
-          if (_challenge?.devOtp.isNotEmpty ?? false) ...[
-            const SizedBox(height: 6),
-            Text(
-              'Dev code: ${_challenge!.devOtp}',
-              style: GoogleFonts.manrope(
-                color: AppColors.muted,
-                fontSize: 12,
-              ),
-            ),
-          ],
           if (_hint != null) ...[
             const SizedBox(height: 8),
             Text(

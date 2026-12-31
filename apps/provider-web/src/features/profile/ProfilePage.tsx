@@ -92,8 +92,7 @@ export function ProfilePage() {
       };
       setVerifyOpen(true);
       setVerifyHint(
-        `Code sent to ${data.maskedDest || "your email"}.` +
-          (data.devOtp ? ` Dev code: ${data.devOtp}` : ""),
+        `Code sent to ${data.maskedDest || "your email"}.`,
       );
     } catch (err) {
       setVerifyError(err instanceof Error ? err.message : "Could not send the code.");
