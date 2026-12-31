@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -654,15 +655,25 @@ class PatientAvatar extends StatelessWidget {
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.medium,
               )
-            : Image.network(
-                url,
-                fit: BoxFit.cover,
-                filterQuality: FilterQuality.medium,
-                errorBuilder: (context, error, stackTrace) => Image.asset(
-                  AppImages.avatar,
-                  fit: BoxFit.cover,
-                ),
-              ),
+            : url.startsWith('data:')
+                ? Image.memory(
+                    base64Decode(url.split(',').last),
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (context, error, stackTrace) => Image.asset(
+                      AppImages.avatar,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : Image.network(
+                    url,
+                    fit: BoxFit.cover,
+                    filterQuality: FilterQuality.medium,
+                    errorBuilder: (context, error, stackTrace) => Image.asset(
+                      AppImages.avatar,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
       ),
     );
   }

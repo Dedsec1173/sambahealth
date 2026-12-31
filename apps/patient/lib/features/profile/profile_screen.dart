@@ -229,28 +229,35 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _pickPhoto() async {
-    final picker = ImagePicker();
-    final file = await picker.pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 900,
-      maxHeight: 900,
-      imageQuality: 82,
-    );
-    if (file == null) return;
-    var bytes = await file.readAsBytes();
-    bytes = await compressImageBytes(bytes, maxDim: 900, quality: 80);
-    if (bytes.length > 5 * 1024 * 1024) {
+    try {
+      final picker = ImagePicker();
+      final file = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 900,
+        maxHeight: 900,
+        imageQuality: 82,
+      );
+      if (file == null) return;
+      var bytes = await file.readAsBytes();
+      bytes = await compressImageBytes(bytes, maxDim: 900, quality: 80);
+      if (bytes.length > 5 * 1024 * 1024) {
+        setState(() => _error = _fr
+            ? 'Photo trop volumineuse (max 5 Mo). Essayez une photo plus petite.'
+            : 'Photo too large (max 5 MB). Try a smaller photo.');
+        return;
+      }
+      final mime = file.mimeType ?? 'image/jpeg';
+      setState(() {
+        _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
+        _clearPhoto = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
       setState(() => _error = _fr
-          ? 'Photo trop volumineuse (max 5 Mo). Essayez une photo plus petite.'
-          : 'Photo too large (max 5 MB). Try a smaller photo.');
-      return;
+          ? 'Impossible de charger la photo. Réessayez.'
+          : 'Could not load photo. Please try again.');
     }
-    final mime = file.mimeType ?? 'image/jpeg';
-    setState(() {
-      _photoBase64 = 'data:$mime;base64,${base64Encode(bytes)}';
-      _clearPhoto = false;
-      _error = null;
-    });
   }
 
   /// Opens the verification bottom sheet and refreshes the wallet on success.
