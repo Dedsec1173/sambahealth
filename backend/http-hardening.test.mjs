@@ -106,7 +106,7 @@ test("security headers include HSTS in production and CSP only for HTML", () => 
   assert.doesNotMatch(html["Content-Security-Policy"], /script-src[^;]*'unsafe-inline'/);
   assert.match(html["Content-Security-Policy"], /script-src 'self' 'wasm-unsafe-eval'/);
   assert.match(html["Content-Security-Policy"], /img-src 'self' data: blob: https:\/\/tile\.openstreetmap\.org/);
-  assert.match(html["Content-Security-Policy"], /connect-src 'self' https:\/\/tile\.openstreetmap\.org/);
+  assert.match(html["Content-Security-Policy"], /connect-src 'self' blob: https:\/\/tile\.openstreetmap\.org/);
   assert.equal(html["Strict-Transport-Security"], undefined);
 });
 
