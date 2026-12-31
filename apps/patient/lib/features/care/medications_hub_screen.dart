@@ -145,8 +145,8 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
     final meds = wallet.records
         .where((item) =>
             item.kind == RecordKind.prescription &&
-            (item.meta['status'] ?? '').toString().toLowerCase() != 'stopped' &&
-            (item.meta['status'] ?? '').toString().toLowerCase() != 'removed')
+            (item.details['Status'] ?? '').toLowerCase() != 'stopped' &&
+            (item.details['Status'] ?? '').toLowerCase() != 'removed')
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     final refills = wallet.refillRequests;
