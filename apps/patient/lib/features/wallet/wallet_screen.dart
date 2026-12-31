@@ -706,7 +706,10 @@ class _PulseCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final visits = records.where((item) => item.kind == RecordKind.visit).length;
-    final meds = records.where((item) => item.kind == RecordKind.prescription).length;
+    final meds = records.where((item) =>
+        item.kind == RecordKind.prescription &&
+        (item.meta['status'] ?? '').toString().toLowerCase() != 'stopped' &&
+        (item.meta['status'] ?? '').toString().toLowerCase() != 'removed').length;
     final labs = records.where((item) => item.kind == RecordKind.lab).length;
     final radiology =
         records.where((item) => item.kind == RecordKind.radiology).length;

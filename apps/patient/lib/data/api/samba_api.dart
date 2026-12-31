@@ -954,7 +954,7 @@ PatientProfile patientFromJson(Map<String, dynamic> json) {
         ? DateTime.tryParse('${json['birthDate']}') ?? DateTime(1990, 1, 1)
         : DateTime(1990, 1, 1),
     city: json['city'] as String? ?? '',
-    bloodType: json['bloodType'] as String? ?? 'O+',
+    bloodType: json['bloodType'] as String? ?? 'Unknown',
     heightCm: asDouble(json['heightCm']),
     weightKg: asDouble(json['weightKg']),
     allergies: allergies is List

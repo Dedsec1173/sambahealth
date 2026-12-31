@@ -529,7 +529,7 @@ class _GrantSheet extends StatefulWidget {
 }
 
 class _GrantSheetState extends State<_GrantSheet> {
-  final _name = TextEditingController(text: 'Dr. Samuel Nkomo');
+  final _name = TextEditingController();
   final _scope = TextEditingController(text: 'Record, prescriptions, labs');
   var _role = 'Doctor';
   var _days = 30;
@@ -544,11 +544,17 @@ class _GrantSheetState extends State<_GrantSheet> {
 
   Future<void> _submit() async {
     if (_busy) return;
+    if (_name.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Entrez le nom du prestataire')),
+      );
+      return;
+    }
     setState(() => _busy = true);
     try {
       final offline = widget.ref.read(sessionProvider).offline;
       final grant = await widget.ref.read(walletProvider.notifier).grant(
-            providerName: _name.text.trim().isEmpty ? 'Provider' : _name.text.trim(),
+            providerName: _name.text.trim(),
             role: _role,
             scope: _scope.text.trim().isEmpty ? 'Record' : _scope.text.trim(),
             days: _days,

@@ -35,7 +35,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   final _pin = TextEditingController();
   final _confirm = TextEditingController();
   DateTime? _birthDate;
-  String _bloodType = 'O+';
+  String _bloodType = 'Unknown';
   String _sex = 'unspecified';
   var _accepted = false;
   var _busy = false;

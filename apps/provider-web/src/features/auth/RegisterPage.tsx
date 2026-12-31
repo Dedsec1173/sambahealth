@@ -1,5 +1,5 @@
 import { FormEvent, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Logo } from "../../brand/Logo";
 import { useAuth } from "../../shared/auth";
 
@@ -40,8 +40,15 @@ const ROLE_DEFAULTS: Record<AccountRole, { title: string; specialty: string; fac
   pharmacist: { title: "", specialty: "Community pharmacy", facility: "" },
 };
 
+function roleFromPath(path: string): AccountRole {
+  if (path.includes("/lab/")) return "lab";
+  if (path.includes("/pharmacy/")) return "pharmacist";
+  return "doctor";
+}
+
 export function RegisterPage() {
-  const [role, setRole] = useState<AccountRole>("doctor");
+  const location = useLocation();
+  const [role, setRole] = useState<AccountRole>(() => roleFromPath(location.pathname));
   const isDoctor = role === "doctor";
   const { register } = useAuth();
   const navigate = useNavigate();

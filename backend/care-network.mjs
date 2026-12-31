@@ -1037,6 +1037,13 @@ export function createCareNetwork({
           : 'Choose a medication from your wallet to refill.',
       };
     }
+    if (String(record.details?.Status || '').toLowerCase() === 'stopped') {
+      return {
+        ok: false,
+        status: 409,
+        error: `${record.title} has been stopped by your doctor and cannot be refilled. Contact your care team if you think this is a mistake.`,
+      };
+    }
     const s = store();
     const pending = s.refillRequests.find(
       (item) => item.patientPhone === wallet.auth.phone && item.recordId === record.id && item.status === 'pending',

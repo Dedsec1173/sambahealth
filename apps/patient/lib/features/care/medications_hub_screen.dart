@@ -143,7 +143,10 @@ class _MedicationsHubScreenState extends ConsumerState<MedicationsHubScreen> {
     final locale = Localizations.localeOf(context).toString();
     final wallet = ref.watch(walletProvider);
     final meds = wallet.records
-        .where((item) => item.kind == RecordKind.prescription)
+        .where((item) =>
+            item.kind == RecordKind.prescription &&
+            (item.meta['status'] ?? '').toString().toLowerCase() != 'stopped' &&
+            (item.meta['status'] ?? '').toString().toLowerCase() != 'removed')
         .toList()
       ..sort((a, b) => b.date.compareTo(a.date));
     final refills = wallet.refillRequests;

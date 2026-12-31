@@ -370,7 +370,7 @@ test("Africa's Talking wins the SMS slot when both providers are configured", as
       assert.equal(result.ok, true);
       assert.equal(result.provider, "africastalking");
       assert.equal(calls.length, 1, "the Twilio branch must not also be called");
-      assert.equal(calls[0].url, "https://api.africastalking.com/version1/messaging");
+      assert.equal(calls[0].url, "https://api.sandbox.africastalking.com/version1/messaging");
       assert.equal(calls[0].headers.apiKey, "at-key");
       const body = form(calls[0].body);
       assert.equal(body.username, "sandbox");

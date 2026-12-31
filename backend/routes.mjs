@@ -208,7 +208,6 @@ export function createRoutes(deps) {
     runRetentionSweep,
     sanitizeHistory,
     saveAvatarFile,
-    seedBillingForPatient,
     send,
     sendDownload,
     sendFhirCollection,
@@ -459,7 +458,6 @@ export function createRoutes(deps) {
       const wallet = requirePatientAuth(req, res);
       if (!wallet) return true;
       ensureBilling();
-      seedBillingForPatient(wallet.auth.phone, wallet.patient?.fullName);
       const body = await readBody(req);
       const accountId = String(body.accountId || "").trim();
       const amount = money(body.amount);
@@ -681,6 +679,18 @@ export function createRoutes(deps) {
       if (request.status !== "pending") {
         send(res, 409, { error: "This refill request was already decided." });
         return true;
+      }
+      const refillWallet = walletByPhone(request.patientPhone);
+      if (refillWallet) {
+        const rxRecord = (refillWallet.records || []).find(
+          (item) => item.id === request.recordId && item.kind === "prescription",
+        );
+        if (rxRecord && String(rxRecord.details?.Status || "").toLowerCase() === "stopped") {
+          send(res, 409, {
+            error: `This prescription (${request.medication}) has been stopped and cannot be fulfilled.`,
+          });
+          return true;
+        }
       }
       if (
         clinician.role === "pharmacist" &&
@@ -3565,6 +3575,15 @@ export function createRoutes(deps) {
         send(res, 403, { error: "That consent code has expired. Ask the patient to renew Access." });
         return true;
       }
+      if (grant.clinicianId && grant.clinicianId !== clinician.id) {
+        send(res, 403, {
+          error: "That share code was issued for a different provider.",
+        });
+        return true;
+      }
+      if (!grant.clinicianId) {
+        grant.clinicianId = clinician.id;
+      }
       const existing = activeCareLink(clinician.id, phone);
       if (existing) {
         existing.relationship = relationship;
@@ -4571,9 +4590,25 @@ export function createRoutes(deps) {
         return true;
       }
       const { wallet, grant } = found;
-      const prescription = (wallet.records || []).find((item) => item.kind === "prescription");
+      if (grant.clinicianId) {
+        const pharm = findClinicianById(grant.clinicianId);
+        if (pharm && (pharm.approval?.status || "approved") !== "approved") {
+          send(res, 403, { error: "This pharmacy account has not been approved yet." });
+          return true;
+        }
+      }
+      const body2 = await readBody(req);
+      const targetId = body2?.prescriptionId;
+      const prescription = targetId
+        ? (wallet.records || []).find((item) => item.id === targetId && item.kind === "prescription")
+        : (wallet.records || []).find((item) => item.kind === "prescription");
       if (!prescription) {
         send(res, 404, { error: "No prescription in the wallet." });
+        return true;
+      }
+      const rxStatus = (prescription.details?.Status || prescription.meta?.status || "").toLowerCase();
+      if (rxStatus === "stopped" || rxStatus === "removed") {
+        send(res, 409, { error: `This prescription has been ${rxStatus} and cannot be dispensed.` });
         return true;
       }
       prescription.details = { ...prescription.details, Status: "Dispensed" };
@@ -4638,7 +4673,23 @@ export function createRoutes(deps) {
         return true;
       }
       const { wallet, grant } = found;
+      if (grant.clinicianId) {
+        const lab = findClinicianById(grant.clinicianId);
+        if (lab && (lab.approval?.status || "approved") !== "approved") {
+          send(res, 403, { error: "This laboratory account has not been approved yet." });
+          return true;
+        }
+      }
       const details = body.details && typeof body.details === "object" ? body.details : {};
+      for (const [key, val] of Object.entries(details)) {
+        if (typeof val === "object" && val !== null && "value" in val) {
+          const num = Number(val.value);
+          if (val.value !== "" && val.value != null && (isNaN(num) || num < 0)) {
+            send(res, 400, { error: `Lab result "${key}" has an invalid value (must be a non-negative number).` });
+            return true;
+          }
+        }
+      }
       const summary = String(body.summary || "").trim() || "Laboratory report uploaded.";
       const event = {
         id: randomUUID(),

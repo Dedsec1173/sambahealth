@@ -456,7 +456,7 @@ final patientProvider = Provider<PatientProfile>((ref) {
     phone: session.phone,
     birthDate: DateTime(1990, 1, 1),
     city: '',
-    bloodType: 'O+',
+    bloodType: 'Unknown',
     allergies: const [],
     conditions: const [],
   );
@@ -1142,7 +1142,7 @@ class WalletController extends StateNotifier<WalletSnapshot> {
                 DateTime.tryParse('${item.payload['birthDate'] ?? ''}') ??
                 DateTime(1990, 1, 1),
             city: '${item.payload['city'] ?? ''}',
-            bloodType: '${item.payload['bloodType'] ?? 'O+'}',
+            bloodType: '${item.payload['bloodType'] ?? 'Unknown'}',
             sex: '${item.payload['sex'] ?? 'unspecified'}',
             allergies: _stringList(item.payload['allergies']),
             conditions: _stringList(item.payload['conditions']),

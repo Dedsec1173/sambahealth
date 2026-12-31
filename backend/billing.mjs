@@ -111,7 +111,7 @@ function publicBillingAccount(account) {
 
 function billingSummaryFor(phone) {
   ensureBilling();
-  seedBillingForPatient(phone);
+  if (phone === "677124408") seedBillingForPatient(phone);
   const accounts = store.billing.accounts
     .filter((item) => item.patientPhone === phone)
     .map(publicBillingAccount);
