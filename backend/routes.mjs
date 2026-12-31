@@ -4572,10 +4572,14 @@ export function createRoutes(deps) {
         return true;
       }
       const now = new Date();
+      const body3 = await readBody(req);
+      const originalMs = new Date(grant.expiresAt).getTime() - new Date(grant.grantedAt).getTime();
+      const defaultDays = originalMs > 0 ? Math.round(originalMs / 86400000) : 30;
+      const days = Number(body3?.days) > 0 ? Number(body3.days) : defaultDays;
       grant.status = "active";
       grant.grantedAt = now.toISOString();
-      grant.expiresAt = new Date(now.getTime() + 90 * 86400000).toISOString();
-      addLog(wallet, grant.providerName, "Consent renewed for 90 days");
+      grant.expiresAt = new Date(now.getTime() + days * 86400000).toISOString();
+      addLog(wallet, grant.providerName, `Consent renewed for ${days} days`);
       persistCritical();
       send(res, 200, grant);
       return true;
@@ -4627,10 +4631,11 @@ export function createRoutes(deps) {
         return true;
       }
       const { wallet, grant } = found;
-      const prescription = (wallet.records || []).find((item) => item.kind === "prescription");
+      const prescriptions = (wallet.records || []).filter((item) => item.kind === "prescription");
+      const prescription = prescriptions[0] || null;
       addLog(wallet, grant.providerName, "Read prescription");
       persist();
-      send(res, 200, { patient: wallet.patient, prescription, grant });
+      send(res, 200, { patient: wallet.patient, prescription, prescriptions, grant });
       return true;
     }
 
@@ -4653,13 +4658,19 @@ export function createRoutes(deps) {
       const { wallet, grant } = found;
       addLog(wallet, grant.providerName, "Opened lab request");
       persist();
+      ensureLabOrders();
+      const patientPhone = wallet.auth?.phone || "";
+      const pendingOrders = store.labOrders.filter(
+        (item) => item.patientPhone === patientPhone && item.status === "pending",
+      );
+      const request = pendingOrders[0]
+        ? { title: pendingOrders[0].test, reason: pendingOrders[0].reason || "" }
+        : { title: "Laboratory request", reason: "" };
       send(res, 200, {
         patient: wallet.patient,
         grant,
-        request: {
-          title: "Renal panel follow-up",
-          reason: "Hypertension treatment monitoring",
-        },
+        request,
+        orders: pendingOrders,
       });
       return true;
     }

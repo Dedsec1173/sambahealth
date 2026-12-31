@@ -54,12 +54,16 @@ export function createConsent({
     for (const grant of wallet?.consents || []) indexConsent(wallet, grant);
   }
 
+  function isGrantActive(grant) {
+    return grant.status === 'active' && new Date(grant.expiresAt).getTime() > Date.now();
+  }
+
   function findGrantByCode(code) {
     const normalized = String(code || '')
       .toUpperCase()
       .replace(/\s+/g, '');
     const entries = consentIndex.get(normalized) || [];
-    return entries.find((entry) => entry.grant.status === 'active') || null;
+    return entries.find((entry) => isGrantActive(entry.grant)) || null;
   }
 
   function findGrant(code, role) {
@@ -71,14 +75,14 @@ export function createConsent({
         .replace(/\s+/g, ''),
     ) || [];
     for (const entry of indexed) {
-      if (entry.grant.role === role && entry.grant.status === 'active') return entry;
+      if (entry.grant.role === role && isGrantActive(entry.grant)) return entry;
     }
     for (const wallet of Object.values(getStore().wallets || {})) {
       const grant = (wallet.consents || []).find(
         (item) =>
           item.shareCode === code &&
           item.role === role &&
-          item.status === 'active',
+          isGrantActive(item),
       );
       if (grant) {
         indexConsent(wallet, grant);

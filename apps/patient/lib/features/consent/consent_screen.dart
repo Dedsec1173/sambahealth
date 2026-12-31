@@ -454,30 +454,49 @@ class _LogTile extends StatelessWidget {
 
 Future<void> _shareWithDoctor(BuildContext context, WidgetRef ref) async {
   final fr = Localizations.localeOf(context).languageCode == 'fr';
-  final confirmed = await showDialog<bool>(
+  final nameCtl = TextEditingController();
+  final doctorName = await showDialog<String>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       title: Text(
-        fr ? 'Partager avec un médecin ?' : 'Share with a doctor?',
+        fr ? 'Partager avec un médecin' : 'Share with a doctor',
       ),
-      content: Text(
-        fr
-            ? 'Cette action crée un accès de 30 jours nommé « My doctor » et un code de partage. Continuez seulement si vous voulez donner cet accès maintenant.'
-            : 'This creates a 30-day access named "My doctor" and a share code. Continue only if you want to give this access now.',
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            fr
+                ? 'Entrez le nom du médecin. Un accès de 30 jours sera créé avec un code de partage.'
+                : 'Enter the doctor\'s name. A 30-day access will be created with a share code.',
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: nameCtl,
+            decoration: InputDecoration(
+              labelText: fr ? 'Nom du médecin' : 'Doctor name',
+            ),
+            autofocus: true,
+            textCapitalization: TextCapitalization.words,
+          ),
+        ],
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(false),
+          onPressed: () => Navigator.of(dialogContext).pop(null),
           child: Text(fr ? 'Annuler' : 'Cancel'),
         ),
         FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(true),
+          onPressed: () {
+            final name = nameCtl.text.trim();
+            if (name.isNotEmpty) Navigator.of(dialogContext).pop(name);
+          },
           child: Text(fr ? 'Partager' : 'Share'),
         ),
       ],
     ),
   );
-  if (confirmed != true || !context.mounted) return;
+  nameCtl.dispose();
+  if (doctorName == null || doctorName.isEmpty || !context.mounted) return;
   final offline = ref.read(sessionProvider).offline;
   showDialog<void>(
     context: context,
@@ -486,7 +505,7 @@ Future<void> _shareWithDoctor(BuildContext context, WidgetRef ref) async {
   );
   try {
     final grant = await ref.read(walletProvider.notifier).grant(
-          providerName: 'My doctor',
+          providerName: doctorName,
           role: 'Doctor',
           scope: 'Record, prescriptions, labs',
           days: 30,

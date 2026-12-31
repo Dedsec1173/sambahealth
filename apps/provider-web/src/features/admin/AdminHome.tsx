@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
-import { grants as demoGrants, logs as demoLogs } from "../../data/demo";
 import { api, type OpsConsent, type OpsLedgerEntry, type OpsLog } from "../../shared/api";
 import { PendingAccounts } from "./PendingAccounts";
 import { CloseAccounts } from "./CloseAccounts";
 
 export function AdminHome() {
-  // The API returns the live cross-wallet snapshot; the seeded demo rows keep
-  // the page useful when the operations feed is unreachable.
-  const [grants, setGrants] = useState<OpsConsent[]>(demoGrants);
-  const [logs, setLogs] = useState<OpsLog[]>(demoLogs);
+  const [grants, setGrants] = useState<OpsConsent[]>([]);
+  const [logs, setLogs] = useState<OpsLog[]>([]);
   const [ledger, setLedger] = useState<OpsLedgerEntry[]>([]);
   const [live, setLive] = useState(false);
   const [error, setError] = useState<string | null>(null);

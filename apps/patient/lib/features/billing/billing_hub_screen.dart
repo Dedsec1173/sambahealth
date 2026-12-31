@@ -391,7 +391,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
   BillingSummary? _summary;
   String? _accountId;
   final _amount = TextEditingController();
-  final _last4 = TextEditingController(text: '4242');
+  final _last4 = TextEditingController();
   String _method = 'card';
   var _loading = true;
   var _busy = false;
@@ -569,7 +569,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                             )
                           else ...[
                             DropdownButtonFormField<String>(
-                              initialValue: _accountId,
+                              value: _accountId,
                               decoration: InputDecoration(
                                 labelText: fr
                                     ? 'Compte de visite'
@@ -609,7 +609,7 @@ class _PayBillScreenState extends ConsumerState<PayBillScreen> {
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
-                              initialValue: _method,
+                              value: _method,
                               decoration: InputDecoration(
                                 labelText: fr
                                     ? 'Mode de paiement'

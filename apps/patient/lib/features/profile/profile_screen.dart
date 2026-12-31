@@ -511,7 +511,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
-                              initialValue: _sex,
+                              value: _sex,
                               decoration: InputDecoration(
                                 labelText: l10n.profileSex,
                                 prefixIcon: const Icon(Icons.wc_rounded),
@@ -565,7 +565,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                             const SizedBox(height: 12),
                             DropdownButtonFormField<String>(
-                              initialValue: _bloodType,
+                              value: _bloodType,
                               decoration: InputDecoration(
                                 labelText: l10n.profileBloodGroup,
                                 prefixIcon: const Icon(Icons.water_drop_rounded),

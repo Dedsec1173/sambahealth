@@ -1,6 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { events, patient as demoPatient } from "../../data/demo";
 import type { HealthEvent, Patient } from "../../data/demo";
 import { api } from "../../shared/api";
 import { ApprovalBanner } from "../../shared/ApprovalBanner";
@@ -32,10 +31,8 @@ export function PharmacyHome() {
   const [error, setError] = useState<string | null>(null);
   const [dispensed, setDispensed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [patient, setPatient] = useState<Patient>(demoPatient);
-  const [prescription, setPrescription] = useState<HealthEvent | null>(
-    events.find((event) => event.kind === "prescription") ?? null,
-  );
+  const [patient, setPatient] = useState<Patient | null>(null);
+  const [prescription, setPrescription] = useState<HealthEvent | null>(null);
   const [refills, setRefills] = useState<RefillRequest[]>([]);
   const [refillBusy, setRefillBusy] = useState<string | null>(null);
   const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
@@ -272,7 +269,7 @@ export function PharmacyHome() {
         <ScanCode onCode={setCode} />
         {error ? <p className="chipAlert">{error}</p> : null}
       </form>
-      {ok && prescription ? (
+      {ok && prescription && patient ? (
         <section className="card">
           <h2>{patient.fullName}</h2>
           <p className="muted">{patient.sambaId}</p>

@@ -467,7 +467,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
-                        initialValue: _sex,
+                        value: _sex,
                         decoration: InputDecoration(
                           labelText: fr ? 'Sexe' : 'Sex',
                           prefixIcon: const Icon(Icons.wc_rounded),
@@ -523,7 +523,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
                       ),
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String>(
-                        initialValue: _bloodType,
+                        value: _bloodType,
                         decoration: InputDecoration(
                           labelText: fr ? 'Groupe sanguin' : 'Blood group',
                           prefixIcon: const Icon(Icons.water_drop_rounded),
