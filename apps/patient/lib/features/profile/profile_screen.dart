@@ -260,6 +260,135 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  Future<void> _showChangePhoneDialog(String currentPhone) async {
+    final phoneCtrl = TextEditingController();
+    final codeCtrl = TextEditingController();
+    var step = 0; // 0 = enter phone, 1 = enter code
+    String? dialogError;
+    String? maskedDest;
+    var dialogBusy = false;
+
+    final changed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          return AlertDialog(
+            title: Text(
+              step == 0
+                  ? (_fr ? 'Changer le numéro' : 'Change phone number')
+                  : (_fr ? 'Vérification' : 'Verification'),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (step == 0) ...[
+                  Text(
+                    _fr
+                        ? 'Entrez votre nouveau numéro de téléphone. Un code de vérification sera envoyé.'
+                        : 'Enter your new phone number. A verification code will be sent.',
+                    style: GoogleFonts.manrope(color: AppColors.muted, height: 1.45),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: phoneCtrl,
+                    keyboardType: TextInputType.phone,
+                    decoration: InputDecoration(
+                      labelText: _fr ? 'Nouveau numéro' : 'New phone number',
+                      prefixIcon: const Icon(Icons.phone_rounded),
+                      hintText: '6XXXXXXXX',
+                    ),
+                  ),
+                ] else ...[
+                  Text(
+                    _fr
+                        ? 'Code envoyé à $maskedDest'
+                        : 'Code sent to $maskedDest',
+                    style: GoogleFonts.manrope(color: AppColors.muted, height: 1.45),
+                  ),
+                  const SizedBox(height: 14),
+                  TextField(
+                    controller: codeCtrl,
+                    keyboardType: TextInputType.number,
+                    maxLength: 6,
+                    decoration: InputDecoration(
+                      labelText: _fr ? 'Code à 6 chiffres' : '6-digit code',
+                      counterText: '',
+                    ),
+                  ),
+                ],
+                if (dialogError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    dialogError!,
+                    style: GoogleFonts.manrope(color: Colors.red.shade700, fontWeight: FontWeight.w700),
+                  ),
+                ],
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: dialogBusy ? null : () => Navigator.pop(ctx, false),
+                child: Text(_fr ? 'Annuler' : 'Cancel'),
+              ),
+              FilledButton(
+                onPressed: dialogBusy
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          dialogBusy = true;
+                          dialogError = null;
+                        });
+                        try {
+                          if (step == 0) {
+                            final result = await ref
+                                .read(walletProvider.notifier)
+                                .requestPhoneChange(newPhone: phoneCtrl.text.trim());
+                            maskedDest = '${result['maskedDest'] ?? phoneCtrl.text.trim()}';
+                            setDialogState(() {
+                              step = 1;
+                              dialogBusy = false;
+                            });
+                          } else {
+                            await ref
+                                .read(walletProvider.notifier)
+                                .confirmPhoneChange(
+                                  newPhone: phoneCtrl.text.trim(),
+                                  code: codeCtrl.text.trim(),
+                                );
+                            if (ctx.mounted) Navigator.pop(ctx, true);
+                          }
+                        } catch (e) {
+                          setDialogState(() {
+                            dialogBusy = false;
+                            dialogError = '$e'.replaceFirst('Exception: ', '');
+                          });
+                        }
+                      },
+                child: dialogBusy
+                    ? const SizedBox(
+                        width: 16, height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(step == 0
+                        ? (_fr ? 'Envoyer le code' : 'Send code')
+                        : (_fr ? 'Confirmer' : 'Confirm')),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (changed == true && mounted) {
+      await ref.read(walletProvider.notifier).refreshFromApi();
+      if (!mounted) return;
+      setState(() {
+        _hint = _fr ? 'Numéro de téléphone modifié.' : 'Phone number changed.';
+        _error = null;
+      });
+    }
+  }
+
   /// Opens the verification bottom sheet and refreshes the wallet on success.
   Future<void> _openVerification(String channel) async {
     final verified = await showVerificationSheet(
@@ -490,7 +619,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               decoration: InputDecoration(
                                 labelText: l10n.profilePhone,
                                 prefixIcon: const Icon(Icons.smartphone_rounded),
-                                helperText: l10n.profilePhoneLocked,
+                                suffixIcon: IconButton(
+                                  icon: const Icon(Icons.edit_rounded, size: 20),
+                                  onPressed: _busy ? null : () => _showChangePhoneDialog(patient.phone),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 12),

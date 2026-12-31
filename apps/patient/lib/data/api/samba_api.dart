@@ -718,6 +718,15 @@ class SambaApi {
     return WalletPayload.fromJson(json);
   }
 
+  Future<Map<String, dynamic>> requestPhoneChange({required String newPhone}) async {
+    return _post('/v1/patient/change-phone/request', {'newPhone': newPhone});
+  }
+
+  Future<WalletPayload> confirmPhoneChange({required String newPhone, required String code}) async {
+    final json = await _post('/v1/patient/change-phone/confirm', {'newPhone': newPhone, 'code': code});
+    return WalletPayload.fromJson(json);
+  }
+
   Future<List<String>> doctorSlots({
     required String clinicianId,
     required DateTime day,

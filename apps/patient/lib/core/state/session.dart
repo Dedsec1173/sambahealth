@@ -811,6 +811,23 @@ class WalletController extends StateNotifier<WalletSnapshot> {
     return payload.patient!;
   }
 
+  Future<Map<String, dynamic>> requestPhoneChange({required String newPhone}) {
+    return _api.requestPhoneChange(newPhone: newPhone);
+  }
+
+  Future<void> confirmPhoneChange({required String newPhone, required String code}) async {
+    final payload = await _api.confirmPhoneChange(newPhone: newPhone, code: code);
+    _commit(
+      state.copyWith(
+        patient: payload.patient,
+        records: payload.records,
+        grants: payload.grants,
+        logs: payload.logs,
+        apiReachable: true,
+      ),
+    );
+  }
+
   /// The profile the patient sees while the write waits in the queue.
   PatientProfile _localProfile({
     required String fullName,

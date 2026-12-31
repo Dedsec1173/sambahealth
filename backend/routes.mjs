@@ -3879,6 +3879,104 @@ export function createRoutes(deps) {
       return true;
     }
 
+    // ── Phone number change: request OTP to new number ──────────────
+    if (method === "POST" && path === "/v1/patient/change-phone/request") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      const body = await readBody(req);
+      const newPhone = normalizePhone(body.newPhone);
+      if (newPhone.length < 8) {
+        send(res, 400, { error: "Enter a valid phone number." });
+        return true;
+      }
+      if (newPhone === wallet.auth.phone) {
+        send(res, 400, { error: "That is already your current number." });
+        return true;
+      }
+      const existing = walletByPhone(newPhone);
+      if (existing) {
+        send(res, 409, { error: "That phone number is already linked to another account." });
+        return true;
+      }
+      const rate = checkOtpSendRate(newPhone);
+      if (!rate.ok) {
+        send(res, 429, { error: rate.error, retryAfterSec: rate.retryAfterSec });
+        return true;
+      }
+      const issued = await issueOtp({
+        audience: "patient",
+        accountId: wallet.auth.phone,
+        purpose: "change_phone",
+        channel: "sms",
+        dest: newPhone,
+      });
+      if (!issued.delivery.delivered) {
+        send(res, 502, otpDeliveryFailure(issued.delivery));
+        return true;
+      }
+      recordOtpSend(newPhone);
+      persist();
+      send(res, 200, {
+        ok: true,
+        maskedDest: issued.delivery.maskedDest,
+        expiresInSec: Math.round(OTP_TTL_MS / 1000),
+      });
+      return true;
+    }
+
+    // ── Phone number change: confirm OTP and migrate wallet ───────────
+    if (method === "POST" && path === "/v1/patient/change-phone/confirm") {
+      const wallet = requirePatientAuth(req, res);
+      if (!wallet) return true;
+      const body = await readBody(req);
+      const newPhone = normalizePhone(body.newPhone);
+      const code = String(body.code || "").trim();
+      if (newPhone.length < 8) {
+        send(res, 400, { error: "Enter a valid phone number." });
+        return true;
+      }
+      if (!/^\d{6}$/.test(code)) {
+        send(res, 400, { error: "Enter the 6-digit code." });
+        return true;
+      }
+      const existing = walletByPhone(newPhone);
+      if (existing) {
+        send(res, 409, { error: "That phone number is already linked to another account." });
+        return true;
+      }
+      const checked = consumeOtp({
+        audience: "patient",
+        accountId: wallet.auth.phone,
+        purpose: "change_phone",
+        code,
+      });
+      if (!checked.ok) {
+        send(res, 400, { error: checked.error });
+        return true;
+      }
+      const oldPhone = wallet.auth.phone;
+      wallet.auth.phone = newPhone;
+      if (wallet.patient) wallet.patient.phone = newPhone;
+      store.wallets[newPhone] = wallet;
+      delete store.wallets[oldPhone];
+      for (const session of (store.sessions || [])) {
+        if (session.accountId === oldPhone && session.audience === "patient") {
+          session.accountId = newPhone;
+        }
+      }
+      sessionIndex.clear();
+      const now = Date.now();
+      for (const session of (store.sessions || [])) {
+        if (!session?.tokenHash || session.revokedAt) continue;
+        if (new Date(session.expiresAt).getTime() <= now) continue;
+        sessionIndex.set(session.tokenHash, session);
+      }
+      addLog(wallet, wallet.patient?.fullName || newPhone, "Phone number changed from " + oldPhone);
+      persist();
+      send(res, 200, { ok: true, phone: newPhone, patient: wallet.patient, ...walletPayload(wallet) });
+      return true;
+    }
+
     if (method === "POST" && path === "/v1/auth/register") {
       const signupKey = clientIp(req, TRUST_PROXY);
       const signupGate = await signupThrottle.check(signupKey);
